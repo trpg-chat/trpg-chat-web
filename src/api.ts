@@ -1,0 +1,135 @@
+export type Role = 'OWNER' | 'ADMIN' | 'MEMBER'
+
+export interface User {
+  id: number
+  email: string
+  name: string
+  avatarUrl: string | null
+  platformAdmin: boolean
+}
+
+export interface Server {
+  id: number
+  name: string
+  iconUrl: string | null
+  role: Role
+}
+
+export interface Category {
+  id: number
+  name: string
+  position: number
+}
+
+export interface Channel {
+  id: number
+  name: string
+  categoryId: number | null
+  position: number
+  privateChannel: boolean
+}
+
+export interface Member {
+  id: number
+  name: string
+  avatarUrl: string | null
+  role: Role
+  online: boolean
+}
+
+export interface ServerDetails extends Server {
+  categories: Category[]
+  channels: Channel[]
+  members: Member[]
+}
+
+export interface Invite {
+  code: string
+  expiresAt: string
+}
+
+export interface Message {
+  id: number
+  channelId: number
+  authorId: number
+  authorName: string
+  avatarUrl: string | null
+  body: string
+  createdAt: string
+  editedAt: string | null
+  deleted: boolean
+}
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+const configuredBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ?? ''
+
+export const roleNames: Record<Role, string> = { OWNER: '服主', ADMIN: '管理员', MEMBER: '成员' }
+
+export const formatTime = (date: string) => new Intl.DateTimeFormat('zh-CN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+}).format(new Date(date))
+
+export const formatDay = (date: string) => new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+}).format(new Date(date))
+
+export const describeError = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
+
+export async function api<T = void>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${configuredBase}/api${path}`, {
+    method,
+    credentials: 'include',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+    signal,
+  })
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  const data = await response.json().catch(() => undefined)
+  if (!response.ok) {
+    if (response.status === 401) {
+      window.dispatchEvent(new Event('auth-expired'))
+    }
+    throw new ApiError(response.status, data?.message ?? '请求失败，请稍后重试')
+  }
+
+  return data as T
+}
+
+export function channelSocket(channelId: number) {
+  const url = new URL(`${configuredBase}/ws`, window.location.href)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  url.searchParams.set('channelId', String(channelId))
+  return new WebSocket(url)
+}
+
+export function inviteLink(code: string) {
+  const url = new URL(window.location.href)
+  url.search = ''
+  url.hash = ''
+  url.searchParams.set('invite', code)
+  return url.href
+}
+
+export function parseInvite(value: string) {
+  const trimmed = value.trim()
+  if (URL.canParse(trimmed)) {
+    return new URL(trimmed).searchParams.get('invite') ?? ''
+  }
+  return trimmed
+}
