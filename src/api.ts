@@ -27,6 +27,8 @@ export interface Channel {
   categoryId: number | null
   position: number
   privateChannel: boolean
+  lastReadMessageId?: number | null
+  firstUnreadId?: number | null
 }
 
 export interface Member {
@@ -58,6 +60,12 @@ export interface Message {
   createdAt: string
   editedAt: string | null
   deleted: boolean
+  replyToId?: number | null
+  replyDeleted?: boolean | null
+  replyAuthorName?: string | null
+  diceFormula?: string | null
+  diceRolls?: string | null
+  diceTotal?: number | null
 }
 
 export class ApiError extends Error {
@@ -111,11 +119,10 @@ export async function api<T = void>(path: string, method = 'GET', body?: object,
   return data as T
 }
 
-export function channelSocket(channelId: number) {
-  const url = new URL(`${configuredBase}/ws`, window.location.href)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+export function channelEvents(channelId: number) {
+  const url = new URL(`${configuredBase}/events`, window.location.href)
   url.searchParams.set('channelId', String(channelId))
-  return new WebSocket(url)
+  return new EventSource(url, { withCredentials: true })
 }
 
 export function inviteLink(code: string) {

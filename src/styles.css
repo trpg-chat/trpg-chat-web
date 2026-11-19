@@ -402,3 +402,30 @@ button:not([class]) { padding: 7px 10px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+
+.global-announcements { flex-shrink: 0; max-height: min(34dvh, 15rem); overflow: auto; border-bottom: 1px solid var(--line); background: var(--warm); }
+.global-announcement { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 10px 16px; align-items: start; }
+.global-announcement p { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.nav-channel.unread { font-weight: 740; color: var(--green); }
+.nav-channel > .unread-dot { flex: 0 0 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.jump-unread { align-self: center; margin: 8px 12px 0; }
+.unread-marker { color: var(--green); font-weight: 700; }
+.unread-marker::before, .unread-marker::after { background: #8caf9c; }
+.message.message-highlight { background: var(--mint); }
+.message-reference, .reply-draft { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--green); font-size: 12px; }
+.message-reference { max-width: 100%; margin-top: 4px; padding: 3px 6px; border: 0; border-left: 2px solid #8caf9c; background: var(--mint); text-align: left; }
+.message-reference svg, .reply-draft svg { flex-shrink: 0; }
+.message-reference span, .reply-draft span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.reply-draft { margin-bottom: 6px; padding: 3px 7px; background: var(--mint); border-radius: 8px; }
+.reply-draft .icon-button { flex: 0 0 28px; height: 28px; margin-left: auto; }
+.channel-pins { padding: 8px clamp(12px, 2.4vw, 32px) 0; }
+.channel-pins-list { max-height: min(27vh, 240px); overflow: auto; padding: 4px; }
+.channel-pin { display: flex; align-items: center; gap: 4px; }
+.channel-pin .message-reference { flex: 1; }
+.channel-pin .icon-button { flex-shrink: 0; }
+.dice-roll { display: flex; align-items: flex-start; gap: 9px; width: fit-content; max-width: 100%; margin-top: 4px; padding: 7px 9px; border-radius: 8px; background: var(--mint); color: var(--green); }
+.dice-roll svg { flex-shrink: 0; }
+.dice-roll strong, .dice-roll small { display: block; overflow-wrap: anywhere; }
+.dice-roll small { margin-top: 2px; color: var(--muted); }
+.composer .roll-shortcut { flex: 0 0 35px; height: 35px; }

@@ -1,6 +1,6 @@
-import { ArrowUp, Ellipsis, Flag, Hash, Pencil, Send, Trash2 } from 'lucide-react'
+import { ArrowUp, Dices, Ellipsis, Flag, Hash, Pencil, Pin, PinOff, Reply, Send, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { api, ApiError, channelSocket, describeError, formatDay, formatTime, type Channel, type Message, type User } from './api'
+import { api, ApiError, channelEvents, describeError, formatDay, formatTime, type Channel, type Message, type User } from './api'
 import type { Dialog } from './Manage'
 import { Avatar, ErrorText } from './ui'
 
@@ -11,8 +11,8 @@ function mergeMessages(items: Message[], incoming: Message[]) {
   for (const message of incoming) {
     const previous = messages.get(message.id)
     if (previous?.deleted && !message.deleted) continue
-    if (!message.deleted && previous?.editedAt && (!message.editedAt || Date.parse(previous.editedAt) > Date.parse(message.editedAt))) continue
-    messages.set(message.id, message)
+    if (!message.deleted && previous?.editedAt && (!message.editedAt || previous.editedAt.replace(/Z$/, '') > message.editedAt.replace(/Z$/, ''))) continue
+    messages.set(message.id, previous?.replyDeleted ? { ...message, replyDeleted: true } : message)
   }
   return [...messages.values()].sort((first, second) => first.id - second.id)
 }
@@ -20,28 +20,45 @@ function mergeMessages(items: Message[], incoming: Message[]) {
 type Connection = 'connecting' | 'online' | 'offline'
 
 export function Chat({
-  channel, user, openDialog, changedMessage, reportStatus, refreshServer,
+  channel, user, canManage, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition,
 }: {
   channel: Channel
   user: User
+  canManage: boolean
   openDialog: (dialog: Dialog) => void
   changedMessage: Message | null
   reportStatus: (status: Connection) => void
   refreshServer: () => void
+  updateReadPosition: (channelId: number, messageId: number) => void
 }) {
   const id = channel.id
   const [messages, setMessages] = useState<Message[]>([])
   const [hasOlder, setHasOlder] = useState(false)
   const [initial, setInitial] = useState(true)
+  const [synchronized, setSynchronized] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [sendError, setSendError] = useState('')
   const [menu, setMenu] = useState<{ id: number; below: boolean } | null>(null)
-  const latestId = useRef(0)
+  const [pins, setPins] = useState<Message[]>([])
+  const [pinsOpen, setPinsOpen] = useState(false)
+  const [pinRevision, setPinRevision] = useState(0)
+  const [pinError, setPinError] = useState('')
+  const [pinPending, setPinPending] = useState(false)
+  const [replyTo, setReplyTo] = useState<Message | null>(null)
+  const [jumpTarget, setJumpTarget] = useState<number | null>(null)
+  const [jumping, setJumping] = useState(false)
+  const [highlight, setHighlight] = useState<number | null>(null)
+  const firstUnread = useRef(channel.firstUnreadId ?? null)
+  const [unreadReached, setUnreadReached] = useState(firstUnread.current === null)
+  const [atBottom, setAtBottom] = useState(firstUnread.current === null)
+  const [active, setActive] = useState(document.visibilityState === 'visible' && document.hasFocus())
+  const confirmedRead = useRef(channel.lastReadMessageId ?? 0)
+  const earliestId = useRef<number | null>(null)
   const messageScroll = useRef<HTMLDivElement>(null)
-  const pinnedToBottom = useRef(true)
+  const pinnedToBottom = useRef(firstUnread.current === null)
   const scrollBeforePage = useRef<{ height: number; top: number } | null>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const lifecycle = useRef<AbortController | null>(null)
@@ -50,9 +67,12 @@ export function Chat({
     const controller = new AbortController()
     lifecycle.current = controller
     const signal = controller.signal
-    let socket: WebSocket | null = null
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let stream: EventSource | null = null
+    let streamReady = false
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined
+    let syncTimer: ReturnType<typeof setTimeout> | undefined
     let attempts = 0
+    let syncAttempts = 0
     let loaded = false
     let catchUpFrom: number | null = null
     let syncRunning = false
@@ -61,12 +81,12 @@ export function Chat({
     function receive(batch: Message[]) {
       if (signal.aborted) return
       setMessages(current => mergeMessages(current, batch))
-      latestId.current = Math.max(latestId.current, batch.at(-1)?.id ?? 0)
+      if (batch.length) earliestId.current = Math.min(earliestId.current ?? batch[0].id, batch[0].id)
     }
 
     async function synchronize() {
       const cursor = catchUpFrom
-      const liveSocket = socket?.readyState === WebSocket.OPEN ? socket : null
+      const liveStream = streamReady ? stream : null
       try {
         const batch = await api<Message[]>(`/channels/${id}/messages`, 'GET', undefined, signal)
         if (signal.aborted) return
@@ -74,28 +94,36 @@ export function Chat({
         if (!loaded) setHasOlder(batch.length >= pageSize)
         const catchUpThrough = batch.at(-1)?.id ?? 0
         if (cursor !== null && batch[0]?.id > cursor) {
-          let after = cursor
+          let after = cursor - 1
           while (!signal.aborted) {
             const missed = await api<Message[]>(`/channels/${id}/messages?after=${after}`, 'GET', undefined, signal)
             receive(missed)
             const next = missed.at(-1)?.id
-            if (!next || next <= after || next >= catchUpThrough || missed.length < pageSize) break
+            if (!next || next >= catchUpThrough || missed.length < pageSize) break
             after = next
           }
         }
         loaded = true
         if (catchUpFrom === cursor) {
-          catchUpFrom = liveSocket === socket && liveSocket?.readyState === WebSocket.OPEN ? null : latestId.current
+          const ready = liveStream === stream && streamReady
+          catchUpFrom = ready ? null : earliestId.current
+          setSynchronized(ready)
         }
+        syncAttempts = 0
         setLoadError('')
       } catch (error) {
         if (signal.aborted) return
+        if (!(error instanceof ApiError) || error.status >= 500) {
+          syncTimer = setTimeout(requestSync, Math.min(1000 * 2 ** syncAttempts++, 10000))
+          if (loaded) return
+        }
         setLoadError(describeError(error))
         if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
           reportStatus('offline')
           setInitial(false)
           controller.abort()
-          socket?.close()
+          stream?.close()
+          clearTimeout(reconnectTimer)
           refreshServer()
         }
       } finally {
@@ -109,6 +137,7 @@ export function Chat({
         syncQueued = true
         return
       }
+      clearTimeout(syncTimer)
       syncRunning = true
       void synchronize().finally(() => {
         syncRunning = false
@@ -119,46 +148,86 @@ export function Chat({
       })
     }
 
-    function connect() {
+    function connect(quiet = false) {
       if (signal.aborted) return
-      reportStatus('connecting')
-      socket = channelSocket(id)
-      socket.addEventListener('open', () => {
-        if (signal.aborted) return
+      if (!quiet) reportStatus('connecting')
+      const source = channelEvents(id)
+      stream = source
+      source.addEventListener('ready', () => {
+        if (signal.aborted || source !== stream) return
+        streamReady = true
         attempts = 0
         reportStatus('online')
+        setPinRevision(current => current + 1)
         requestSync()
       })
-      socket.addEventListener('message', event => {
+      source.addEventListener('message', event => {
+        if (source !== stream) return
         try {
           const payload = JSON.parse(event.data)
-          if (payload.type === 'message' && payload.message?.channelId === id) receive([payload.message])
+          if (payload.type === 'pins' && payload.channelId === id) setPinRevision(current => current + 1)
+          if (payload.type === 'message' && payload.message?.channelId === id) {
+            const message = payload.message as Message
+            if (earliestId.current !== null && message.id < earliestId.current) {
+              if (message.deleted) {
+                setMessages(items => items.map(item => item.replyToId === message.id ? { ...item, replyDeleted: true } : item))
+              }
+              return
+            }
+            if (message.editedAt === null || earliestId.current !== null) receive([message])
+          }
         } catch {
           return
         }
       })
-      socket.addEventListener('close', () => {
-        if (signal.aborted) return
-        reportStatus('offline')
-        if (loaded && catchUpFrom === null) catchUpFrom = latestId.current
-        const delay = Math.min(1000 * 2 ** attempts++, 10000)
-        timer = setTimeout(connect, delay)
-        requestSync()
-      })
+      function reconnect(planned = false) {
+        if (signal.aborted || source !== stream) return
+        // Use the same retry path for closing and reconnecting streams. PostgreSQL
+        // history supplies any gap, including frames missed during Redis failover.
+        const quietReconnect = planned && streamReady
+        source.close()
+        stream = null
+        streamReady = false
+        setSynchronized(false)
+        if (!quietReconnect) reportStatus('offline')
+        if (loaded && catchUpFrom === null) catchUpFrom = earliestId.current
+        const delay = quietReconnect ? 0 : Math.min(1000 * 2 ** attempts++, 10000)
+        reconnectTimer = setTimeout(() => connect(quietReconnect), delay)
+        if (!quietReconnect) requestSync()
+      }
+      source.addEventListener('error', () => reconnect())
+      source.addEventListener('access', () => reconnect())
+      source.addEventListener('reconnect', () => reconnect(true))
     }
 
     requestSync()
     connect()
     return () => {
       controller.abort()
-      clearTimeout(timer)
-      socket?.close()
+      clearTimeout(reconnectTimer)
+      clearTimeout(syncTimer)
+      stream?.close()
     }
   }, [id, refreshServer, reportStatus])
 
   useEffect(() => {
+    const controller = new AbortController()
+    api<Message[]>(`/channels/${id}/pins`, 'GET', undefined, controller.signal)
+      .then(items => {
+        setPins(items)
+        setPinError('')
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setPinError(describeError(error))
+      })
+    return () => controller.abort()
+  }, [id, pinRevision])
+
+  useEffect(() => {
     if (!changedMessage || changedMessage.channelId !== id) return
-    setMessages(items => mergeMessages(items, [changedMessage]))
+    setMessages(items => earliestId.current !== null && changedMessage.id < earliestId.current
+      ? items
+      : mergeMessages(items, [changedMessage]))
   }, [changedMessage, id])
 
   useLayoutEffect(() => {
@@ -168,10 +237,62 @@ export function Chat({
     if (previous) {
       viewport.scrollTop = viewport.scrollHeight - previous.height + previous.top
       scrollBeforePage.current = null
+    }
+    const targetId = jumpTarget ?? (!unreadReached ? firstUnread.current : null)
+    const target = targetId === null ? null : viewport.querySelector<HTMLElement>(`[data-message-id="${targetId}"]`)
+    if (target) {
+      pinnedToBottom.current = false
+      target.scrollIntoView({ block: jumpTarget ? 'center' : 'start' })
+      if (targetId === firstUnread.current) setUnreadReached(true)
+      if (jumpTarget) setJumpTarget(null)
     } else if (pinnedToBottom.current) {
       viewport.scrollTop = viewport.scrollHeight
     }
-  }, [messages])
+    setAtBottom(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 4)
+  }, [messages, jumpTarget, unreadReached])
+
+  useEffect(() => {
+    const update = () => setActive(document.visibilityState === 'visible' && document.hasFocus())
+    document.addEventListener('visibilitychange', update)
+    window.addEventListener('focus', update)
+    window.addEventListener('blur', update)
+    return () => {
+      document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('focus', update)
+      window.removeEventListener('blur', update)
+    }
+  }, [])
+
+  const latest = messages.at(-1)?.id ?? 0
+  useEffect(() => {
+    if (!synchronized || initial || !active || !atBottom || !unreadReached || latest <= confirmedRead.current) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    async function markRead() {
+      try {
+        const result = await api<{ lastReadMessageId: number }>(
+          `/channels/${id}/read`, 'PUT', { messageId: latest }, controller.signal)
+        if (controller.signal.aborted) return
+        confirmedRead.current = Math.max(confirmedRead.current, result.lastReadMessageId)
+        updateReadPosition(id, confirmedRead.current)
+      } catch (error) {
+        if (!controller.signal.aborted && (!(error instanceof ApiError) || error.status >= 500)) {
+          timer = setTimeout(markRead, 5000)
+        }
+      }
+    }
+    timer = setTimeout(markRead, 500)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [active, atBottom, id, initial, latest, synchronized, unreadReached, updateReadPosition])
+
+  useEffect(() => {
+    if (!highlight) return
+    const timer = setTimeout(() => setHighlight(null), 2500)
+    return () => clearTimeout(timer)
+  }, [highlight])
 
   useLayoutEffect(() => {
     const input = textarea.current
@@ -185,6 +306,7 @@ export function Chat({
     if (!viewport) return
     const resize = new ResizeObserver(() => {
       if (pinnedToBottom.current) viewport.scrollTop = viewport.scrollHeight
+      setAtBottom(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 4)
     })
     resize.observe(viewport)
     return () => resize.disconnect()
@@ -199,7 +321,7 @@ export function Chat({
 
   async function loadOlder() {
     const firstId = messages[0]?.id
-    if (!firstId || loadingOlder) return
+    if (!firstId || loadingOlder || jumping) return
     setLoadingOlder(true)
     setLoadError('')
     try {
@@ -207,11 +329,59 @@ export function Chat({
       const viewport = messageScroll.current
       if (viewport) scrollBeforePage.current = { height: viewport.scrollHeight, top: viewport.scrollTop }
       setHasOlder(batch.length >= pageSize)
+      if (batch.length) earliestId.current = batch[0].id
       setMessages(items => mergeMessages(items, batch))
     } catch (error) {
       if (!lifecycle.current?.signal.aborted) setLoadError(describeError(error))
     } finally {
       setLoadingOlder(false)
+    }
+  }
+
+  async function jumpToMessage(target: number) {
+    if (jumping || loadingOlder) return
+    setJumping(true)
+    setLoadError('')
+    try {
+      let before = earliestId.current
+      if (!messages.some(item => item.id === target)) {
+        const signal = lifecycle.current?.signal
+        const collected: Message[] = []
+        while (before !== null && before > target && !signal?.aborted) {
+          const batch = await api<Message[]>(`/channels/${id}/messages?before=${before}`, 'GET', undefined, signal)
+          collected.push(...batch)
+          setHasOlder(batch.length >= pageSize)
+          if (!batch.length) break
+          before = batch[0].id
+        }
+        if (signal?.aborted) return
+        earliestId.current = before
+        setMessages(items => mergeMessages(items, collected))
+        if (!collected.some(item => item.id === target)) throw new Error('无法定位这条消息')
+      }
+      pinnedToBottom.current = false
+      setHighlight(target)
+      setJumpTarget(target)
+    } catch (error) {
+      if (!lifecycle.current?.signal.aborted) setLoadError(describeError(error))
+    } finally {
+      setJumping(false)
+    }
+  }
+
+  async function togglePin(message: Message, pinned: boolean) {
+    if (pinPending) return
+    setMenu(null)
+    setPinError('')
+    setPinPending(true)
+    try {
+      await api(`/channels/${id}/pins/${message.id}`, pinned ? 'DELETE' : 'PUT')
+      setPinRevision(current => current + 1)
+    } catch (error) {
+      setPinError(describeError(error))
+      setPinsOpen(true)
+    } finally {
+      setPinPending(false)
     }
   }
 
@@ -222,11 +392,11 @@ export function Chat({
     setSendError('')
     setSending(true)
     try {
-      const message = await api<Message>(`/channels/${id}/messages`, 'POST', { body })
+      const message = await api<Message>(`/channels/${id}/messages`, 'POST', { body, replyToId: replyTo?.id })
       pinnedToBottom.current = true
-      latestId.current = Math.max(latestId.current, message.id)
       setMessages(items => mergeMessages(items, [message]))
       setDraft(current => current === draft ? '' : current)
+      setReplyTo(current => current?.id === replyTo?.id ? null : current)
       textarea.current?.focus()
     } catch (error) {
       setSendError(describeError(error))
@@ -235,14 +405,41 @@ export function Chat({
     }
   }
 
+  const byId = new Map(messages.map(message => [message.id, message]))
+  const pinnedIds = new Set(pins.map(message => message.id))
   return (
     <>
+      {(pins.length > 0 || pinsOpen) && (
+        <section className="channel-pins" aria-label="频道置顶">
+          <button className="button subtle" aria-expanded={pinsOpen} onClick={() => {
+            if (!pinsOpen) setPinRevision(current => current + 1)
+            setPinsOpen(open => !open)
+          }}><Pin size={15} />频道置顶{pins.length > 0 && ` · ${pins.length}`}</button>
+          {pinsOpen && <div className="channel-pins-list">
+            <ErrorText error={pinError} />
+            {!pinError && !pins.length && <p className="muted">暂无置顶消息。</p>}
+            {pins.map(message => <div key={message.id} className="channel-pin">
+              <button className="message-reference" disabled={jumping || loadingOlder}
+                onClick={() => { setPinsOpen(false); void jumpToMessage(message.id) }}>
+                <span>{message.authorName} · {message.body}</span>
+              </button>
+              {canManage && <button className="icon-button" aria-label="取消置顶" disabled={pinPending}
+                onClick={() => void togglePin(message, true)}><PinOff size={15} /></button>}
+            </div>)}
+          </div>}
+        </section>
+      )}
+      {!initial && !unreadReached && firstUnread.current !== null &&
+        <button className="button subtle jump-unread" disabled={jumping || loadingOlder}
+          onClick={() => void jumpToMessage(firstUnread.current!)}>{jumping ? '定位中…' : '跳到首条未读消息'}</button>}
       <div ref={messageScroll} className="message-scroll" onScroll={event => {
         const element = event.currentTarget
-        pinnedToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 100
+        const bottom = element.scrollHeight - element.scrollTop - element.clientHeight < 4
+        pinnedToBottom.current = bottom
+        setAtBottom(bottom)
       }}>
         <div className="message-list" aria-label="频道消息">
-          {hasOlder && <button className="button subtle history" onClick={() => void loadOlder()} disabled={loadingOlder}><ArrowUp size={15} />{loadingOlder ? '加载中…' : '加载更早消息'}</button>}
+          {hasOlder && <button className="button subtle history" onClick={() => void loadOlder()} disabled={loadingOlder || jumping}><ArrowUp size={15} />{loadingOlder ? '加载中…' : '加载更早消息'}</button>}
           <ErrorText error={loadError} />
           {initial && <p className="muted loading-message">读取消息中…</p>}
           {!initial && !messages.length && !loadError && (
@@ -256,19 +453,35 @@ export function Chat({
             const own = message.authorId === user.id
             const previous = messages[index - 1]
             const day = formatDay(message.createdAt)
+            const original = message.replyToId ? byId.get(message.replyToId) : undefined
             return (
               <Fragment key={message.id}>
                 {(!previous || formatDay(previous.createdAt) !== day) && <div className="day-marker"><span>{day}</span></div>}
-                <article className={`message ${menu?.id === message.id ? 'menu-open' : ''}`}>
+                {message.id === firstUnread.current && <div className="day-marker unread-marker"><span>未读消息</span></div>}
+                <article data-message-id={message.id} className={`message ${menu?.id === message.id ? 'menu-open' : ''} ${highlight === message.id ? 'message-highlight' : ''}`}>
                   <Avatar name={message.authorName} url={message.avatarUrl} />
                   <div className="message-content">
                     <div className="message-byline">
                       <strong>{message.authorName}</strong><time dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
                     </div>
-                    <p className={message.deleted ? 'message-removed' : ''}>
+                    {!message.deleted && message.replyToId && (
+                      <button className="message-reference" disabled={jumping || loadingOlder}
+                        onClick={() => void jumpToMessage(message.replyToId!)}>
+                        <Reply size={14} />
+                        <span>{(original?.deleted || message.replyDeleted) ? '原消息已删除' : original
+                          ? `${original.authorName} · ${original.body}` : `查看 ${message.replyAuthorName ?? ''} 的原消息`}</span>
+                      </button>
+                    )}
+                    {!message.deleted && message.diceFormula ? (
+                      <div className="dice-roll">
+                        <Dices size={19} aria-hidden="true" />
+                        <div><strong>{message.diceFormula} = {message.diceTotal}</strong>
+                          <small>逐骰结果 {message.diceRolls?.replaceAll(',', '、')}</small></div>
+                      </div>
+                    ) : <p className={message.deleted ? 'message-removed' : ''}>
                       {message.deleted ? '这条消息已删除' : message.body}
                       {message.editedAt && !message.deleted && <small>（已编辑）</small>}
-                    </p>
+                    </p>}
                   </div>
                   {!message.deleted && (
                     <div className="message-actions" onPointerDown={event => event.stopPropagation()}>
@@ -279,8 +492,12 @@ export function Chat({
                       }}><Ellipsis size={18} /></button>
                       {menu?.id === message.id && (
                         <div className={`drop-menu ${menu.below ? 'opens-below' : ''}`}>
+                          <button onClick={() => { setMenu(null); setReplyTo(message); textarea.current?.focus() }}><Reply size={15} /> 回复消息</button>
+                          {canManage && <button disabled={pinPending} onClick={() => void togglePin(message, pinnedIds.has(message.id))}>
+                            {pinnedIds.has(message.id) ? <><PinOff size={15} /> 取消置顶</> : <><Pin size={15} /> 置顶消息</>}
+                          </button>}
                           {own ? <>
-                            <button onClick={() => { setMenu(null); openDialog({ type: 'message', action: 'edit', message }) }}><Pencil size={15} /> 编辑消息</button>
+                            {!message.diceFormula && <button onClick={() => { setMenu(null); openDialog({ type: 'message', action: 'edit', message }) }}><Pencil size={15} /> 编辑消息</button>}
                             <button className="text-danger" onClick={() => {
                               setMenu(null)
                               openDialog({ type: 'confirm', title: '删除消息', description: '删除后其他成员将无法阅读这条消息。', path: `/messages/${message.id}` })
@@ -298,6 +515,10 @@ export function Chat({
       </div>
       <form className="composer" onSubmit={event => void send(event)}>
         <ErrorText error={sendError} />
+        {replyTo && <div className="reply-draft">
+          <Reply size={15} /><span>回复 {replyTo.authorName} · {replyTo.body}</span>
+          <button type="button" className="icon-button" aria-label="取消回复" onClick={() => setReplyTo(null)}><X size={16} /></button>
+        </div>}
         <div className="composer-box">
           <textarea ref={textarea} aria-label="消息" placeholder={`发送消息到 #${channel.name}`} rows={1} value={draft} maxLength={4000} enterKeyHint="enter"
             onChange={event => setDraft(event.target.value)}
@@ -308,10 +529,12 @@ export function Chat({
                 void send()
               }
             }} />
+          {!draft && <button className="icon-button roll-shortcut" type="button" aria-label="输入掷骰指令" title="输入掷骰指令"
+            onClick={() => { setDraft('/roll '); textarea.current?.focus() }}><Dices size={18} /></button>}
           <button className="button send" aria-label="发送消息" title="发送消息" disabled={sending || !draft.trim()}
             onPointerDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}><Send size={18} /></button>
         </div>
-        <p className="composer-hint">Enter 发送 · Shift + Enter 换行</p>
+        <p className="composer-hint">Enter 发送 · Shift + Enter 换行 · /roll d20 掷骰</p>
       </form>
     </>
   )

@@ -5,6 +5,7 @@ import { Auth } from './Auth'
 import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
 import { Avatar, ErrorText, Logo } from './ui'
+import { Announcements } from './Announcements'
 
 function initialParam(name: string) {
   return new URLSearchParams(window.location.search).get(name)
@@ -225,11 +226,28 @@ function Workspace({ user, setUser, invite, clearInvite }: {
 
   useEffect(() => {
     if (serverId === null) return
-    const timer = setInterval(() => {
+    const refreshVisible = () => {
       if (document.visibilityState === 'visible') refreshSelectedServer()
-    }, 30000)
-    return () => clearInterval(timer)
+    }
+    const timer = setInterval(refreshVisible, 30000)
+    window.addEventListener('focus', refreshVisible)
+    document.addEventListener('visibilitychange', refreshVisible)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refreshVisible)
+      document.removeEventListener('visibilitychange', refreshVisible)
+    }
   }, [serverId, refreshSelectedServer])
+
+  const updateReadPosition = useCallback((channelId: number, lastReadMessageId: number) => {
+    setDetails(current => current && {
+      ...current,
+      channels: current.channels.map(channel => channel.id === channelId ? {
+        ...channel, lastReadMessageId,
+        firstUnreadId: (channel.firstUnreadId ?? Infinity) <= lastReadMessageId ? null : channel.firstUnreadId,
+      } : channel),
+    })
+  }, [])
 
   const selectChannel = (id: number) => {
     setChannelId(id)
@@ -251,7 +269,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
   }
 
   const channel = details?.channels.find(item => item.id === channelId)
-  const canManage = details && details.role !== 'MEMBER'
+  const canManage = details !== null && details.role !== 'MEMBER'
   const categories = [...(details?.categories ?? [])].sort(sortPosition)
   const showDialog = (dialog: Dialog) => {
     if (serverMenu.current) serverMenu.current.open = false
@@ -278,9 +296,10 @@ function Workspace({ user, setUser, invite, clearInvite }: {
           </div>}
         </div>
         {open && channels.map(item => (
-          <button key={item.id} className={`nav-channel ${item.id === channelId ? 'selected' : ''}`} aria-current={item.id === channelId ? 'page' : undefined} onClick={() => selectChannel(item.id)}>
+          <button key={item.id} className={`nav-channel ${item.id === channelId ? 'selected' : ''} ${item.firstUnreadId ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : undefined} onClick={() => selectChannel(item.id)}>
             {item.privateChannel ? <LockKeyhole size={15} /> : <Hash size={16} />}
             <span>{item.name}</span>
+            {item.firstUnreadId && <span className="unread-dot" aria-label="有未读消息" />}
           </button>
         ))}
       </div>
@@ -369,10 +388,11 @@ function Workspace({ user, setUser, invite, clearInvite }: {
         </div>
       </header>
       <section className="main-panel" inert={activeDrawer} aria-label={channel ? `频道 ${channel.name}` : '首页'}>
+        <Announcements key={user.id} userId={user.id} />
         {error && <div className="workspace-error"><ErrorText error={error} /></div>}
         {serverLoading ? <p className="muted status-text">正在读取服务器…</p> : channel ? (
-          <Chat key={channel.id} channel={channel} user={user} openDialog={showDialog} changedMessage={changedMessage}
-            reportStatus={setConnection} refreshServer={refreshSelectedServer} />
+          <Chat key={channel.id} channel={channel} user={user} canManage={canManage} openDialog={showDialog} changedMessage={changedMessage}
+            reportStatus={setConnection} refreshServer={refreshSelectedServer} updateReadPosition={updateReadPosition} />
         ) : details ? <div className="empty-panel">
           <span className="feature-icon"><MessageCircle size={27} /></span>
           <h2>{details.name}</h2>
