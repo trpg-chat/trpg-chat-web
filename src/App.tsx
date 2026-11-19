@@ -5,6 +5,7 @@ import { Auth } from './Auth'
 import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
 import { Avatar, ErrorText, Logo } from './ui'
+import { Announcements } from './Announcements'
 
 function initialParam(name: string) {
   return new URLSearchParams(window.location.search).get(name)
@@ -369,6 +370,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
         </div>
       </header>
       <section className="main-panel" inert={activeDrawer} aria-label={channel ? `频道 ${channel.name}` : '首页'}>
+        <Announcements key={user.id} userId={user.id} />
         {error && <div className="workspace-error"><ErrorText error={error} /></div>}
         {serverLoading ? <p className="muted status-text">正在读取服务器…</p> : channel ? (
           <Chat key={channel.id} channel={channel} user={user} openDialog={showDialog} changedMessage={changedMessage}

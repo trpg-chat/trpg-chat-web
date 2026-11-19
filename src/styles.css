@@ -402,3 +402,7 @@ button:not([class]) { padding: 7px 10px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+
+.global-announcements { flex-shrink: 0; max-height: min(34dvh, 15rem); overflow: auto; border-bottom: 1px solid var(--line); background: var(--warm); }
+.global-announcement { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 10px 16px; align-items: start; }
+.global-announcement p { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 import { ArrowUp, Ellipsis, Flag, Hash, Pencil, Send, Trash2 } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { api, ApiError, channelSocket, describeError, formatDay, formatTime, type Channel, type Message, type User } from './api'
+import { api, ApiError, channelEvents, describeError, formatDay, formatTime, type Channel, type Message, type User } from './api'
 import type { Dialog } from './Manage'
 import { Avatar, ErrorText } from './ui'
 
@@ -50,9 +50,12 @@ export function Chat({
     const controller = new AbortController()
     lifecycle.current = controller
     const signal = controller.signal
-    let socket: WebSocket | null = null
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let stream: EventSource | null = null
+    let streamReady = false
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined
+    let syncTimer: ReturnType<typeof setTimeout> | undefined
     let attempts = 0
+    let syncAttempts = 0
     let loaded = false
     let catchUpFrom: number | null = null
     let syncRunning = false
@@ -66,7 +69,7 @@ export function Chat({
 
     async function synchronize() {
       const cursor = catchUpFrom
-      const liveSocket = socket?.readyState === WebSocket.OPEN ? socket : null
+      const liveStream = streamReady ? stream : null
       try {
         const batch = await api<Message[]>(`/channels/${id}/messages`, 'GET', undefined, signal)
         if (signal.aborted) return
@@ -85,17 +88,23 @@ export function Chat({
         }
         loaded = true
         if (catchUpFrom === cursor) {
-          catchUpFrom = liveSocket === socket && liveSocket?.readyState === WebSocket.OPEN ? null : latestId.current
+          catchUpFrom = liveStream === stream && streamReady ? null : latestId.current
         }
+        syncAttempts = 0
         setLoadError('')
       } catch (error) {
         if (signal.aborted) return
+        if (!(error instanceof ApiError) || error.status >= 500) {
+          syncTimer = setTimeout(requestSync, Math.min(1000 * 2 ** syncAttempts++, 10000))
+          if (loaded) return
+        }
         setLoadError(describeError(error))
         if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
           reportStatus('offline')
           setInitial(false)
           controller.abort()
-          socket?.close()
+          stream?.close()
+          clearTimeout(reconnectTimer)
           refreshServer()
         }
       } finally {
@@ -109,6 +118,7 @@ export function Chat({
         syncQueued = true
         return
       }
+      clearTimeout(syncTimer)
       syncRunning = true
       void synchronize().finally(() => {
         syncRunning = false
@@ -119,17 +129,20 @@ export function Chat({
       })
     }
 
-    function connect() {
+    function connect(quiet = false) {
       if (signal.aborted) return
-      reportStatus('connecting')
-      socket = channelSocket(id)
-      socket.addEventListener('open', () => {
-        if (signal.aborted) return
+      if (!quiet) reportStatus('connecting')
+      const source = channelEvents(id)
+      stream = source
+      source.addEventListener('ready', () => {
+        if (signal.aborted || source !== stream) return
+        streamReady = true
         attempts = 0
         reportStatus('online')
         requestSync()
       })
-      socket.addEventListener('message', event => {
+      source.addEventListener('message', event => {
+        if (source !== stream) return
         try {
           const payload = JSON.parse(event.data)
           if (payload.type === 'message' && payload.message?.channelId === id) receive([payload.message])
@@ -137,22 +150,32 @@ export function Chat({
           return
         }
       })
-      socket.addEventListener('close', () => {
-        if (signal.aborted) return
-        reportStatus('offline')
+      function reconnect(planned = false) {
+        if (signal.aborted || source !== stream) return
+        // Use the same retry path for closing and reconnecting streams. PostgreSQL
+        // history supplies any gap, including frames missed during Redis failover.
+        const quietReconnect = planned && streamReady
+        source.close()
+        stream = null
+        streamReady = false
+        if (!quietReconnect) reportStatus('offline')
         if (loaded && catchUpFrom === null) catchUpFrom = latestId.current
-        const delay = Math.min(1000 * 2 ** attempts++, 10000)
-        timer = setTimeout(connect, delay)
-        requestSync()
-      })
+        const delay = quietReconnect ? 0 : Math.min(1000 * 2 ** attempts++, 10000)
+        reconnectTimer = setTimeout(() => connect(quietReconnect), delay)
+        if (!quietReconnect) requestSync()
+      }
+      source.addEventListener('error', () => reconnect())
+      source.addEventListener('access', () => reconnect())
+      source.addEventListener('reconnect', () => reconnect(true))
     }
 
     requestSync()
     connect()
     return () => {
       controller.abort()
-      clearTimeout(timer)
-      socket?.close()
+      clearTimeout(reconnectTimer)
+      clearTimeout(syncTimer)
+      stream?.close()
     }
   }, [id, refreshServer, reportStatus])
 

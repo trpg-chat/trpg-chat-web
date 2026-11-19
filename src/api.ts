@@ -111,11 +111,10 @@ export async function api<T = void>(path: string, method = 'GET', body?: object,
   return data as T
 }
 
-export function channelSocket(channelId: number) {
-  const url = new URL(`${configuredBase}/ws`, window.location.href)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+export function channelEvents(channelId: number) {
+  const url = new URL(`${configuredBase}/events`, window.location.href)
   url.searchParams.set('channelId', String(channelId))
-  return new WebSocket(url)
+  return new EventSource(url, { withCredentials: true })
 }
 
 export function inviteLink(code: string) {
