@@ -27,6 +27,8 @@ export interface Channel {
   categoryId: number | null
   position: number
   privateChannel: boolean
+  lastReadMessageId?: number | null
+  firstUnreadId?: number | null
 }
 
 export interface Member {
@@ -58,6 +60,12 @@ export interface Message {
   createdAt: string
   editedAt: string | null
   deleted: boolean
+  replyToId?: number | null
+  replyDeleted?: boolean | null
+  replyAuthorName?: string | null
+  diceFormula?: string | null
+  diceRolls?: string | null
+  diceTotal?: number | null
 }
 
 export class ApiError extends Error {
