@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, unreadEvents } from './api'
 
 interface UnreadChannel {
@@ -7,8 +7,11 @@ interface UnreadChannel {
   firstUnreadId: number
 }
 
-export function useUnread() {
+export function useUnread(onPermissionsChanged: () => void) {
   const [unread, setUnread] = useState<UnreadChannel[] | null>(null)
+  const permissionListener = useRef(onPermissionsChanged)
+
+  useEffect(() => { permissionListener.current = onPermissionsChanged }, [onPermissionsChanged])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -44,7 +47,14 @@ export function useUnread() {
 
     refresh()
     stream.addEventListener('ready', refresh)
-    stream.addEventListener('message', refresh)
+    stream.addEventListener('message', event => {
+      refresh()
+      try {
+        if (JSON.parse(event.data).type === 'permissions') permissionListener.current()
+      } catch {
+        // Ignore malformed notices. The scheduled refresh still updates unread counts.
+      }
+    })
     window.addEventListener('focus', refresh)
     const interval = window.setInterval(refresh, 30000)
     return () => {

@@ -1,10 +1,10 @@
-import { Check, Copy, Link2, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { api, describeError, formatDay, formatTime, inviteLink, parseInvite, roleNames, type Category, type Channel, type Invite, type Member, type Message, type Server, type ServerDetails, type User } from './api'
-import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
+import { api, parseInvite, roleNames, type Category, type Channel, type Member, type Message, type Server, type ServerDetails, type User } from './api'
+import { ActionForm, Field, formValue, Modal } from './ui'
+import { InviteSettings, ServerSettingsDialog } from './ServerSettings'
 
 export type Dialog =
   | { type: 'server'; server?: ServerDetails }
+  | { type: 'settings'; server: ServerDetails; channel?: Channel }
   | { type: 'category'; server: ServerDetails; category?: Category }
   | { type: 'channel'; server: ServerDetails; channel?: Channel; categoryId?: number }
   | { type: 'invites'; server: ServerDetails }
@@ -30,6 +30,12 @@ export function ManageDialog({
   onMessage: (message: Message) => void
   notify: (message: string) => void
 }) {
+  if (dialog.type === 'settings') {
+    return <ServerSettingsDialog server={dialog.server} channel={dialog.channel} actorId={user.id} close={close} refresh={async () => {
+      await Promise.all([fetchServer(dialog.server.id), refreshList()])
+    }} />
+  }
+
   if (dialog.type === 'server') {
     const { server } = dialog
     return (
@@ -67,21 +73,28 @@ export function ManageDialog({
 
   if (dialog.type === 'channel') {
     const { server, channel, categoryId } = dialog
+    const editPrivacy = !channel || !server.permissions || server.permissions.includes('MANAGE_ROLES')
     return (
-      <Modal title={channel ? '编辑频道' : '创建文字频道'} onClose={close}>
+      <Modal title={channel ? '编辑频道' : '创建频道'} onClose={close}>
         <ActionForm submitLabel={channel ? '保存' : '创建频道'} onDone={close} onSubmit={async data => {
           const fields = {
             name: formValue(data, 'name'),
             categoryId: Number(data.get('categoryId')) || null,
-            privateChannel: data.get('privateChannel') === 'on',
+            ...(editPrivacy ? { privateChannel: data.get('privateChannel') === 'on' } : {}),
           }
           const saved = channel
             ? await api<Channel>(`/channels/${channel.id}`, 'PATCH', { ...fields, position: Number(data.get('position')) })
-            : await api<Channel>(`/servers/${server.id}/channels`, 'POST', fields)
+            : await api<Channel>(`/servers/${server.id}/channels`, 'POST', server.permissions ? { ...fields, kind: data.get('kind') } : fields)
           await fetchServer(server.id)
           if (!channel && saved?.id) selectChannel(saved.id)
         }}>
           <Field label="频道名称"><input name="name" required maxLength={60} defaultValue={channel?.name} placeholder="冒险闲聊" /></Field>
+          {!channel && server.permissions && <Field label="频道类型">
+            <select name="kind" defaultValue="TEXT">
+              <option value="TEXT">文字频道</option>
+              <option value="TABLETOP">跑团频道</option>
+            </select>
+          </Field>}
           <Field label="所属分类">
             <select name="categoryId" defaultValue={channel?.categoryId ?? categoryId ?? ''}>
               <option value="">无分类</option>
@@ -89,14 +102,19 @@ export function ManageDialog({
             </select>
           </Field>
           {channel && <Field label="排序位置（越小越靠前）"><input name="position" type="number" required min={0} max={99999} defaultValue={channel.position} /></Field>}
-          <label className="checkbox-field"><input name="privateChannel" type="checkbox" defaultChecked={channel?.privateChannel} /> 私密频道，仅服主和管理员可见</label>
+          <label className="checkbox-field">
+            <input name="privateChannel" type="checkbox" defaultChecked={channel?.privateChannel} disabled={!editPrivacy} />
+            {server.permissions ? '私密频道' : '私密频道，仅服主和管理员可见'}
+          </label>
         </ActionForm>
       </Modal>
     )
   }
 
   if (dialog.type === 'invites') {
-    return <InviteDialog server={dialog.server} close={close} />
+    return <Modal title="邀请同伴" onClose={close}>
+      <InviteSettings server={dialog.server} />
+    </Modal>
   }
 
   if (dialog.type === 'join') {
@@ -191,79 +209,6 @@ export function ManageDialog({
       }}>
         <p className="muted">{dialog.description}</p>
       </ActionForm>
-    </Modal>
-  )
-}
-
-function InviteDialog({ server, close }: { server: ServerDetails; close: () => void }) {
-  const path = `/servers/${server.id}/invites`
-  const [invites, setInvites] = useState<Invite[]>([])
-  const [error, setError] = useState('')
-  const [copied, setCopied] = useState('')
-  const [revoking, setRevoking] = useState('')
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    api<Invite[]>(path, 'GET', undefined, controller.signal)
-      .then(setInvites)
-      .catch(error => { if (!controller.signal.aborted) setError(describeError(error)) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [path])
-
-  async function revoke(code: string) {
-    setError('')
-    setRevoking(code)
-    try {
-      await api(`${path}/${encodeURIComponent(code)}`, 'DELETE')
-      setInvites(items => items.filter(item => item.code !== code))
-    } catch (error) {
-      setError(describeError(error))
-    } finally {
-      setRevoking('')
-    }
-  }
-
-  async function copy(code: string) {
-    try {
-      await navigator.clipboard.writeText(inviteLink(code))
-      setCopied(code)
-    } catch {
-      setError('无法访问剪贴板，请手动复制链接。')
-    }
-  }
-
-  return (
-    <Modal title="邀请同伴" onClose={close}>
-      <p className="muted">服务器 · {server.name}</p>
-      <ActionForm onDone={() => {}} submitLabel="生成邀请链接" onSubmit={async data => {
-        const invite = await api<Invite>(path, 'POST', { hours: Number(data.get('hours')) })
-        setInvites(items => [invite, ...items])
-      }}>
-        <Field label="有效期">
-          <select name="hours" defaultValue={24}>
-            <option value={1}>1 小时</option>
-            <option value={24}>24 小时</option>
-            <option value={168}>7 天</option>
-          </select>
-        </Field>
-      </ActionForm>
-      <ErrorText error={error} />
-      <div className="invite-list">
-        {loading ? <p className="muted">读取邀请中…</p> : !invites.length && <p className="muted">暂无邀请链接。</p>}
-        {invites.map(invite => (
-          <div className="invite-item" key={invite.code}>
-            <Link2 size={18} aria-hidden="true" />
-            <div>
-              <input readOnly aria-label="邀请链接" value={inviteLink(invite.code)} onFocus={event => event.target.select()} />
-              <small>{formatDay(invite.expiresAt)} {formatTime(invite.expiresAt)} 到期</small>
-            </div>
-            <button className="icon-button" aria-label={copied === invite.code ? '已复制' : '复制链接'} onClick={() => void copy(invite.code)}>{copied === invite.code ? <Check size={17} /> : <Copy size={17} />}</button>
-            <button className="icon-button" aria-label="撤销邀请" disabled={Boolean(revoking)} onClick={() => void revoke(invite.code)}><Trash2 size={17} /></button>
-          </div>
-        ))}
-      </div>
     </Modal>
   )
 }

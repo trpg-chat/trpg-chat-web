@@ -44,11 +44,13 @@ function mergeMessages(items: Message[], incoming: Message[]) {
 type Connection = 'connecting' | 'online' | 'offline'
 
 export function Chat({
-  channel, user, canManage, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
+  channel, user, canManage, canSend, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
 }: {
   channel: Channel
   user: User
   canManage: boolean
+  canSend: boolean
+  onTabletopChange?: () => void
   openDialog: (dialog: Dialog) => void
   changedMessage: Message | null
   reportStatus: (status: Connection) => void
@@ -190,6 +192,7 @@ export function Chat({
         attempts = 0
         reportStatus('online')
         setPinRevision(current => current + 1)
+        onTabletopChange?.()
         requestSync()
       })
       source.addEventListener('message', event => {
@@ -197,6 +200,7 @@ export function Chat({
         try {
           const payload = JSON.parse(event.data)
           if (payload.type === 'pins' && payload.channelId === id) setPinRevision(current => current + 1)
+          if (payload.type === 'tabletop' && payload.channelId === id) onTabletopChange?.()
           if (payload.type === 'message' && payload.message?.channelId === id) {
             const message = payload.message as Message
             if (earliestId.current !== null && message.id < earliestId.current) {
@@ -227,7 +231,14 @@ export function Chat({
         if (!quietReconnect) requestSync()
       }
       source.addEventListener('error', () => reconnect())
-      source.addEventListener('access', () => reconnect())
+      source.addEventListener('access', () => {
+        if (signal.aborted || source !== stream) return
+        setMessages([])
+        setPins([])
+        refreshServer()
+        onTabletopChange?.()
+        reconnect()
+      })
       source.addEventListener('reconnect', () => reconnect(true))
     }
 
@@ -239,7 +250,7 @@ export function Chat({
       clearTimeout(syncTimer)
       stream?.close()
     }
-  }, [id, refreshServer, reportStatus])
+  }, [id, onTabletopChange, refreshServer, reportStatus])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -331,7 +342,7 @@ export function Chat({
     if (!input || CSS.supports('field-sizing: content')) return
     input.style.height = 'auto'
     input.style.height = `${input.scrollHeight}px`
-  }, [draft])
+  }, [canSend, draft])
 
   useEffect(() => {
     const viewport = messageScroll.current
@@ -420,7 +431,7 @@ export function Chat({
   async function send(event?: FormEvent) {
     event?.preventDefault()
     const body = draft.trim()
-    if (!body || sending) return
+    if (!canSend || !body || sending) return
     setSendError('')
     setSending(true)
     try {
@@ -511,9 +522,9 @@ export function Chat({
           {initial && <p className="muted loading-message">读取消息中…</p>}
           {!initial && !messages.length && !loadError && (
             <div className="channel-welcome">
-              <span className="feature-icon"><Hash size={29} /></span>
+              <span className="feature-icon">{channel.kind === 'TABLETOP' ? <Dices size={29} /> : <Hash size={29} />}</span>
               <h2>欢迎来到 {channel.name}</h2>
-              <p>发送第一条消息，开启这里的聊天。</p>
+              <p>{canSend ? '发送第一条消息，开启这里的聊天。' : '此处还没有消息。'}</p>
             </div>
           )}
           {messages.map((message, index) => {
@@ -562,17 +573,17 @@ export function Chat({
                       }}><Ellipsis size={18} /></button>
                       {menu?.id === message.id && (
                         <div className={`drop-menu ${menu.below ? 'opens-below' : ''}`}>
-                          <button onClick={() => { setMenu(null); setReplyTo(message); textarea.current?.focus() }}><Reply size={15} /> 回复消息</button>
+                          {canSend && <button onClick={() => { setMenu(null); setReplyTo(message); textarea.current?.focus() }}><Reply size={15} /> 回复消息</button>}
                           {canManage && <button disabled={pinPending} onClick={() => void togglePin(message, pinnedIds.has(message.id))}>
                             {pinnedIds.has(message.id) ? <><PinOff size={15} /> 取消置顶</> : <><Pin size={15} /> 置顶消息</>}
                           </button>}
-                          {own ? <>
-                            {!message.diceFormula && <button onClick={() => { setMenu(null); openDialog({ type: 'message', action: 'edit', message }) }}><Pencil size={15} /> 编辑消息</button>}
+                          {own && canSend && !message.diceFormula && <button onClick={() => { setMenu(null); openDialog({ type: 'message', action: 'edit', message }) }}><Pencil size={15} /> 编辑消息</button>}
+                          {(own || (canManage && channel.permissions)) &&
                             <button className="text-danger" onClick={() => {
                               setMenu(null)
                               openDialog({ type: 'confirm', title: '删除消息', description: '删除后其他成员将无法阅读这条消息。', path: `/messages/${message.id}` })
-                            }}><Trash2 size={15} /> 删除消息</button>
-                          </> : <button onClick={() => { setMenu(null); openDialog({ type: 'message', action: 'report', message }) }}><Flag size={15} /> 举报消息</button>}
+                            }}><Trash2 size={15} /> 删除消息</button>}
+                          {!own && <button onClick={() => { setMenu(null); openDialog({ type: 'message', action: 'report', message }) }}><Flag size={15} /> 举报消息</button>}
                         </div>
                       )}
                     </div>
@@ -583,7 +594,7 @@ export function Chat({
           })}
         </div>
       </div>
-      <form className="composer" onSubmit={event => void send(event)}>
+      {canSend ? <form className="composer" onSubmit={event => void send(event)}>
         <ErrorText error={sendError} />
         {replyTo && <div className="reply-draft">
           <Reply size={15} /><span>回复 {replyTo.authorName} · {replyTo.body}</span>
@@ -610,7 +621,7 @@ export function Chat({
           <button className="button send" aria-label="发送消息" title="发送消息" disabled={sending || !draft.trim()}
             onPointerDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}><Send size={18} /></button>
         </div>
-      </form>
+      </form> : <p className="composer channel-read-only" role="status">你可以阅读此频道的消息。</p>}
     </>
   )
 }

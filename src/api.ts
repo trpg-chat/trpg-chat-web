@@ -27,6 +27,8 @@ export interface Channel {
   categoryId: number | null
   position: number
   privateChannel: boolean
+  kind?: 'TEXT' | 'TABLETOP'
+  permissions?: string[]
   lastReadMessageId?: number | null
   firstUnreadId?: number | null
 }
@@ -40,6 +42,7 @@ export interface Member {
 }
 
 export interface ServerDetails extends Server {
+  permissions?: string[]
   categories: Category[]
   channels: Channel[]
   members: Member[]
@@ -81,6 +84,12 @@ const configuredBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ?? 
 
 export const roleNames: Record<Role, string> = { OWNER: '服主', ADMIN: '管理员', MEMBER: '成员' }
 
+export function hasPermission(scope: { permissions?: string[] }, permission: string, legacy = false) {
+  return scope.permissions?.includes(permission) ?? legacy
+}
+
+export const apiUrl = (path: string) => `${configuredBase}/api${path}`
+
 export const formatTime = (date: string) => new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit',
   minute: '2-digit',
@@ -96,11 +105,12 @@ export const formatDay = (date: string) => new Intl.DateTimeFormat('zh-CN', {
 export const describeError = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
 
 export async function api<T = void>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${configuredBase}/api${path}`, {
+  const multipart = body instanceof FormData
+  const response = await fetch(apiUrl(path), {
     method,
     credentials: 'include',
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: body && !multipart ? { 'Content-Type': 'application/json' } : undefined,
+    body: multipart ? body : body ? JSON.stringify(body) : undefined,
     signal,
   })
 
