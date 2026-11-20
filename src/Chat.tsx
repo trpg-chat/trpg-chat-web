@@ -541,9 +541,12 @@ export function Chat({
                     )}
                     {!message.deleted && message.diceFormula ? (
                       <div className="dice-roll">
-                        <Dices size={19} aria-hidden="true" />
-                        <div><strong>{message.diceFormula} = {message.diceTotal}</strong>
-                          <small>逐骰结果 {message.diceRolls?.replaceAll(',', '、')}</small></div>
+                        <div className="dice-roll-summary">
+                          <span className="dice-roll-label"><Dices size={16} aria-hidden="true" /> 掷骰</span>
+                          <code>{message.diceFormula}</code>
+                          <strong>{message.diceTotal}</strong>
+                        </div>
+                        <small>逐骰结果 {message.diceRolls?.replaceAll(',', '、')}</small>
                       </div>
                     ) : <p className={message.deleted ? 'message-removed' : ''}>
                       {message.deleted ? '这条消息已删除' : message.body}
