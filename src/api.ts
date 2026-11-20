@@ -125,6 +125,12 @@ export function channelEvents(channelId: number) {
   return new EventSource(url, { withCredentials: true })
 }
 
+export function unreadEvents() {
+  const url = new URL(`${configuredBase}/events`, window.location.href)
+  url.searchParams.set('scope', 'unread')
+  return new EventSource(url, { withCredentials: true })
+}
+
 export function inviteLink(code: string) {
   const url = new URL(window.location.href)
   url.search = ''

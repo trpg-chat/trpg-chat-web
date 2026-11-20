@@ -408,7 +408,7 @@ button:not([class]) { padding: 7px 10px; }
 .global-announcement p { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .nav-channel.unread { font-weight: 740; color: var(--green); }
-.nav-channel > .unread-dot { flex: 0 0 7px; height: 7px; border-radius: 50%; background: var(--green); }
+:is(.nav-channel, .nav-server, .home-server) > .unread-dot { flex: 0 0 7px; height: 7px; border-radius: 50%; background: var(--green); }
 .jump-unread { align-self: center; margin: 8px 12px 0; }
 .unread-marker { color: var(--green); font-weight: 700; }
 .unread-marker::before, .unread-marker::after { background: #8caf9c; }

@@ -6,6 +6,7 @@ import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
 import { Avatar, ErrorText, Logo } from './ui'
 import { Announcements } from './Announcements'
+import { useUnread } from './useUnread'
 
 function initialParam(name: string) {
   return new URLSearchParams(window.location.search).get(name)
@@ -268,7 +269,14 @@ function Workspace({ user, setUser, invite, clearInvite }: {
     }
   }
 
-  const channel = details?.channels.find(item => item.id === channelId)
+  const unread = useUnread()
+  const unreadServers = new Set(unread?.map(item => item.serverId))
+  const unreadChannels = new Map(unread?.map(item => [item.channelId, item.firstUnreadId]))
+  const selectedChannel = details?.channels.find(item => item.id === channelId)
+  const channel = selectedChannel && {
+    ...selectedChannel,
+    firstUnreadId: unread === null ? selectedChannel.firstUnreadId : unreadChannels.get(selectedChannel.id) ?? null,
+  }
   const canManage = details !== null && details.role !== 'MEMBER'
   const categories = [...(details?.categories ?? [])].sort(sortPosition)
   const showDialog = (dialog: Dialog) => {
@@ -295,13 +303,14 @@ function Workspace({ user, setUser, invite, clearInvite }: {
             </>}
           </div>}
         </div>
-        {open && channels.map(item => (
-          <button key={item.id} className={`nav-channel ${item.id === channelId ? 'selected' : ''} ${item.firstUnreadId ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : undefined} onClick={() => selectChannel(item.id)}>
+        {open && channels.map(item => {
+          const hasUnread = unread === null ? Boolean(item.firstUnreadId) : unreadChannels.has(item.id)
+          return <button key={item.id} className={`nav-channel ${item.id === channelId ? 'selected' : ''} ${hasUnread ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : undefined} onClick={() => selectChannel(item.id)}>
             {item.privateChannel ? <LockKeyhole size={15} /> : <Hash size={16} />}
             <span>{item.name}</span>
-            {item.firstUnreadId && <span className="unread-dot" aria-label="有未读消息" />}
+            {hasUnread && <span className="unread-dot" role="img" aria-label="有未读消息" />}
           </button>
-        ))}
+        })}
       </div>
     )
   }
@@ -324,7 +333,9 @@ function Workspace({ user, setUser, invite, clearInvite }: {
           {!listLoading && !servers.length && <p className="side-caption">你还没有加入服务器。</p>}
           {servers.map(server => (
             <button className={`nav-server ${server.id === serverId ? 'selected' : ''}`} key={server.id} onClick={() => navigateFromDrawer(server.id)} aria-current={server.id === serverId ? 'page' : undefined}>
-              <Avatar name={server.name} url={server.iconUrl} /><span>{server.name}</span>{server.id === serverId ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              <Avatar name={server.name} url={server.iconUrl} /><span>{server.name}</span>
+              {unreadServers.has(server.id) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
+              {server.id === serverId ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             </button>
           ))}
           {details && (
@@ -398,7 +409,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
           <h2>{details.name}</h2>
           <p className="muted">{canManage ? '创建文字频道，让成员开始聊天。' : '此服务器暂无你可访问的文字频道。'}</p>
           {canManage && <button className="button primary" onClick={() => showDialog({ type: 'channel', server: details })}><Plus size={17} /> 创建频道</button>}
-        </div> : <Home user={user} servers={servers} selectServer={selectServer} openDialog={showDialog} />}
+        </div> : <Home user={user} servers={servers} unreadServers={unreadServers} selectServer={selectServer} openDialog={showDialog} />}
       </section>
       {details && membersOpen && <aside className="members-panel" aria-label="服务器成员" inert={navDrawer}>
         <div className="members-heading"><h2>成员 <span>{details.members.length}</span></h2><button ref={closeMembersButton} className="icon-button" title="关闭成员列表" aria-label="关闭成员列表" onClick={closeDrawer}><X size={18} /></button></div>
@@ -432,9 +443,10 @@ function sortPosition(first: Category | Channel, second: Category | Channel) {
   return first.position - second.position || first.id - second.id
 }
 
-function Home({ user, servers, selectServer, openDialog }: {
+function Home({ user, servers, unreadServers, selectServer, openDialog }: {
   user: User
   servers: Server[]
+  unreadServers: Set<number>
   selectServer: (id: number) => void
   openDialog: (dialog: Dialog) => void
 }) {
@@ -456,7 +468,9 @@ function Home({ user, servers, selectServer, openDialog }: {
         <h2>我的服务器</h2>
         <div className="home-server-list">
           {servers.map(server => <button className="home-server" key={server.id} onClick={() => selectServer(server.id)}>
-            <Avatar name={server.name} url={server.iconUrl} /><span><strong>{server.name}</strong><small>{roleNames[server.role]}</small></span><ChevronRight size={17} />
+            <Avatar name={server.name} url={server.iconUrl} /><span><strong>{server.name}</strong><small>{roleNames[server.role]}</small></span>
+            {unreadServers.has(server.id) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
+            <ChevronRight size={17} />
           </button>)}
         </div>
       </section>}
