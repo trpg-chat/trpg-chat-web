@@ -41,9 +41,17 @@ export function Auth({ reset, invite, onUser, onClearReset }: {
       setNotice('密码已更新，请重新登录。')
       return
     }
-    const user = await api<User>(`/auth/${mode}`, 'POST', mode === 'register'
-      ? { email, password, name: formValue(data, 'name'), qqNumber: formValue(data, 'qqNumber') }
-      : { email, password })
+    if (mode === 'register') {
+      const user = await api<User>('/auth/register', 'POST', {
+        email, password, name: formValue(data, 'name'), qqNumber: formValue(data, 'qqNumber'),
+      })
+      onUser(user)
+      return
+    }
+    const identifier = formValue(data, 'identifier')
+    const user = await api<User>('/auth/login', 'POST', identifier.includes('@')
+      ? { email: identifier, password }
+      : { qqNumber: identifier, password })
     onUser(user)
   }
 
@@ -78,10 +86,19 @@ export function Auth({ reset, invite, onUser, onClearReset }: {
             login: '登录', register: '创建账号', forgot: '发送重置链接', reset: '更新密码',
           })[mode]}>
             {mode === 'register' && <Field label="昵称"><input name="name" autoComplete="nickname" required maxLength={40} placeholder="冒险伙伴" /></Field>}
-            {mode !== 'reset' && <Field label="邮箱"><input name="email" type="email" autoComplete="email" required maxLength={254} placeholder="you@example.com" /></Field>}
+            {mode === 'login' && (
+              <Field label="邮箱或 QQ 号">
+                <input name="identifier" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={254} placeholder="未填邮箱时使用 QQ 号" />
+              </Field>
+            )}
             {mode === 'register' && (
               <Field label="QQ 号">
                 <input name="qqNumber" inputMode="numeric" required pattern="[1-9][0-9]{4,10}" maxLength={11} placeholder="5–11 位数字，首位非 0" />
+              </Field>
+            )}
+            {(mode === 'register' || mode === 'forgot') && (
+              <Field label={mode === 'register' ? '邮箱（选填，可用于找回密码）' : '邮箱'}>
+                <input name="email" type="email" autoComplete="email" required={mode === 'forgot'} maxLength={254} placeholder="you@example.com" />
               </Field>
             )}
             {mode !== 'forgot' && (

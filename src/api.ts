@@ -2,7 +2,7 @@ export type Role = 'OWNER' | 'ADMIN' | 'MEMBER'
 
 export interface User {
   id: number
-  email: string
+  email: string | null
   name: string
   avatarUrl: string | null
   platformAdmin: boolean
