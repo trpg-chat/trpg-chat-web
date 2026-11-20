@@ -1,4 +1,4 @@
-import { ArrowDownRight, ChevronDown, ChevronRight, CircleHelp, Ellipsis, Flame, Folder, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, Menu, MessageCircle, Pencil, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Ellipsis, Flame, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, Menu, MessageCircle, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, describeError, roleNames, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
@@ -118,12 +118,15 @@ function Workspace({ user, setUser, invite, clearInvite }: {
   const [notice, setNotice] = useState('')
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [membersOpen, setMembersOpen] = useState(() => !window.matchMedia('(max-width: 1040px)').matches)
+  const [pinChannelId, setPinChannelId] = useState<number | null>(null)
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [changedMessage, setChangedMessage] = useState<Message | null>(null)
   const [connection, setConnection] = useState<'connecting' | 'online' | 'offline'>('connecting')
   const selection = useRef(serverId)
+  const lastChannels = useRef(new Map<number, number>())
   const serverRequest = useRef(0)
   const serverMenu = useRef<HTMLDetailsElement>(null)
+  const channelMenu = useRef<HTMLDetailsElement>(null)
   const workspace = useRef<HTMLElement>(null)
   const openNavButton = useRef<HTMLButtonElement>(null)
   const closeNavButton = useRef<HTMLButtonElement>(null)
@@ -176,17 +179,20 @@ function Workspace({ user, setUser, invite, clearInvite }: {
     const data = await api<ServerDetails>(`/servers/${id}`)
     if (selection.current !== id || request !== serverRequest.current) return
     setDetails(data)
-    setChannelId(current => data.channels.some(channel => channel.id === current) ? current : [...data.channels].sort(sortPosition)[0]?.id ?? null)
+    setChannelId(current => {
+      const preferred = current ?? lastChannels.current.get(id)
+      return data.channels.some(channel => channel.id === preferred) ? preferred ?? null : [...data.channels].sort(sortPosition)[0]?.id ?? null
+    })
   }, [])
 
   const selectServer = useCallback((id: number | null) => {
     setError('')
-    setNavigationOpen(false)
     if (selection.current === id) return
     selection.current = id
     setServerId(id)
     setDetails(null)
     setChannelId(null)
+    setPinChannelId(null)
     setServerLoading(Boolean(id))
   }, [])
 
@@ -251,13 +257,14 @@ function Workspace({ user, setUser, invite, clearInvite }: {
   }, [])
 
   const selectChannel = (id: number) => {
+    if (channelId !== id) setPinChannelId(null)
     setChannelId(id)
     if (navDrawer) closeDrawer()
   }
 
   function navigateFromDrawer(id: number | null) {
     selectServer(id)
-    if (navDrawer) closeDrawer()
+    if (navDrawer && id === null) closeDrawer()
   }
 
   async function logout() {
@@ -278,11 +285,22 @@ function Workspace({ user, setUser, invite, clearInvite }: {
     firstUnreadId: unread === null ? selectedChannel.firstUnreadId : unreadChannels.get(selectedChannel.id) ?? null,
   }
   const canManage = details !== null && details.role !== 'MEMBER'
+  const pinsOpen = Boolean(channel && channel.id === pinChannelId)
   const categories = [...(details?.categories ?? [])].sort(sortPosition)
   const showDialog = (dialog: Dialog) => {
     if (serverMenu.current) serverMenu.current.open = false
+    if (channelMenu.current) channelMenu.current.open = false
     setDialog(dialog)
   }
+
+  const hasUnread = (item: Channel) => unread === null ? Boolean(item.firstUnreadId) : unreadChannels.has(item.id)
+  const selectedServer = details ?? servers.find(server => server.id === serverId)
+
+  useEffect(() => {
+    if (details && channelId !== null && details.channels.some(item => item.id === channelId)) {
+      lastChannels.current.set(details.id, channelId)
+    }
+  }, [details, channelId])
 
   function categoryGroup(category: Category | null) {
     if (!details) return null
@@ -293,8 +311,9 @@ function Workspace({ user, setUser, invite, clearInvite }: {
       <div className="channel-group" key={category?.id ?? 'uncategorized'}>
         <div className="group-heading">
           {category ? <button className="group-toggle" aria-expanded={open} onClick={() => setExpanded(current => ({ ...current, [category.id]: !open }))}>
-            {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}<span>{category.name}</span>
-          </button> : <span>频道</span>}
+            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}<span>{category.name}</span>
+            {!open && channels.some(hasUnread) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
+          </button> : <span>文字频道</span>}
           {canManage && <div className="group-actions">
             <button className="mini-button" title="创建频道" aria-label={category ? `在 ${category.name} 创建频道` : '创建无分类频道'} onClick={() => showDialog({ type: 'channel', server: details, categoryId: category?.id })}><Plus size={15} /></button>
             {category && <>
@@ -303,14 +322,13 @@ function Workspace({ user, setUser, invite, clearInvite }: {
             </>}
           </div>}
         </div>
-        {open && channels.map(item => {
-          const hasUnread = unread === null ? Boolean(item.firstUnreadId) : unreadChannels.has(item.id)
-          return <button key={item.id} className={`nav-channel ${item.id === channelId ? 'selected' : ''} ${hasUnread ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : undefined} onClick={() => selectChannel(item.id)}>
+        {open && channels.map(item => (
+          <button key={item.id} className={`nav-channel ${item.id === channelId ? 'selected' : ''} ${hasUnread(item) ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : undefined} onClick={() => selectChannel(item.id)}>
             {item.privateChannel ? <LockKeyhole size={15} /> : <Hash size={16} />}
             <span>{item.name}</span>
-            {hasUnread && <span className="unread-dot" role="img" aria-label="有未读消息" />}
+            {hasUnread(item) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
           </button>
-        })}
+        ))}
       </div>
     )
   }
@@ -319,71 +337,33 @@ function Workspace({ user, setUser, invite, clearInvite }: {
     <main ref={workspace} className={`workspace ${navDrawer ? 'nav-open' : ''} ${membersOpen && details ? 'members-open' : ''}`}>
       {activeDrawer && <button className="nav-scrim" aria-hidden="true" tabIndex={-1} onClick={closeDrawer} />}
       <aside id="workspace-navigation" className="sidebar" aria-label="服务器与频道" inert={memberDrawer}>
-        <header className="side-heading">
-          <Logo />
-          <button ref={closeNavButton} className="icon-button close-mobile" aria-label="关闭导航" onClick={closeDrawer}><X size={20} /></button>
-        </header>
-        <div className="sidebar-scroll">
-          <button className={`nav-home ${serverId === null ? 'selected' : ''}`} onClick={() => navigateFromDrawer(null)} aria-current={serverId === null ? 'page' : undefined}><House size={17} /> 首页</button>
-          <div className="group-heading server-label">
-            <span>我的服务器</span>
-            <button className="mini-button" aria-label="创建服务器" onClick={() => showDialog({ type: 'server' })}><Plus size={17} /></button>
-          </div>
-          {listLoading && <p className="side-caption">读取服务器中…</p>}
-          {!listLoading && !servers.length && <p className="side-caption">你还没有加入服务器。</p>}
+        <nav className="server-rail" aria-label="我的服务器" aria-busy={listLoading}>
+          <button className="rail-button rail-home" type="button" onClick={() => navigateFromDrawer(null)} title="首页" aria-label="首页" aria-current={serverId === null ? 'page' : undefined}>
+            <Flame size={23} />
+          </button>
+          <div className="rail-divider" />
           {servers.map(server => (
-            <button className={`nav-server ${server.id === serverId ? 'selected' : ''}`} key={server.id} onClick={() => navigateFromDrawer(server.id)} aria-current={server.id === serverId ? 'page' : undefined}>
-              <Avatar name={server.name} url={server.iconUrl} /><span>{server.name}</span>
-              {unreadServers.has(server.id) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
-              {server.id === serverId ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <button className="rail-button rail-server" type="button" key={server.id} onClick={() => navigateFromDrawer(server.id)}
+              title={server.name} aria-label={unreadServers.has(server.id) ? `${server.name}，有未读消息` : server.name} aria-current={server.id === serverId ? 'page' : undefined}>
+              <Avatar name={server.name} url={server.iconUrl} />
+              {unreadServers.has(server.id) && <span className="unread-dot" aria-hidden="true" />}
             </button>
           ))}
-          {details && (
-            <section className="sidebar-channels" aria-label="文字频道">
-              {categoryGroup(null)}
-              {categories.map(categoryGroup)}
-              {!details.channels.length && <p className="side-caption">暂无可见频道。</p>}
-              {canManage && <button className="sidebar-link" onClick={() => showDialog({ type: 'category', server: details })}><FolderPlus size={15} /> 创建分类</button>}
-            </section>
-          )}
-          <button className="sidebar-link join-link" onClick={() => showDialog({ type: 'join' })}><Link2 size={16} /> 加入服务器</button>
-        </div>
-        <footer className="account-bar">
-          <button className="account" aria-label="编辑个人资料" onClick={() => showDialog({ type: 'profile' })}>
-            <Avatar name={user.name} url={user.avatarUrl} online /><span><strong>{user.name}</strong><small>个人资料</small></span>
-          </button>
-          <button className="icon-button" aria-label="退出登录" title="退出登录" onClick={() => void logout()}><LogOut size={17} /></button>
-        </footer>
-      </aside>
-      <header className="topbar" inert={activeDrawer}>
-        <button ref={openNavButton} className="icon-button mobile-nav-toggle" aria-label="打开导航" aria-controls="workspace-navigation" aria-expanded={navDrawer} onClick={() => {
-          setMembersOpen(false)
-          setNavigationOpen(true)
-        }}><Menu size={21} /></button>
-        <div className="breadcrumbs">
-          <span>{details ? details.name : '营火'}</span>
-          <ChevronRight size={15} />
-          <strong>{channel ? <>{channel.privateChannel ? <LockKeyhole size={15} /> : <Hash size={16} />}{channel.name}</> : details ? '频道' : '首页'}</strong>
-        </div>
-        <div className="topbar-actions">
-          {channel && <span className={`connection ${connection}`} title="消息实时连接"><i /><span>{connection === 'online' ? '已连接' : connection === 'offline' ? '正在重连' : '连接中'}</span></span>}
-          {details && <>
-            {canManage && <button className="button subtle invite-action" aria-label="邀请同伴" onClick={() => showDialog({ type: 'invites', server: details })}><UserRoundPlus size={17} /><span>邀请</span></button>}
-            <button ref={openMembersButton} className={`icon-button ${membersOpen ? 'pressed' : ''}`} aria-label="成员列表" title="成员列表" aria-expanded={membersOpen} onClick={() => {
-              setNavigationOpen(false)
-              setMembersOpen(current => !current)
-            }}><Users size={18} /></button>
-            <details className="server-menu" ref={serverMenu}>
-              <summary className="icon-button" aria-label="服务器操作"><Ellipsis size={20} /></summary>
+          <button className="rail-button rail-action" type="button" title="创建服务器" aria-label="创建服务器" onClick={() => showDialog({ type: 'server' })}><Plus size={21} /></button>
+          <button className="rail-button rail-action" type="button" title="加入服务器" aria-label="加入服务器" onClick={() => showDialog({ type: 'join' })}><Link2 size={19} /></button>
+        </nav>
+        <div className="channel-sidebar">
+          <header className="side-heading">
+            {details ? <details className="server-menu" key={details.id} ref={serverMenu}>
+              <summary className="server-menu-trigger" aria-label={`${details.name}的服务器操作`}>
+                <span>{details.name}</span><ChevronDown size={16} />
+              </summary>
               <div className="drop-menu">
                 {canManage && <>
+                  <button onClick={() => showDialog({ type: 'invites', server: details })}><UserRoundPlus size={16} /> 邀请同伴</button>
                   <button onClick={() => showDialog({ type: 'server', server: details })}><Settings2 size={16} /> 编辑服务器</button>
-                  <button onClick={() => showDialog({ type: 'category', server: details })}><Folder size={16} /> 创建分类</button>
+                  <button onClick={() => showDialog({ type: 'category', server: details })}><FolderPlus size={16} /> 创建分类</button>
                   <button onClick={() => showDialog({ type: 'channel', server: details })}><Plus size={16} /> 创建频道</button>
-                  {channel && <>
-                    <button onClick={() => showDialog({ type: 'channel', server: details, channel })}><Pencil size={16} /> 编辑当前频道</button>
-                    <button className="text-danger" onClick={() => showDialog({ type: 'confirm', title: '删除频道', description: `确定删除 #${channel.name}？其聊天历史将无法通过频道查看。`, path: `/channels/${channel.id}`, serverId: details.id })}><Trash2 size={16} /> 删除当前频道</button>
-                  </>}
                 </>}
                 {details.role !== 'OWNER' && <button className="text-danger" onClick={() => showDialog({
                   type: 'confirm', title: '退出服务器', description: `确定退出「${details.name}」？`, path: `/servers/${details.id}/membership`,
@@ -393,7 +373,50 @@ function Workspace({ user, setUser, invite, clearInvite }: {
                   },
                 })}><LogOut size={16} /> 退出服务器</button>}
               </div>
-            </details>
+            </details> : <span className="side-title">{selectedServer?.name ?? '营火'}</span>}
+            <button ref={closeNavButton} className="icon-button close-mobile" aria-label="关闭导航" onClick={closeDrawer}><X size={20} /></button>
+          </header>
+          <div className="sidebar-scroll">
+            {serverId === null ? <button className="nav-home selected" onClick={() => navigateFromDrawer(null)} aria-current="page"><House size={17} /> 首页</button>
+              : details ? <nav aria-label="文字频道">
+                {categoryGroup(null)}
+                {categories.map(categoryGroup)}
+                {!details.channels.length && <p className="side-caption">暂无可见频道。</p>}
+              </nav> : <p className="side-caption">正在读取频道…</p>}
+          </div>
+          <footer className="account-bar">
+            <button className="account" aria-label="编辑个人资料" onClick={() => showDialog({ type: 'profile' })}>
+              <Avatar name={user.name} url={user.avatarUrl} online /><span><strong>{user.name}</strong><small>个人资料</small></span>
+            </button>
+            <button className="icon-button" aria-label="退出登录" title="退出登录" onClick={() => void logout()}><LogOut size={17} /></button>
+          </footer>
+        </div>
+      </aside>
+      <header className="topbar" inert={activeDrawer}>
+        <button ref={openNavButton} className="icon-button mobile-nav-toggle" aria-label="打开导航" aria-controls="workspace-navigation" aria-expanded={navDrawer} onClick={() => {
+          setMembersOpen(false)
+          setNavigationOpen(true)
+        }}><Menu size={21} /></button>
+        <div className="conversation-title">
+          {channel ? (channel.privateChannel ? <LockKeyhole size={18} /> : <Hash size={20} />) : <House size={18} />}
+          <h1>{channel?.name ?? selectedServer?.name ?? '首页'}</h1>
+        </div>
+        <div className="topbar-actions">
+          {channel && <span className={`connection ${connection}`} title="消息实时连接"><i /><span>{connection === 'online' ? '已连接' : connection === 'offline' ? '正在重连' : '连接中'}</span></span>}
+          {channel && <button className={`icon-button ${pinsOpen ? 'pressed' : ''}`} aria-label="频道置顶" title="频道置顶" aria-expanded={pinsOpen}
+            onClick={() => setPinChannelId(pinsOpen ? null : channel.id)}><Pin size={18} /></button>}
+          {details && <>
+            <button ref={openMembersButton} className={`icon-button ${membersOpen ? 'pressed' : ''}`} aria-label="成员列表" title="成员列表" aria-expanded={membersOpen} aria-controls="workspace-members" onClick={() => {
+              setNavigationOpen(false)
+              setMembersOpen(current => !current)
+            }}><Users size={18} /></button>
+            {canManage && channel && <details className="server-menu" key={channel.id} ref={channelMenu}>
+              <summary className="icon-button" aria-label="频道操作" title="频道操作"><Ellipsis size={20} /></summary>
+              <div className="drop-menu">
+                <button onClick={() => showDialog({ type: 'channel', server: details, channel })}><Pencil size={16} /> 编辑频道</button>
+                <button className="text-danger" onClick={() => showDialog({ type: 'confirm', title: '删除频道', description: `确定删除 #${channel.name}？其聊天历史将无法通过频道查看。`, path: `/channels/${channel.id}`, serverId: details.id })}><Trash2 size={16} /> 删除频道</button>
+              </div>
+            </details>}
           </>}
           {user.platformAdmin && <a className="icon-button" href={adminUrl()} aria-label="运营后台" title="运营后台"><Shield size={18} /></a>}
         </div>
@@ -403,7 +426,8 @@ function Workspace({ user, setUser, invite, clearInvite }: {
         {error && <div className="workspace-error"><ErrorText error={error} /></div>}
         {serverLoading ? <p className="muted status-text">正在读取服务器…</p> : channel ? (
           <Chat key={channel.id} channel={channel} user={user} canManage={canManage} openDialog={showDialog} changedMessage={changedMessage}
-            reportStatus={setConnection} refreshServer={refreshSelectedServer} updateReadPosition={updateReadPosition} />
+            reportStatus={setConnection} refreshServer={refreshSelectedServer} updateReadPosition={updateReadPosition}
+            pinsOpen={pinsOpen} setPinsOpen={open => setPinChannelId(open ? channel.id : null)} />
         ) : details ? <div className="empty-panel">
           <span className="feature-icon"><MessageCircle size={27} /></span>
           <h2>{details.name}</h2>
@@ -411,7 +435,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
           {canManage && <button className="button primary" onClick={() => showDialog({ type: 'channel', server: details })}><Plus size={17} /> 创建频道</button>}
         </div> : <Home user={user} servers={servers} unreadServers={unreadServers} selectServer={selectServer} openDialog={showDialog} />}
       </section>
-      {details && membersOpen && <aside className="members-panel" aria-label="服务器成员" inert={navDrawer}>
+      {details && membersOpen && <aside id="workspace-members" className="members-panel" aria-label="服务器成员" inert={navDrawer}>
         <div className="members-heading"><h2>成员 <span>{details.members.length}</span></h2><button ref={closeMembersButton} className="icon-button" title="关闭成员列表" aria-label="关闭成员列表" onClick={closeDrawer}><X size={18} /></button></div>
         {(['OWNER', 'ADMIN', 'MEMBER'] as const).map(role => {
           const members = details.members.filter(member => member.role === role)
@@ -453,17 +477,12 @@ function Home({ user, servers, unreadServers, selectServer, openDialog }: {
   return (
     <div className="home">
       <section className="home-banner">
+        <span className="banner-icon"><Flame size={24} /></span>
         <div className="banner-text">
-          <span className="banner-icon"><Flame size={25} /></span>
           <h1>你好，{user.name}</h1>
-          <p>{servers.length ? '从你的服务器继续冒险，或召集一支新队伍。' : '建立你的跑团空间，或通过邀请加入同伴。'}</p>
+          <p>{servers.length ? '选择一个服务器继续聊天。' : '创建跑团服务器，或使用邀请链接加入。'}</p>
         </div>
-        <div className="banner-orbit" aria-hidden="true"><Flame size={112} strokeWidth={0.65} /></div>
       </section>
-      <div className="home-actions">
-        <button className="action-card" onClick={() => openDialog({ type: 'server' })}><span className="card-icon"><Plus size={22} /></span><span><strong>创建服务器</strong><small>为你的团队建立新的聊天空间</small></span><ArrowDownRight size={17} /></button>
-        <button className="action-card" onClick={() => openDialog({ type: 'join' })}><span className="card-icon warm"><Link2 size={20} /></span><span><strong>加入服务器</strong><small>使用同伴分享的邀请链接</small></span><ArrowDownRight size={17} /></button>
-      </div>
       {servers.length > 0 && <section className="home-servers">
         <h2>我的服务器</h2>
         <div className="home-server-list">
@@ -474,7 +493,10 @@ function Home({ user, servers, unreadServers, selectServer, openDialog }: {
           </button>)}
         </div>
       </section>}
-      {!servers.length && <p className="home-hint"><CircleHelp size={16} /> 创建服务器后，可在其中创建分类和文字频道。</p>}
+      {!servers.length && <div className="home-actions">
+        <button className="button primary" onClick={() => openDialog({ type: 'server' })}><Plus size={17} /> 创建服务器</button>
+        <button className="button subtle" onClick={() => openDialog({ type: 'join' })}><Link2 size={17} /> 加入服务器</button>
+      </div>}
     </div>
   )
 }

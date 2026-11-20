@@ -20,7 +20,7 @@ function mergeMessages(items: Message[], incoming: Message[]) {
 type Connection = 'connecting' | 'online' | 'offline'
 
 export function Chat({
-  channel, user, canManage, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition,
+  channel, user, canManage, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
 }: {
   channel: Channel
   user: User
@@ -30,6 +30,8 @@ export function Chat({
   reportStatus: (status: Connection) => void
   refreshServer: () => void
   updateReadPosition: (channelId: number, messageId: number) => void
+  pinsOpen: boolean
+  setPinsOpen: (open: boolean) => void
 }) {
   const id = channel.id
   const [messages, setMessages] = useState<Message[]>([])
@@ -43,7 +45,6 @@ export function Chat({
   const [sendError, setSendError] = useState('')
   const [menu, setMenu] = useState<{ id: number; below: boolean } | null>(null)
   const [pins, setPins] = useState<Message[]>([])
-  const [pinsOpen, setPinsOpen] = useState(false)
   const [pinRevision, setPinRevision] = useState(0)
   const [pinError, setPinError] = useState('')
   const [pinPending, setPinPending] = useState(false)
@@ -214,6 +215,7 @@ export function Chat({
     const controller = new AbortController()
     api<Message[]>(`/channels/${id}/pins`, 'GET', undefined, controller.signal)
       .then(items => {
+        if (controller.signal.aborted) return
         setPins(items)
         setPinError('')
       })
@@ -409,13 +411,10 @@ export function Chat({
   const pinnedIds = new Set(pins.map(message => message.id))
   return (
     <>
-      {(pins.length > 0 || pinsOpen) && (
+      {pinsOpen && (
         <section className="channel-pins" aria-label="频道置顶">
-          <button className="button subtle" aria-expanded={pinsOpen} onClick={() => {
-            if (!pinsOpen) setPinRevision(current => current + 1)
-            setPinsOpen(open => !open)
-          }}><Pin size={15} />频道置顶{pins.length > 0 && ` · ${pins.length}`}</button>
-          {pinsOpen && <div className="channel-pins-list">
+          <h2>频道置顶</h2>
+          <div className="channel-pins-list">
             <ErrorText error={pinError} />
             {!pinError && !pins.length && <p className="muted">暂无置顶消息。</p>}
             {pins.map(message => <div key={message.id} className="channel-pin">
@@ -426,7 +425,7 @@ export function Chat({
               {canManage && <button className="icon-button" aria-label="取消置顶" disabled={pinPending}
                 onClick={() => void togglePin(message, true)}><PinOff size={15} /></button>}
             </div>)}
-          </div>}
+          </div>
         </section>
       )}
       {!initial && !unreadReached && firstUnread.current !== null &&
