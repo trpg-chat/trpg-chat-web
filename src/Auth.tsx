@@ -42,7 +42,7 @@ export function Auth({ reset, invite, onUser, onClearReset }: {
       return
     }
     const user = await api<User>(`/auth/${mode}`, 'POST', mode === 'register'
-      ? { email, password, name: formValue(data, 'name') }
+      ? { email, password, name: formValue(data, 'name'), qqNumber: formValue(data, 'qqNumber') }
       : { email, password })
     onUser(user)
   }
@@ -79,6 +79,11 @@ export function Auth({ reset, invite, onUser, onClearReset }: {
           })[mode]}>
             {mode === 'register' && <Field label="昵称"><input name="name" autoComplete="nickname" required maxLength={40} placeholder="冒险伙伴" /></Field>}
             {mode !== 'reset' && <Field label="邮箱"><input name="email" type="email" autoComplete="email" required maxLength={254} placeholder="you@example.com" /></Field>}
+            {mode === 'register' && (
+              <Field label="QQ 号">
+                <input name="qqNumber" inputMode="numeric" required pattern="[1-9][0-9]{4,10}" maxLength={11} placeholder="5–11 位数字，首位非 0" />
+              </Field>
+            )}
             {mode !== 'forgot' && (
               <Field label="密码">
                 <input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={mode === 'login' ? undefined : 10} maxLength={72} placeholder={mode === 'login' ? '输入密码' : '至少 10 个字符'} />
