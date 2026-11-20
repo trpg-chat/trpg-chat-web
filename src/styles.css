@@ -326,12 +326,32 @@ button:not([class]) { padding: 7px 10px; }
 .message-actions .drop-menu.opens-below { top: calc(100% + 4px); bottom: auto; }
 .composer { padding: 0 clamp(12px, 2.4vw, 32px) 13px; width: min(100%, 1300px); margin: 0 auto; }
 .composer > .form-error { margin-bottom: 8px; }
-.composer-box { display: flex; align-items: end; gap: 8px; padding: 6px; border: 1px solid #dce2d7; border-radius: 11px; background: var(--surface); }
+.composer-box { position: relative; display: flex; align-items: end; gap: 8px; padding: 6px; border: 1px solid #dce2d7; border-radius: 11px; background: var(--surface); }
 .composer-box:focus-within { border-color: #a4bcaa; }
 .composer-box textarea { min-height: 36px; height: auto; padding: 8px 7px; border: 0; resize: none; background: transparent; outline: none; max-height: 180px; font-size: 14px; field-sizing: content; }
+.slash-menu {
+  position: absolute;
+  z-index: 4;
+  left: -1px;
+  bottom: calc(100% + 7px);
+  width: min(420px, calc(100% + 2px));
+  max-height: min(240px, calc(var(--keyboard-height, 100dvh) * .4));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid #ccd9cc;
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: 0 7px 24px #203b2726;
+}
+.slash-option { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 7px 10px; border-radius: 7px; cursor: pointer; color: var(--green); }
+.slash-option[aria-selected="true"] { background: var(--mint); }
+.slash-option > span { display: grid; gap: 3px; min-width: 0; }
+.slash-option code { font-size: 13px; font-weight: 700; }
+.slash-option small { color: var(--muted); font-size: 12px; }
+.composer .command-shortcut { flex: 0 0 auto; }
 .composer .send { background: var(--green); color: white; min-height: 35px; width: 37px; padding: 0; }
 .composer .send:hover:not(:disabled) { background: #174935; }
-.composer-hint { margin: 7px 0 0 3px; color: var(--muted); font-size: 10px; }
 .modal { border: 1px solid var(--line); border-radius: 15px; padding: 20px; background: var(--surface); color: var(--ink); width: min(460px, calc(100% - 30px)); max-height: calc(100dvh - 30px); box-shadow: 0 20px 70px #11261c40; }
 .modal::backdrop { background: #13231bb0; }
 .modal-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
@@ -406,7 +426,6 @@ button:not([class]) { padding: 7px 10px; }
   .composer { flex: none; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .composer-box textarea { min-height: 44px; max-height: min(140px, 31dvh, calc(var(--keyboard-height, 100dvh) * .31)); }
   .composer .send { flex: 0 0 44px; }
-  .composer-hint { display: none; }
   .home { padding-bottom: max(21px, env(safe-area-inset-bottom)); }
   .modal {
     position: fixed;
@@ -458,4 +477,3 @@ button:not([class]) { padding: 7px 10px; }
 .dice-roll svg { flex-shrink: 0; }
 .dice-roll strong, .dice-roll small { display: block; overflow-wrap: anywhere; }
 .dice-roll small { margin-top: 2px; color: var(--muted); }
-.composer .roll-shortcut { flex: 0 0 35px; height: 35px; }

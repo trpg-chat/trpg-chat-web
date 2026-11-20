@@ -1,10 +1,34 @@
-import { ArrowUp, Dices, Ellipsis, Flag, Hash, Pencil, Pin, PinOff, Reply, Send, Trash2, X } from 'lucide-react'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowUp, Dices, Ellipsis, Flag, Hash, Pencil, Pin, PinOff, Reply, Send, Terminal, Trash2, X } from 'lucide-react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { api, ApiError, channelEvents, describeError, formatDay, formatTime, type Channel, type Message, type User } from './api'
 import type { Dialog } from './Manage'
 import { Avatar, ErrorText } from './ui'
 
 const pageSize = 50
+
+const slashCommands = [
+  {
+    name: '/roll',
+    description: '掷骰，例如 /roll d20 或 /roll 2d6+3',
+    examples: [
+      { label: '/roll d20', value: '/roll d20', description: '掷一个 20 面骰' },
+      { label: '/roll 2d6+3', value: '/roll 2d6+3', description: '掷两个 6 面骰，再加 3' },
+    ],
+  },
+]
+
+function slashSuggestions(draft: string) {
+  const query = draft.trimStart().toLowerCase()
+  if (/^\/\S*$/.test(query)) {
+    return slashCommands.filter(command => command.name.startsWith(query)).map(command => ({
+      label: command.name, value: `${command.name} `, description: command.description,
+    }))
+  }
+  if (/^\/\S+[ \t]+$/.test(query)) {
+    return slashCommands.find(command => command.name === query.trimEnd())?.examples ?? []
+  }
+  return []
+}
 
 function mergeMessages(items: Message[], incoming: Message[]) {
   const messages = new Map(items.map(message => [message.id, message]))
@@ -40,6 +64,10 @@ export function Chat({
   const [synchronized, setSynchronized] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [draft, setDraft] = useState('')
+  const [composerFocused, setComposerFocused] = useState(false)
+  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false)
+  const [suggestionIndex, setSuggestionIndex] = useState(0)
+  const suggestionListId = useId()
   const [sending, setSending] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [sendError, setSendError] = useState('')
@@ -63,6 +91,8 @@ export function Chat({
   const scrollBeforePage = useRef<{ height: number; top: number } | null>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const lifecycle = useRef<AbortController | null>(null)
+  const suggestions = composerFocused && !suggestionsDismissed ? slashSuggestions(draft) : []
+  const activeSuggestion = suggestions[suggestionIndex]
 
   useEffect(() => {
     const controller = new AbortController()
@@ -407,6 +437,44 @@ export function Chat({
     }
   }
 
+  function updateDraft(value: string) {
+    setDraft(value)
+    setSuggestionsDismissed(false)
+    setSuggestionIndex(0)
+  }
+
+  function insertSuggestion(value: string) {
+    updateDraft(value)
+    textarea.current?.focus()
+  }
+
+  function handleComposerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+    const sendKey = event.key === 'Enter' && !event.shiftKey && !window.matchMedia('(pointer: coarse)').matches
+    if (activeSuggestion && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setSuggestionsDismissed(true)
+        return
+      }
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault()
+        const offset = event.key === 'ArrowUp' ? -1 : 1
+        setSuggestionIndex(index => (index + offset + suggestions.length) % suggestions.length)
+        return
+      }
+      if (event.key === 'Tab' || sendKey) {
+        event.preventDefault()
+        insertSuggestion(activeSuggestion.value)
+        return
+      }
+    }
+    if (sendKey) {
+      event.preventDefault()
+      void send()
+    }
+  }
+
   const byId = new Map(messages.map(message => [message.id, message]))
   const pinnedIds = new Set(pins.map(message => message.id))
   return (
@@ -519,21 +587,26 @@ export function Chat({
           <button type="button" className="icon-button" aria-label="取消回复" onClick={() => setReplyTo(null)}><X size={16} /></button>
         </div>}
         <div className="composer-box">
+          {activeSuggestion && <div className="slash-menu" id={suggestionListId} role="listbox" aria-label="聊天指令">
+            {suggestions.map((suggestion, index) => <div key={suggestion.value} id={`${suggestionListId}-${index}`}
+              className="slash-option" role="option" aria-selected={index === suggestionIndex}
+              onPointerDown={event => event.preventDefault()} onPointerMove={() => setSuggestionIndex(index)}
+              onClick={() => insertSuggestion(suggestion.value)}>
+              <Terminal size={17} aria-hidden="true" />
+              <span><code>{suggestion.label}</code><small>{suggestion.description}</small></span>
+            </div>)}
+          </div>}
           <textarea ref={textarea} aria-label="消息" placeholder={`发送消息到 #${channel.name}`} rows={1} value={draft} maxLength={4000} enterKeyHint="enter"
-            onChange={event => setDraft(event.target.value)}
-            onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing
-                  && event.nativeEvent.keyCode !== 229 && !window.matchMedia('(pointer: coarse)').matches) {
-                event.preventDefault()
-                void send()
-              }
-            }} />
-          {!draft && <button className="icon-button roll-shortcut" type="button" aria-label="输入掷骰指令" title="输入掷骰指令"
-            onClick={() => { setDraft('/roll '); textarea.current?.focus() }}><Dices size={18} /></button>}
+            aria-autocomplete="list" aria-controls={activeSuggestion ? suggestionListId : undefined}
+            aria-activedescendant={activeSuggestion ? `${suggestionListId}-${suggestionIndex}` : undefined}
+            onChange={event => updateDraft(event.target.value)} onKeyDown={handleComposerKey}
+            onFocus={() => { setComposerFocused(true); setSuggestionsDismissed(false) }}
+            onBlur={() => setComposerFocused(false)} />
+          {!draft && <button className="icon-button command-shortcut" type="button" aria-label="聊天指令" title="聊天指令"
+            onClick={() => insertSuggestion('/')}><Terminal size={18} /></button>}
           <button className="button send" aria-label="发送消息" title="发送消息" disabled={sending || !draft.trim()}
             onPointerDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}><Send size={18} /></button>
         </div>
-        <p className="composer-hint">Enter 发送 · Shift + Enter 换行 · /roll d20 掷骰</p>
       </form>
     </>
   )
