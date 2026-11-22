@@ -73,7 +73,7 @@ export function ManageDialog({
 
   if (dialog.type === 'channel') {
     const { server, channel, categoryId } = dialog
-    const editPrivacy = !channel || !server.permissions || server.permissions.includes('MANAGE_ROLES')
+    const editPrivacy = channel?.kind !== 'TABLETOP' && (!channel || !server.permissions || server.permissions.includes('MANAGE_ROLES'))
     return (
       <Modal title={channel ? '编辑频道' : '创建频道'} onClose={close}>
         <ActionForm submitLabel={channel ? '保存' : '创建频道'} onDone={close} onSubmit={async data => {
@@ -93,6 +93,7 @@ export function ManageDialog({
             <select name="kind" defaultValue="TEXT">
               <option value="TEXT">文字频道</option>
               <option value="TABLETOP">跑团频道</option>
+              <option value="TICKET">工单频道</option>
             </select>
           </Field>}
           <Field label="所属分类">
@@ -102,10 +103,10 @@ export function ManageDialog({
             </select>
           </Field>
           {channel && <Field label="排序位置（越小越靠前）"><input name="position" type="number" required min={0} max={99999} defaultValue={channel.position} /></Field>}
-          <label className="checkbox-field">
+          {channel?.kind === 'TABLETOP' ? <p className="muted">旁观权限可在频道面板的「团务」中调整。</p> : <label className="checkbox-field">
             <input name="privateChannel" type="checkbox" defaultChecked={channel?.privateChannel} disabled={!editPrivacy} />
             {server.permissions ? '私密频道' : '私密频道，仅服主和管理员可见'}
-          </label>
+          </label>}
         </ActionForm>
       </Modal>
     )

@@ -27,7 +27,7 @@ export interface Channel {
   categoryId: number | null
   position: number
   privateChannel: boolean
-  kind?: 'TEXT' | 'TABLETOP'
+  kind?: 'TEXT' | 'TABLETOP' | 'TICKET'
   permissions?: string[]
   lastReadMessageId?: number | null
   firstUnreadId?: number | null

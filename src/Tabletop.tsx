@@ -1,12 +1,14 @@
 import { ArrowDown, ArrowUp, Download, Eye, FileText, FolderOpen, Map, Maximize2, MessageSquare, Send, Settings2, Trash2, Upload, Users } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { api, ApiError, apiUrl, describeError, formatTime, hasPermission, type Channel, type User } from './api'
+import { api, ApiError, apiUrl, describeError, formatTime, hasPermission, type Channel, type Member, type User } from './api'
 import { ActionForm, Avatar, ErrorText, Field, Modal } from './ui'
 import './Tabletop.css'
+import { CampaignPanel } from './Campaign'
 
-const panelLabels = { MAP: '地图', FILES: '资料', BARRAGE: '弹幕', MEMBERS: '成员' }
-const panelIcons = { MAP: Map, FILES: FolderOpen, BARRAGE: MessageSquare, MEMBERS: Users }
-type Panel = Exclude<keyof typeof panelLabels, 'MEMBERS'>
+const panelLabels = { MAP: '地图', FILES: '资料', BARRAGE: '弹幕', MEMBERS: '成员', CAMPAIGN: '团务', ANNOUNCEMENTS: '公告', SIDE: '侧聊' }
+const panelIcons = { MAP: Map, FILES: FolderOpen, BARRAGE: MessageSquare, MEMBERS: Users, CAMPAIGN: Users, ANNOUNCEMENTS: FileText, SIDE: MessageSquare }
+type Panel = 'MAP' | 'FILES' | 'BARRAGE'
+type Tab = keyof typeof panelLabels
 
 interface TabletopFile {
   id: number
@@ -46,20 +48,22 @@ function fileSize(size: number) {
   return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
-export function TabletopPanels({ channel, user, legacyManager, revision, closeButton, members }: {
+export function TabletopPanels({ channel, user, legacyManager, revision, closeButton, members, serverMembers, refreshServer }: {
   channel: Channel
   user: User
   legacyManager: boolean
   revision: number
   closeButton: ReactNode
   members: ReactNode
+  serverMembers: Member[]
+  refreshServer: () => void
 }) {
   const path = `/channels/${channel.id}/tabletop`
   const [state, setState] = useState<TabletopData | null>(null)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [pending, setPending] = useState(false)
-  const [selected, setSelected] = useState<Panel | 'MEMBERS' | null>(null)
+  const [selected, setSelected] = useState<Tab | null>(null)
   const [settings, setSettings] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
   const [upload, setUpload] = useState<'map' | 'files' | null>(null)
@@ -80,7 +84,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, closeBu
   const canModerate = hasPermission(channel, 'MANAGE_BARRAGE', legacyManager)
   const mayRemoveFile = (file: TabletopFile) => canManage || file.uploaderId === user.id
   const tools = state?.panels ?? []
-  const tabs = [...tools, 'MEMBERS'] as const
+  const tabs: Tab[] = ['CAMPAIGN', 'ANNOUNCEMENTS', 'SIDE', ...tools, 'MEMBERS']
   const active = selected && tabs.includes(selected) ? selected : tabs[0]
   const latestBarrage = state?.barrage.at(-1)?.id
 
@@ -195,6 +199,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, closeBu
         {actionError && <div className="tabletop-panel-content"><ErrorText error={actionError} /></div>}
         {tabs.map(panel => <section key={panel} id={`${prefix}-panel-${panel}`} aria-labelledby={`${prefix}-tab-${panel}`}
           className="tabletop-panel-content" role="tabpanel" hidden={active !== panel}>
+          {(panel === 'CAMPAIGN' || panel === 'ANNOUNCEMENTS' || panel === 'SIDE') && <CampaignPanel channelId={channel.id} panel={panel} revision={revision} serverMembers={serverMembers} refreshServer={refreshServer} />}
           {panel === 'MAP' && <>
             <div className="tabletop-section-heading">
               <div><h3>{mapFile?.name ?? '地图'}</h3>{mapFile && <p>当前场景</p>}</div>

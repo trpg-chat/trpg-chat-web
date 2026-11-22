@@ -8,6 +8,8 @@ import { Avatar, ErrorText, Logo } from './ui'
 import { Announcements } from './Announcements'
 import { useUnread } from './useUnread'
 import { TabletopPanels } from './Tabletop'
+import { Tickets } from './Tickets'
+import { CampaignInvitations } from './Campaign'
 
 function initialParam(name: string) {
   return new URLSearchParams(window.location.search).get(name)
@@ -123,6 +125,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [changedMessage, setChangedMessage] = useState<Message | null>(null)
   const [tabletopRevision, setTabletopRevision] = useState(0)
+  const [serverRevision, setServerRevision] = useState(0)
   const [connection, setConnection] = useState<'connecting' | 'online' | 'offline'>('connecting')
   const selection = useRef(serverId)
   const lastChannels = useRef(new Map<number, number>())
@@ -181,6 +184,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
     const data = await api<ServerDetails>(`/servers/${id}`)
     if (selection.current !== id || request !== serverRequest.current) return
     setDetails(data)
+    setServerRevision(current => current + 1)
     setChannelId(current => {
       const preferred = current ?? lastChannels.current.get(id)
       return data.channels.some(channel => channel.id === preferred) ? preferred ?? null : [...data.channels].sort(sortPosition)[0]?.id ?? null
@@ -311,7 +315,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
     setDialog(dialog)
   }
 
-  const hasUnread = (item: Channel) => unread === null ? Boolean(item.firstUnreadId) : unreadChannels.has(item.id)
+  const hasUnread = (item: Channel) => item.kind !== 'TICKET' && (unread === null ? Boolean(item.firstUnreadId) : unreadChannels.has(item.id))
   const selectedServer = details ?? servers.find(server => server.id === serverId)
 
   useEffect(() => {
@@ -441,8 +445,8 @@ function Workspace({ user, setUser, invite, clearInvite }: {
           <h1>{channel?.name ?? selectedServer?.name ?? '首页'}</h1>
         </div>
         <div className="topbar-actions">
-          {channel && <span className={`connection ${connection}`} title="消息实时连接"><i /><span>{connection === 'online' ? '已连接' : connection === 'offline' ? '正在重连' : '连接中'}</span></span>}
-          {channel && <button className={`icon-button ${pinsOpen ? 'pressed' : ''}`} aria-label="频道置顶" title="频道置顶" aria-expanded={pinsOpen}
+          {channel && channel.kind !== 'TICKET' && <span className={`connection ${connection}`} title="消息实时连接"><i /><span>{connection === 'online' ? '已连接' : connection === 'offline' ? '正在重连' : '连接中'}</span></span>}
+          {channel && channel.kind !== 'TICKET' && <button className={`icon-button ${pinsOpen ? 'pressed' : ''}`} aria-label="频道置顶" title="频道置顶" aria-expanded={pinsOpen}
             onClick={() => setPinChannelId(pinsOpen ? null : channel.id)}><Pin size={18} /></button>}
           {details && <>
             <button ref={openMembersButton} className={`icon-button ${membersOpen ? 'pressed' : ''}`} aria-label={panelLabel} title={panelLabel} aria-expanded={membersOpen} aria-controls="workspace-members" onClick={() => {
@@ -464,7 +468,8 @@ function Workspace({ user, setUser, invite, clearInvite }: {
       <section className="main-panel" inert={activeDrawer} aria-label={channel ? `频道 ${channel.name}` : '首页'}>
         <Announcements key={user.id} userId={user.id} />
         {error && <div className="workspace-error"><ErrorText error={error} /></div>}
-        {serverLoading ? <p className="muted status-text">正在读取服务器…</p> : channel ? (
+        {details && <CampaignInvitations key={details.id} serverId={details.id} refresh={fetchServer} openChannel={selectChannel} revision={serverRevision} />}
+        {serverLoading ? <p className="muted status-text">正在读取服务器…</p> : channel?.kind === 'TICKET' ? <Tickets key={channel.id} channelId={channel.id} canManage={canManageChannel} openChannel={selectChannel} revision={serverRevision} /> : channel ? (
           <Chat key={channel.id} channel={channel} user={user} canManage={hasPermission(channel, 'MANAGE_MESSAGES', legacyManager)}
             canSend={hasPermission(channel, 'SEND_MESSAGES', true)} onTabletopChange={isTabletop ? refreshTabletop : undefined}
             openDialog={showDialog} changedMessage={changedMessage}
@@ -479,7 +484,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
       </section>
       {details && membersOpen && <aside id="workspace-members" className={`members-panel ${isTabletop ? 'tabletop-panel' : ''}`} aria-label={panelLabel} inert={navDrawer}>
         {isTabletop && channel ? <TabletopPanels key={channel.id} channel={channel} user={user} legacyManager={legacyManager}
-          revision={tabletopRevision} closeButton={closePanelButton} members={memberList} /> : <>
+          revision={tabletopRevision} closeButton={closePanelButton} members={memberList} serverMembers={details.members} refreshServer={refreshSelectedServer} /> : <>
           <div className="members-heading"><h2>成员 <span>{details.members.length}</span></h2>{closePanelButton}</div>
           {memberList}
         </>}
@@ -497,7 +502,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
 
 function ChannelIcon({ channel, size }: { channel: Channel; size: number }) {
   if (channel.privateChannel) return <LockKeyhole size={size} />
-  return channel.kind === 'TABLETOP' ? <Dices size={size} /> : <Hash size={size} />
+  return channel.kind === 'TABLETOP' ? <Dices size={size} /> : channel.kind === 'TICKET' ? <MessageCircle size={size} /> : <Hash size={size} />
 }
 
 function sortPosition(first: Category | Channel, second: Category | Channel) {

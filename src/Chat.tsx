@@ -621,7 +621,7 @@ export function Chat({
           <button className="button send" aria-label="发送消息" title="发送消息" disabled={sending || !draft.trim()}
             onPointerDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}><Send size={18} /></button>
         </div>
-      </form> : <p className="composer channel-read-only" role="status">你可以阅读此频道的消息。</p>}
+      </form> : <p className="composer channel-read-only" role="status">{channel.kind === 'TABLETOP' ? '主聊天仅供开团后的主持、管理员和玩家发言；筹备或旁观时请使用侧面聊天。' : '你可以阅读此频道的消息。'}</p>}
     </>
   )
 }
