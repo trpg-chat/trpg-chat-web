@@ -46,14 +46,26 @@ export function useUnread(onPermissionsChanged: () => void) {
     }
 
     refresh()
-    stream.addEventListener('ready', refresh)
-    stream.addEventListener('message', event => {
+    const notifyInbox = () => window.dispatchEvent(new Event('notifications-changed'))
+    stream.addEventListener('ready', () => {
       refresh()
+      notifyInbox()
+    })
+    stream.addEventListener('message', event => {
       try {
-        if (JSON.parse(event.data).type === 'permissions') permissionListener.current()
+        const type = JSON.parse(event.data).type
+        if (type === 'notifications') {
+          notifyInbox()
+          return
+        }
+        if (type === 'permissions') {
+          permissionListener.current()
+          notifyInbox()
+        }
       } catch {
-        // Ignore malformed notices. The scheduled refresh still updates unread counts.
+        // The scheduled refresh also updates unread counts.
       }
+      refresh()
     })
     window.addEventListener('focus', refresh)
     const interval = window.setInterval(refresh, 30000)

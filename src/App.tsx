@@ -6,6 +6,7 @@ import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
 import { Avatar, ErrorText, Logo } from './ui'
 import { Announcements } from './Announcements'
+import { NotificationInbox } from './NotificationInbox'
 import { useUnread } from './useUnread'
 import { TabletopPanels } from './Tabletop'
 import { Tickets } from './Tickets'
@@ -490,6 +491,11 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
               </div>
             </details>}
           </>}
+          {import.meta.env.VITE_NOTIFICATIONS === 'true' && <NotificationInbox key={user.id} openChannel={(server, target) => {
+            selectServer(server)
+            setChannelId(target)
+            if (serverId === server) refreshSelectedServer()
+          }} refreshServer={refreshSelectedServer} />}
           {user.platformAdmin && <a className="icon-button" href={adminUrl()} aria-label="运营后台" title="运营后台"><Shield size={18} /></a>}
         </div>
       </header>
