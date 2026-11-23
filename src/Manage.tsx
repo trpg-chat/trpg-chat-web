@@ -1,4 +1,4 @@
-import { api, parseInvite, roleNames, type Category, type Channel, type Member, type Message, type Server, type ServerDetails, type User } from './api'
+import { api, joinInvite, roleNames, type Category, type Channel, type Member, type Message, type ServerDetails, type User } from './api'
 import { ActionForm, Field, formValue, Modal } from './ui'
 import { InviteSettings, ServerSettingsDialog } from './ServerSettings'
 import { saveServer, ServerFields } from './ServerFields'
@@ -9,7 +9,7 @@ export type Dialog =
   | { type: 'category'; server: ServerDetails; category?: Category }
   | { type: 'channel'; server: ServerDetails; channel?: Channel; categoryId?: number }
   | { type: 'invites'; server: ServerDetails }
-  | { type: 'join' }
+  | { type: 'join'; error?: string }
   | { type: 'profile' }
   | { type: 'member'; server: ServerDetails; member: Member }
   | { type: 'message'; action: 'edit' | 'report'; message: Message }
@@ -120,10 +120,8 @@ export function ManageDialog({
   if (dialog.type === 'join') {
     return (
       <Modal title="加入服务器" onClose={close}>
-        <ActionForm submitLabel="接受邀请" onDone={close} onSubmit={async data => {
-          const code = parseInvite(formValue(data, 'invite'))
-          if (!code) throw new Error('请输入有效的邀请链接或邀请码')
-          const server = await api<Server>(`/invites/${encodeURIComponent(code)}/join`, 'POST')
+        <ActionForm initialError={dialog.error} submitLabel="接受邀请" onDone={close} onSubmit={async data => {
+          const server = await joinInvite(formValue(data, 'invite'))
           await refreshList()
           selectServer(server.id)
           clearInvite()

@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, Menu, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiError, describeError, hasPermission, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
+import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
 import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
@@ -37,8 +37,28 @@ export function App() {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [invite, setInvite] = useState(() => initialParam('invite'))
+  const [invite, setInvite] = useState(() => initialParam('invite')?.trim() || null)
+  const [inviteError, setInviteError] = useState('')
   const [reset, setReset] = useState(() => initialParam('reset'))
+
+  async function authenticated(account: User) {
+    if (invite) {
+      try {
+        const server = await joinInvite(invite)
+        const url = new URL(window.location.href)
+        url.searchParams.set('server', String(server.id))
+        url.searchParams.delete('channel')
+        url.searchParams.delete('invite')
+        window.history.replaceState(null, '', url)
+        setInvite(null)
+        setInviteError('')
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) throw error
+        setInviteError(describeError(error))
+      }
+    }
+    setUser(account)
+  }
 
   const loadUser = useCallback(() => {
     setError('')
@@ -57,8 +77,9 @@ export function App() {
 
   if (loading) return <main className="boot-screen"><Logo /><p>正在连接营火…</p></main>
   if (error) return <main className="boot-screen"><Logo /><ErrorText error={error} /><button className="button primary" onClick={loadUser}>重新连接</button></main>
-  if (reset || !user) return <Auth reset={reset} invite={invite} onUser={setUser} onClearReset={() => { setReset(null); removeParam('reset'); setUser(null) }} />
-  return <Workspace user={user} setUser={setUser} invite={invite} clearInvite={() => { setInvite(null); removeParam('invite') }} />
+  if (reset || !user) return <Auth reset={reset} invite={invite} onAuthenticated={authenticated} onClearReset={() => { setReset(null); removeParam('reset'); setUser(null) }} />
+  return <Workspace user={user} setUser={setUser} invite={invite} inviteError={inviteError}
+    clearInvite={() => { setInvite(null); setInviteError(''); removeParam('invite') }} />
 }
 
 const compactMedia = '(max-width: 780px), (max-width: 1040px) and (orientation: landscape) and (pointer: coarse)'
@@ -104,10 +125,11 @@ function useKeyboardViewport(workspace: { current: HTMLElement | null }) {
   }, [workspace])
 }
 
-function Workspace({ user, setUser, invite, clearInvite }: {
+function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   user: User
   setUser: (user: User | null) => void
   invite: string | null
+  inviteError: string
   clearInvite: () => void
 }) {
   const [servers, setServers] = useState<Server[]>([])
@@ -117,7 +139,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
   const [listLoading, setListLoading] = useState(true)
   const [serverLoading, setServerLoading] = useState(Boolean(serverId))
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<Dialog | null>(invite ? { type: 'join' } : null)
+  const [dialog, setDialog] = useState<Dialog | null>(invite ? { type: 'join', error: inviteError } : null)
   const [notice, setNotice] = useState('')
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [membersOpen, setMembersOpen] = useState(() => !window.matchMedia('(max-width: 1040px)').matches)

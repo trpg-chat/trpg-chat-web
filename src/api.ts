@@ -164,3 +164,14 @@ export function parseInvite(value: string) {
   }
   return trimmed
 }
+
+export async function joinInvite(value: string) {
+  const code = parseInvite(value)
+  if (!code) throw new Error('请输入有效的邀请链接或邀请码')
+  try {
+    return await api<Server>(`/invites/${encodeURIComponent(code)}/join`, 'POST')
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) throw new Error('邀请链接无效或已过期')
+    throw error
+  }
+}

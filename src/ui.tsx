@@ -56,15 +56,16 @@ export function Modal({
 }
 
 export function ActionForm({
-  children, onSubmit, onDone, submitLabel = '保存', danger = false,
+  children, onSubmit, onDone, submitLabel = '保存', danger = false, initialError = '',
 }: {
   children: ReactNode
   onSubmit: (form: FormData) => Promise<void>
   onDone: () => void
   submitLabel?: string
   danger?: boolean
+  initialError?: string
 }) {
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialError)
   const [pending, setPending] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {

@@ -12,10 +12,10 @@ const headings: Record<AuthMode, string> = {
   reset: '设置新密码',
 }
 
-export function Auth({ reset, invite, onUser, onClearReset }: {
+export function Auth({ reset, invite, onAuthenticated, onClearReset }: {
   reset: string | null
   invite: string | null
-  onUser: (user: User) => void
+  onAuthenticated: (user: User) => Promise<void>
   onClearReset: () => void
 }) {
   const [mode, setMode] = useState<AuthMode>(reset ? 'reset' : 'login')
@@ -45,14 +45,14 @@ export function Auth({ reset, invite, onUser, onClearReset }: {
       const user = await api<User>('/auth/register', 'POST', {
         email, password, name: formValue(data, 'name'), qqNumber: formValue(data, 'qqNumber'),
       })
-      onUser(user)
+      await onAuthenticated(user)
       return
     }
     const identifier = formValue(data, 'identifier')
     const user = await api<User>('/auth/login', 'POST', identifier.includes('@')
       ? { email: identifier, password }
       : { qqNumber: identifier, password })
-    onUser(user)
+    await onAuthenticated(user)
   }
 
   return (
@@ -80,7 +80,7 @@ export function Auth({ reset, invite, onUser, onClearReset }: {
         <div className="auth-card">
           <div className="mobile-logo"><Logo /></div>
           <h2>{headings[mode]}</h2>
-          <p className="auth-intro">{invite ? '登录或注册后即可接受服务器邀请。' : mode === 'login' ? '登录后继续和同伴聊天。' : mode === 'register' ? '创建账号后即可建立或加入服务器。' : mode === 'forgot' ? '输入账号邮箱以请求重置链接。' : '为你的账号创建一个新密码。'}</p>
+          <p className="auth-intro">{invite && (mode === 'login' || mode === 'register') ? '登录或注册后将自动加入受邀服务器。' : mode === 'login' ? '登录后继续和同伴聊天。' : mode === 'register' ? '创建账号后即可建立或加入服务器。' : mode === 'forgot' ? '输入账号邮箱以请求重置链接。' : '为你的账号创建一个新密码。'}</p>
           {notice && <p className="notice" role="status">{notice}</p>}
           <ActionForm key={mode} onSubmit={submit} onDone={() => {}} submitLabel={({
             login: '登录', register: '创建账号', forgot: '发送重置链接', reset: '更新密码',
