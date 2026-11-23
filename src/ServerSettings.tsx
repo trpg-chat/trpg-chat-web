@@ -29,6 +29,7 @@ const channelPermissions = permissions.filter(([key]) => (
 const tabletopPermissions = new Set<string>(['MANAGE_PANELS', 'UPLOAD_FILES', 'SEND_BARRAGE', 'MANAGE_BARRAGE'])
 const tabs = [
   ['overview', '概况', 'MANAGE_SERVER'],
+  ['hosting', '实时分片', null],
   ['roles', '角色', 'MANAGE_ROLES'],
   ['members', '成员', 'MANAGE_MEMBERS'],
   ['invites', '邀请', 'MANAGE_INVITES'],
@@ -134,7 +135,8 @@ export function ServerSettingsDialog(props: SettingsProps) {
 
 function ServerSettings({ server, actorId, refresh }: Pick<SettingsProps, 'server' | 'actorId' | 'refresh'>) {
   const visibleTabs = tabs.filter(([tab, , permission]) => (
-    allowed(server, permission) || (tab === 'members' && allowed(server, 'MANAGE_ROLES'))
+    permission === null ? server.role === 'OWNER' :
+      allowed(server, permission) || (tab === 'members' && allowed(server, 'MANAGE_ROLES'))
   ))
   const [tab, setTab] = useState<SettingsTab>(visibleTabs[0]?.[0] ?? 'overview')
   const active = visibleTabs.some(([value]) => value === tab) ? tab : visibleTabs[0]?.[0]
@@ -155,6 +157,7 @@ function ServerSettings({ server, actorId, refresh }: Pick<SettingsProps, 'serve
         </nav>
       ) : <p className="muted">你目前没有可管理的服务器设置。</p>}
       {active === 'overview' && <OverviewSettings server={server} refresh={refresh} />}
+      {active === 'hosting' && <RealtimePlacementSettings serverId={server.id} />}
       {active === 'roles' && <RoleSettings server={server} refresh={refresh} />}
       {active === 'members' && <MemberSettings server={server} actorId={actorId} refresh={refresh} />}
       {active === 'invites' && <InviteSettings server={server} />}
@@ -177,6 +180,39 @@ function OverviewSettings({ server, refresh }: Pick<SettingsProps, 'server' | 'r
         await refresh()
       }}>
         <ServerFields key={server.iconUrl} server={server} />
+      </ActionForm>
+      <p className="settings-status muted" role="status">{status}</p>
+    </section>
+  )
+}
+
+interface Placement {
+  pool: string
+  options: { id: string; available: boolean }[]
+}
+
+function RealtimePlacementSettings({ serverId }: { serverId: number }) {
+  const path = `/servers/${serverId}/realtime-placement`
+  const { data, error, retry, setData } = useSettingsData<Placement>(path)
+  const [status, setStatus] = useState('')
+  if (!data) return <LoadStatus error={error} retry={retry} />
+
+  return (
+    <section aria-label="实时分片">
+      <p className="muted">切换后，成员的频道连接会自动重连，聊天记录会保留。</p>
+      <ActionForm key={data.pool} submitLabel="保存分片" onDone={() => setStatus('实时分片已保存。')} onSubmit={async form => {
+        setStatus('')
+        setData(await api<Placement>(path, 'PUT', { pool: formValue(form, 'pool') }))
+      }}>
+        <Field label="频道实时分片">
+          <select name="pool" defaultValue={data.pool}>
+            {data.options.map(({ id, available }) => (
+              <option key={id} value={id} disabled={!available}>
+                {id === 'default' ? '默认分片' : id === 'secondary' ? '分片 2' : id}{available ? '' : '（暂不可用）'}
+              </option>
+            ))}
+          </select>
+        </Field>
       </ActionForm>
       <p className="settings-status muted" role="status">{status}</p>
     </section>
