@@ -2,7 +2,7 @@ import { Check, Copy, Link2, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import {
   api, describeError, formatDay, formatTime, hasPermission, inviteLink, roleNames, serverIconSrc,
-  type Channel, type Invite, type Member, type Role, type ServerDetails,
+  type Category, type Channel, type Invite, type Member, type Role, type ServerDetails,
 } from './api'
 import { ActionForm, Avatar, ErrorText, Field, formValue, Modal } from './ui'
 import { saveServer, ServerFields } from './ServerFields'
@@ -14,7 +14,7 @@ const permissions = [
   ['MANAGE_MESSAGES', '管理消息', '置顶消息或移除其他人的消息。'],
   ['MANAGE_CHANNELS', '管理频道', '创建、编辑和归档频道，管理分类。'],
   ['MANAGE_SERVER', '管理服务器', '修改服务器名称和图标。'],
-  ['MANAGE_ROLES', '管理角色与权限', '管理可编辑的角色、成员角色和频道权限覆盖。'],
+  ['MANAGE_ROLES', '管理角色与权限', '管理可编辑的角色、成员角色以及分类和频道权限。'],
   ['MANAGE_MEMBERS', '管理成员', '移除权限范围内的成员。'],
   ['MANAGE_INVITES', '管理邀请', '创建和撤销邀请链接。'],
   ['MANAGE_PANELS', '配置跑团面板', '启用面板、更换当前地图和移除文件。'],
@@ -53,20 +53,22 @@ interface RoleDirectory {
   assignments: { userId: number; roleIds: number[]; manageable: boolean; removable: boolean }[]
 }
 
-interface ChannelOverride {
+interface RoleOverride {
   roleId: number
   allow: string[]
   deny: string[]
 }
 
-interface ChannelPermissions {
+interface ScopePermissions {
   roles: ServerRole[]
-  overrides: ChannelOverride[]
+  overrides: RoleOverride[]
+  editablePermissions?: string[]
 }
 
 interface SettingsProps {
   server: ServerDetails
   channel?: Channel
+  category?: Category
   actorId: number
   close: () => void
   refresh: () => Promise<void>
@@ -117,12 +119,13 @@ function LoadStatus({ error, retry }: { error: string; retry: () => void }) {
 }
 
 export function ServerSettingsDialog(props: SettingsProps) {
-  const { server, channel, close } = props
+  const { server, channel, category, close } = props
+  const path = category ? `/categories/${category.id}/permissions` : channel ? `/channels/${channel.id}/permissions` : null
   return (
-    <Modal title={channel ? '频道权限' : '服务器设置'} onClose={close}>
+    <Modal title={category ? '分类权限' : channel ? '频道权限' : '服务器设置'} onClose={close}>
       <div className="server-settings">
-        {channel
-          ? <ChannelSettings key={channel.id} server={server} channel={channel} refresh={props.refresh} />
+        {path
+          ? <PermissionSettings key={path} path={path} server={server} channel={channel} category={category} refresh={props.refresh} />
           : <ServerSettings key={server.id} {...props} />}
       </div>
     </Modal>
@@ -352,9 +355,9 @@ function MemberSettings({ server, actorId, refresh }: Pick<SettingsProps, 'serve
   )
 }
 
-function ChannelSettings({ server, channel, refresh }: { server: ServerDetails; channel: Channel; refresh: () => Promise<void> }) {
-  const path = `/channels/${channel.id}/permissions`
-  const configuration = useSettingsData<ChannelPermissions>(path)
+function PermissionSettings({ path, server, channel, category, refresh }: Pick<SettingsProps, 'server' | 'channel' | 'category' | 'refresh'> & { path: string }) {
+  const label = category ? '分类权限' : '频道权限'
+  const configuration = useSettingsData<ScopePermissions>(path)
   const [roleId, setRoleId] = useState<number>()
   const [status, setStatus] = useState('')
   const [conflict, setConflict] = useState('')
@@ -362,15 +365,16 @@ function ChannelSettings({ server, channel, refresh }: { server: ServerDetails; 
 
   const roles = configuration.data.roles.filter(role => role.key !== 'OWNER')
   const role = roles.find(item => item.id === roleId) ?? roles.find(item => item.overridable) ?? roles[0]
-  if (!role) return <p className="muted">没有可设置频道权限的角色。</p>
+  if (!role) return <p className="muted">没有可设置{label}的角色。</p>
   const selected = configuration.data.overrides.find(item => item.roleId === role.id)
-  const rows = channelPermissions.filter(([key]) => channel.kind === 'TABLETOP' || !tabletopPermissions.has(key))
-  const canEditPermission = (key: string) => hasPermission(channel, key, allowed(server, key))
-  const canEditRole = role.overridable
+  const rows = channelPermissions.filter(([key]) => category || channel?.kind === 'TABLETOP' || !tabletopPermissions.has(key))
+  const canEditPermission = (key: string) => channel ? hasPermission(channel, key, allowed(server, key))
+    : Boolean(configuration.data?.editablePermissions?.includes(key))
+  const canEditRole = role.overridable && rows.some(([key]) => canEditPermission(key))
 
   return (
-    <section className="settings-stack" aria-label="频道权限覆盖">
-      <div className="settings-identity"><strong>{channel.name}</strong><span className="muted">{server.name}</span></div>
+    <section className="settings-stack" aria-label={label}>
+      <div className="settings-identity"><strong>{category?.name ?? channel?.name}</strong><span className="muted">{server.name}</span></div>
       <Field label="角色">
         <select value={role.id} onChange={event => {
           setStatus('')
@@ -380,13 +384,15 @@ function ChannelSettings({ server, channel, refresh }: { server: ServerDetails; 
           {roles.map(item => <option key={item.id} value={item.id}>{roleName(item)}{item.overridable ? '' : '（只读）'}</option>)}
         </select>
       </Field>
-      <p className="muted">继承使用该成员的基础权限。私密频道可为角色单独开放查看权限。同一频道内，禁止优先生效。服主始终拥有访问权限。</p>
-      {!canEditRole && <p className="muted">此角色的频道权限在你的管理范围内为只读。</p>}
+      <p className="muted">{category
+        ? '分类权限由其中的频道继承。频道单独设置的权限优先，同一层级内禁止优先。私密频道可单独开放查看权限。'
+        : '继承使用所属分类和服务器角色的权限。频道单独设置的权限优先，同一层级内禁止优先。服主始终拥有访问权限。'}</p>
+      {!canEditRole && <p className="muted">此角色的{label}在你的管理范围内为只读。</p>}
       <ErrorText error={conflict} />
-      <PermissionForm editable={canEditRole} key={`${role.id}-${selected?.allow.join(',')}-${selected?.deny.join(',')}`} onDone={() => setStatus('已保存频道权限。')} onSubmit={async form => {
+      <PermissionForm editable={canEditRole} key={`${role.id}-${selected?.allow.join(',')}-${selected?.deny.join(',')}`} onDone={() => setStatus(`已保存${label}。`)} onSubmit={async form => {
         setStatus('')
         setConflict('')
-        const latest = await api<ChannelPermissions>(path)
+        const latest = await api<ScopePermissions>(path)
         const previous = latest.overrides.find(item => item.roleId === role.id)
         if (previous?.allow.join(',') !== selected?.allow.join(',') || previous?.deny.join(',') !== selected?.deny.join(',')) {
           const message = '这个角色的权限刚刚被更新。请核对最新权限后重试。'
@@ -404,17 +410,17 @@ function ChannelSettings({ server, channel, refresh }: { server: ServerDetails; 
         }
         const overrides = latest.overrides.filter(item => item.roleId !== role.id)
         if (next.allow.length || next.deny.length) overrides.push(next)
-        configuration.setData(await api<ChannelPermissions>(path, 'PUT', {
+        configuration.setData(await api<ScopePermissions>(path, 'PUT', {
           overrides,
           expectedPrevious: latest.overrides,
         }))
         await refresh()
       }}>
         <fieldset className="settings-fieldset" disabled={!canEditRole}>
-          <legend>频道权限覆盖</legend>
+          <legend>{label}</legend>
           {rows.map(([key, label, description]) => (
             <label className="settings-override" key={key}>
-              <span><strong>{label}</strong><small>{key === 'MANAGE_CHANNELS' ? '编辑或归档此频道。' : description}</small></span>
+              <span><strong>{label}</strong><small>{key === 'MANAGE_CHANNELS' ? (category ? '编辑或归档分类内的频道。' : '编辑或归档此频道。') : description}</small></span>
               <select name={key} disabled={!canEditPermission(key)} defaultValue={selected?.deny.includes(key) ? 'deny' : selected?.allow.includes(key) ? 'allow' : 'inherit'}>
                 <option value="inherit">继承</option>
                 <option value="allow">允许</option>

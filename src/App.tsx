@@ -349,7 +349,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   function categoryGroup(category: Category | null) {
     if (!details) return null
     const channels = details.channels.filter(channel => channel.categoryId === (category?.id ?? null)).sort(sortPosition)
-    if (!category && !channels.length) return null
+    if (!category && !channels.length && !canManageChannels) return null
     const open = category ? expanded[category.id] !== false : true
     return (
       <div className="channel-group" key={category?.id ?? 'uncategorized'}>
@@ -358,9 +358,11 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}<span>{category.name}</span>
             {!open && channels.some(hasUnread) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
           </button> : <span>频道</span>}
-          {canManageChannels && <div className="group-actions">
-            <button className="mini-button" title="创建频道" aria-label={category ? `在 ${category.name} 创建频道` : '创建无分类频道'} onClick={() => showDialog({ type: 'channel', server: details, categoryId: category?.id })}><Plus size={15} /></button>
-            {category && <>
+          {(canManageChannels || (category && canManageRoles)) && <div className="group-actions">
+            {!category && canManageChannels && <button className="mini-button" title="创建分类" aria-label="创建分类" onClick={() => showDialog({ type: 'category', server: details })}><FolderPlus size={15} /></button>}
+            {canManageChannels && <button className="mini-button" title="创建频道" aria-label={category ? `在 ${category.name} 创建频道` : '创建无分类频道'} onClick={() => showDialog({ type: 'channel', server: details, categoryId: category?.id })}><Plus size={15} /></button>}
+            {category && canManageRoles && <button className="mini-button" title="分类权限" aria-label={`${category.name}的分类权限`} onClick={() => showDialog({ type: 'settings', server: details, category })}><Shield size={14} /></button>}
+            {category && canManageChannels && <>
               <button className="mini-button" title="编辑分类" aria-label={`编辑 ${category.name}`} onClick={() => showDialog({ type: 'category', server: details, category })}><Pencil size={13} /></button>
               <button className="mini-button" title="删除分类" aria-label={`删除 ${category.name}`} onClick={() => showDialog({ type: 'confirm', title: '删除分类', description: `删除「${category.name}」分类？其频道将移到无分类。`, path: `/categories/${category.id}`, serverId: details.id })}><Trash2 size={13} /></button>
             </>}
@@ -394,7 +396,11 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   })
   const closePanelButton = <button ref={closeMembersButton} className="icon-button" title={`关闭${panelLabel}`} aria-label={`关闭${panelLabel}`} onClick={closeDrawer}><X size={18} /></button>
   const openDialog = dialog?.type === 'settings' && details?.id === dialog.server.id
-    ? { ...dialog, server: details, channel: dialog.channel ? details.channels.find(item => item.id === dialog.channel?.id) ?? dialog.channel : undefined }
+    ? {
+      ...dialog, server: details,
+      channel: details.channels.find(item => item.id === dialog.channel?.id) ?? dialog.channel,
+      category: details.categories.find(item => item.id === dialog.category?.id) ?? dialog.category,
+    }
     : dialog
 
   return (
@@ -501,7 +507,10 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
           <span className="feature-icon"><MessageCircle size={27} /></span>
           <h2>{details.name}</h2>
           <p className="muted">{canManageChannels ? '创建频道，让成员开始聊天。' : '此服务器暂无你可访问的频道。'}</p>
-          {canManageChannels && <button className="button primary" onClick={() => showDialog({ type: 'channel', server: details })}><Plus size={17} /> 创建频道</button>}
+          {canManageChannels && <div className="empty-channel-actions">
+            <button className="button primary" onClick={() => showDialog({ type: 'channel', server: details })}><Plus size={17} /> 创建频道</button>
+            <button className="button subtle" onClick={() => showDialog({ type: 'category', server: details })}><FolderPlus size={17} /> 创建分类</button>
+          </div>}
         </div> : <Home user={user} servers={servers} unreadServers={unreadServers} selectServer={selectServer} openDialog={showDialog} />}
       </section>
       {details && membersOpen && <aside id="workspace-members" className={`members-panel ${isTabletop ? 'tabletop-panel' : ''}`} aria-label={panelLabel} inert={navDrawer}>

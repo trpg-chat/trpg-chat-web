@@ -5,7 +5,7 @@ import { saveServer, ServerFields } from './ServerFields'
 
 export type Dialog =
   | { type: 'server'; server?: ServerDetails }
-  | { type: 'settings'; server: ServerDetails; channel?: Channel }
+  | { type: 'settings'; server: ServerDetails; channel?: Channel; category?: Category }
   | { type: 'category'; server: ServerDetails; category?: Category }
   | { type: 'channel'; server: ServerDetails; channel?: Channel; categoryId?: number }
   | { type: 'invites'; server: ServerDetails }
@@ -32,7 +32,7 @@ export function ManageDialog({
   notify: (message: string) => void
 }) {
   if (dialog.type === 'settings') {
-    return <ServerSettingsDialog server={dialog.server} channel={dialog.channel} actorId={user.id} close={close} refresh={async () => {
+    return <ServerSettingsDialog server={dialog.server} channel={dialog.channel} category={dialog.category} actorId={user.id} close={close} refresh={async () => {
       await Promise.all([fetchServer(dialog.server.id), refreshList()])
     }} />
   }

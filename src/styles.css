@@ -248,6 +248,7 @@ button:not([class]) { padding: 7px 10px; }
 .group-toggle { flex: 1; min-width: 0; border: 0; background: transparent; display: flex; align-items: center; padding: 4px 0; gap: 3px; text-align: left; font: inherit; color: inherit; }
 .group-actions { display: flex; gap: 1px; }
 .channel-group { margin: 3px 0 8px; }
+.empty-channel-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .nav-channel { padding-left: 12px; min-height: 33px; }
 .account-bar { display: flex; align-items: center; padding: 8px 10px; border-top: 1px solid var(--border); gap: 6px; min-height: 57px; background: var(--muted); }
 .account { flex: 1; min-width: 0; border: 0; background: transparent; display: flex; align-items: center; gap: 9px; text-align: left; border-radius: 9px; padding: 4px; }
