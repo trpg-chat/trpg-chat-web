@@ -12,6 +12,24 @@
 .campaign-section { display: grid; gap: 12px; font-size: 13px; }
 .campaign-section h3 { font-size: 14px; }
 .campaign-section p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tabletop-side-panel > .campaign-section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.tabletop-side-panel .campaign-section > :not(.tabletop-barrage) { flex-shrink: 0; }
+.tabletop-side-panel .campaign-section > .tabletop-barrage {
+  flex: 1;
+  min-height: 2rem;
+  max-height: none;
+  overscroll-behavior: contain;
+}
+@container tabletop-side (max-height: 330px) {
+  .tabletop-side-panel > .campaign-section { gap: 6px; }
+  .tabletop-side-panel .campaign-section > h3,
+  .tabletop-side-panel .campaign-section > h3 + .muted { display: none; }
+}
 .campaign-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .campaign-person { display: flex; align-items: center; gap: 8px; padding-block: 7px; border-bottom: 1px solid var(--border); }
 .campaign-person > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

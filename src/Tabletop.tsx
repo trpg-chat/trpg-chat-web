@@ -198,7 +198,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, closeBu
         </div>
         {actionError && <div className="tabletop-panel-content"><ErrorText error={actionError} /></div>}
         {tabs.map(panel => <section key={panel} id={`${prefix}-panel-${panel}`} aria-labelledby={`${prefix}-tab-${panel}`}
-          className="tabletop-panel-content" role="tabpanel" hidden={active !== panel}>
+          className={`tabletop-panel-content${panel === 'SIDE' ? ' tabletop-side-panel' : ''}`} role="tabpanel" hidden={active !== panel}>
           {(panel === 'CAMPAIGN' || panel === 'ANNOUNCEMENTS' || panel === 'SIDE') && <CampaignPanel channelId={channel.id} panel={panel} revision={revision} serverMembers={serverMembers} refreshServer={refreshServer} />}
           {panel === 'MAP' && <>
             <div className="tabletop-section-heading">
