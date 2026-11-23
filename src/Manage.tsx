@@ -1,6 +1,7 @@
 import { api, parseInvite, roleNames, type Category, type Channel, type Member, type Message, type Server, type ServerDetails, type User } from './api'
 import { ActionForm, Field, formValue, Modal } from './ui'
 import { InviteSettings, ServerSettingsDialog } from './ServerSettings'
+import { saveServer, ServerFields } from './ServerFields'
 
 export type Dialog =
   | { type: 'server'; server?: ServerDetails }
@@ -41,14 +42,12 @@ export function ManageDialog({
     return (
       <Modal title={server ? '编辑服务器' : '创建服务器'} onClose={close}>
         <ActionForm submitLabel={server ? '保存' : '创建服务器'} onDone={close} onSubmit={async data => {
-          const fields = { name: formValue(data, 'name'), iconUrl: formValue(data, 'iconUrl') || null }
-          const saved = server ? await api<Server>(`/servers/${server.id}`, 'PATCH', fields) : await api<Server>('/servers', 'POST', fields)
+          const saved = await saveServer(data, server)
           await refreshList()
           if (server) await fetchServer(server.id)
           else selectServer(saved.id)
         }}>
-          <Field label="服务器名称"><input name="name" required maxLength={60} defaultValue={server?.name} placeholder="周末冒险团" /></Field>
-          <Field label="服务器图标 URL（可选）"><input name="iconUrl" type="url" maxLength={1000} defaultValue={server?.iconUrl ?? ''} placeholder="https://…" /></Field>
+          <ServerFields server={server} />
         </ActionForm>
       </Modal>
     )

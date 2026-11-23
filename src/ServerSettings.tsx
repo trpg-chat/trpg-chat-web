@@ -1,10 +1,11 @@
 import { Check, Copy, Link2, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import {
-  api, describeError, formatDay, formatTime, hasPermission, inviteLink, roleNames,
+  api, describeError, formatDay, formatTime, hasPermission, inviteLink, roleNames, serverIconSrc,
   type Channel, type Invite, type Member, type Role, type ServerDetails,
 } from './api'
 import { ActionForm, Avatar, ErrorText, Field, formValue, Modal } from './ui'
+import { saveServer, ServerFields } from './ServerFields'
 import './ServerSettings.css'
 
 const permissions = [
@@ -138,7 +139,7 @@ function ServerSettings({ server, actorId, refresh }: Pick<SettingsProps, 'serve
   return (
     <>
       <div className="settings-identity">
-        <Avatar name={server.name} url={server.iconUrl} />
+        <Avatar name={server.name} url={serverIconSrc(server.iconUrl)} />
         <strong>{server.name}</strong>
       </div>
       {visibleTabs.length ? (
@@ -169,16 +170,10 @@ function OverviewSettings({ server, refresh }: Pick<SettingsProps, 'server' | 'r
     <section aria-label="服务器概况">
       <ActionForm onDone={() => setStatus('已保存服务器设置。')} onSubmit={async form => {
         setStatus('')
-        await api(`/servers/${server.id}`, 'PATCH', {
-          name: formValue(form, 'name'),
-          iconUrl: formValue(form, 'iconUrl') || null,
-        })
+        await saveServer(form, server)
         await refresh()
       }}>
-        <Field label="服务器名称"><input name="name" required maxLength={60} defaultValue={server.name} /></Field>
-        <Field label="服务器图标 URL（可选）">
-          <input name="iconUrl" type="url" maxLength={1000} defaultValue={server.iconUrl ?? ''} placeholder="https://…" />
-        </Field>
+        <ServerFields key={server.iconUrl} server={server} />
       </ActionForm>
       <p className="settings-status muted" role="status">{status}</p>
     </section>

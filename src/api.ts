@@ -90,6 +90,14 @@ export function hasPermission(scope: { permissions?: string[] }, permission: str
 
 export const apiUrl = (path: string) => `${configuredBase}/api${path}`
 
+export function isUploadedServerIcon(url?: string | null) {
+  return url?.startsWith('/api/servers/') ?? false
+}
+
+export function serverIconSrc(url: string | null) {
+  return url && isUploadedServerIcon(url) ? apiUrl(url.slice('/api'.length)) : url
+}
+
 export const formatTime = (date: string) => new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit',
   minute: '2-digit',

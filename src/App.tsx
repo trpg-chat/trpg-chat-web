@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, Menu, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiError, describeError, hasPermission, roleNames, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
+import { api, ApiError, describeError, hasPermission, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
 import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
@@ -387,7 +387,7 @@ function Workspace({ user, setUser, invite, clearInvite }: {
           {servers.map(server => (
             <button className="rail-button rail-server" type="button" key={server.id} onClick={() => navigateFromDrawer(server.id)}
               title={server.name} aria-label={unreadServers.has(server.id) ? `${server.name}，有未读消息` : server.name} aria-current={server.id === serverId ? 'page' : undefined}>
-              <Avatar name={server.name} url={server.iconUrl} />
+              <Avatar name={server.name} url={serverIconSrc(server.iconUrl)} />
               {unreadServers.has(server.id) && <span className="unread-dot" aria-hidden="true" />}
             </button>
           ))}
@@ -529,7 +529,7 @@ function Home({ user, servers, unreadServers, selectServer, openDialog }: {
         <h2>我的服务器</h2>
         <div className="home-server-list">
           {servers.map(server => <button className="home-server" key={server.id} onClick={() => selectServer(server.id)}>
-            <Avatar name={server.name} url={server.iconUrl} /><span><strong>{server.name}</strong><small>{roleNames[server.role]}</small></span>
+            <Avatar name={server.name} url={serverIconSrc(server.iconUrl)} /><span><strong>{server.name}</strong><small>{roleNames[server.role]}</small></span>
             {unreadServers.has(server.id) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
             <ChevronRight size={17} />
           </button>)}
