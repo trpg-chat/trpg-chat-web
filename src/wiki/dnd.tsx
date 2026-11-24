@@ -150,13 +150,14 @@ export const dndChapters = [
     id: 'chat-dice',
     title: '在 TRPG Chat 实际掷骰',
     content: <>
-      <p>先写角色意图，等 DM 确认检定后发送骰式。可以在主聊天置顶顺序、状态和回合记录，在侧聊商量规则。角色数值、优劣势取值和规则后果由桌上玩家按下述方式记录。</p>
+      <p>先写角色意图，等 DM 确认检定后掷骰。支持规则掷骰的服务器可点骰子按钮选择 D&amp;D，设置检定类型、目标、调整值与优劣势，自动计算结果。可以在主聊天置顶顺序、状态和回合记录，在侧聊商量规则。</p>
       <ul>
-        <li><strong>技能检定。</strong>角色敏捷 +3、隐匿熟练 +2，发送 <code>/roll d20+5</code>。若骰面为 11，总值 16，达到 DC 15。</li>
-        <li><strong>优势和劣势。</strong>发送 <code>/roll 2d20</code>，从显示的两颗骰面中按优势取高、劣势取低，再加修正。例如骰面为 8 和 14，优势且加值 +5 时，结算值为 19。</li>
-        <li><strong>命中与伤害。</strong>先发 <code>/roll d20+5</code> 与目标 AC 比较。命中后再按武器发 <code>/roll d8+3</code>。重击可发 <code>/roll 2d8+3</code>。</li>
-        <li><strong>先攻和死亡豁免。</strong>敏捷 +2 的角色通常发 <code>/roll d20+2</code> 掷先攻。死亡豁免可发 <code>/roll d20</code>，并分别记下成功与失败次数。</li>
+        <li><strong>技能检定。</strong>角色敏捷 +3、隐匿熟练 +2，发送 <code>/roll dnd check 15 5</code>，以 +5 调整值检定 DC 15。不填写目标时，在目标位置使用 <code>-</code>。</li>
+        <li><strong>优势和劣势。</strong>发送 <code>/roll dnd check 15 5 adv</code>，自动取两个 d20 中较高者再加 5。劣势使用 <code>dis</code>。</li>
+        <li><strong>命中与伤害。</strong>先发 <code>/roll dnd attack 15 5</code> 与 AC 15 比较。命中后发 <code>/roll dnd damage 1d8+3</code>。重击使用 <code>/roll dnd damage 1d8+3 critical</code>，会自动加倍伤害骰，固定加值保持不变。</li>
+        <li><strong>先攻和死亡豁免。</strong>敏捷 +2 的角色发 <code>/roll dnd initiative - 2</code> 掷先攻。死亡豁免发 <code>/roll dnd death - 0</code>，由玩家分别记下成功与失败次数。</li>
       </ul>
+      <p>旧版服务器可继续发送 <code>/roll d20+5</code>、<code>/roll 2d20</code> 等普通骰式，再由玩家比较目标或取用优势、劣势结果。</p>
       <p><a href="/help/#chat">聊天与掷骰说明</a></p>
     </>,
   },

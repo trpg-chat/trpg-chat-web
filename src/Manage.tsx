@@ -6,7 +6,7 @@ import { CharacterWorkshop } from './CharacterWorkshop'
 
 export type Dialog =
   | { type: 'server'; server?: ServerDetails }
-  | { type: 'characters'; serverId: number }
+  | { type: 'characters'; serverId: number; ruleDice?: boolean }
   | { type: 'settings'; server: ServerDetails; channel?: Channel; category?: Category }
   | { type: 'category'; server: ServerDetails; category?: Category }
   | { type: 'channel'; server: ServerDetails; channel?: Channel; categoryId?: number }
@@ -34,7 +34,7 @@ export function ManageDialog({
   notify: (message: string) => void
 }) {
   if (dialog.type === 'characters') {
-    return <CharacterWorkshop key={dialog.serverId} serverId={dialog.serverId} close={close} />
+    return <CharacterWorkshop key={dialog.serverId} serverId={dialog.serverId} ruleDice={dialog.ruleDice} close={close} />
   }
 
   if (dialog.type === 'settings') {

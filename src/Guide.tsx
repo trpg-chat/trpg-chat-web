@@ -54,11 +54,17 @@ export function Guide() {
         <section id="chat" tabIndex={-1} aria-labelledby="guide-chat">
           <h2 id="guide-chat">{chapters.chat}</h2>
           <p>在有发言权限的频道里，输入文字后点「发送」。电脑上可按 <kbd>Enter</kbd> 发送，按 <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行。手机上用键盘回车换行，点输入框旁的发送按钮发消息。</p>
-          <p>掷骰时，在输入框输入骰式并发送，也可以点输入框旁的骰子按钮插入指令。</p>
+          <p>掷骰时，在输入框输入骰式并发送，也可以点输入框旁的骰子按钮，或选择 <code>/roll</code> 指令打开掷骰面板。面板发送结果时会保留原有草稿与回复。</p>
           <dl className="guide-dice">
             <div><dt><code>/roll d20</code></dt><dd>掷一个 20 面骰</dd></div>
             <div><dt><code>/roll 2d6+3</code></dt><dd>掷两个 6 面骰，把点数相加后再加 3</dd></div>
+            <div><dt><code>/roll coc 60 hard 1</code></dt><dd>CoC 7版，技能 60、困难难度和一颗奖励骰</dd></div>
+            <div><dt><code>/roll dnd attack 15 5 adv</code></dt><dd>D&D 2024，对护甲等级 15 进行有优势的攻击，调整值 +5</dd></div>
+            <div><dt><code>/roll dnd damage 2d6+3 critical</code></dt><dd>D&D 重击伤害，将伤害骰数量加倍，固定加值保持不变</dd></div>
+            <div><dt><code>/roll fate 2 3</code></dt><dd>Fate Core，目标难度 2，技能调整值 +3</dd></div>
           </dl>
+          <p>支持规则掷骰的服务器还可选择 CoC、D&D、Fate 或服务器自定义检定。CoC 可设置难度与奖惩骰；D&D 支持检定、豁免、攻击、先攻、死亡豁免与伤害。结果由服务器掷骰并保存，普通消息仍可编辑，掷骰结果不能修改。</p>
+          <p>管理员可从服务器菜单打开「规则与人物卡」，在创建或编辑规则时添加检定，设置骰式和成功条件。骰式中的 <code>modifier</code> 使用掷骰时填写的调整值，<code>4d6kh3</code> 表示四颗六面骰保留最高三颗。还可按结果档位设置部分成功、完全成功等结果。人物卡字段供填写与查阅，不会自动代入掷骰。旧版服务器只显示普通掷骰。</p>
           <p>从消息旁的「⋯」菜单可以回复或举报消息，也可以编辑自己的消息。要查阅置顶内容，在频道右上角的「频道操作」中选「查看频道置顶」。</p>
         </section>
         <section id="play" tabIndex={-1} aria-labelledby="guide-play">

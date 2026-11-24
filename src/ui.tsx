@@ -56,7 +56,7 @@ export function Modal({
 }
 
 export function ActionForm({
-  children, onSubmit, onDone, submitLabel = '保存', danger = false, initialError = '',
+  children, onSubmit, onDone, submitLabel = '保存', danger = false, initialError = '', submitDisabled = false,
 }: {
   children: ReactNode
   onSubmit: (form: FormData) => Promise<void>
@@ -64,12 +64,14 @@ export function ActionForm({
   submitLabel?: string
   danger?: boolean
   initialError?: string
+  submitDisabled?: boolean
 }) {
   const [error, setError] = useState(initialError)
   const [pending, setPending] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (pending || submitDisabled) return
     const data = new FormData(event.currentTarget)
     setError('')
     setPending(true)
@@ -87,7 +89,7 @@ export function ActionForm({
     <form className="stacked-form" onSubmit={submit}>
       {children}
       <ErrorText error={error} />
-      <button className={`button ${danger ? 'danger' : 'primary'}`} disabled={pending}>
+      <button className={`button ${danger ? 'danger' : 'primary'}`} disabled={pending || submitDisabled}>
         {pending ? '处理中…' : submitLabel}
       </button>
     </form>

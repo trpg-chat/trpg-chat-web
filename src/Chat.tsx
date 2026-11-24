@@ -4,13 +4,14 @@ import { api, ApiError, channelEvents, describeError, formatDay, formatTime, typ
 import type { CampaignInfo } from './Campaign'
 import type { Dialog } from './Manage'
 import { Avatar, ErrorText } from './ui'
+import { DiceRoller } from './DiceRoller'
 
 const pageSize = 50
 
 const slashCommands = [
   {
     name: '/roll',
-    description: '掷骰，例如 /roll d20 或 /roll 2d6+3',
+    description: '打开掷骰面板，也可直接输入骰式',
     examples: [
       { label: '/roll d20', value: '/roll d20', description: '掷一个 20 面骰' },
       { label: '/roll 2d6+3', value: '/roll 2d6+3', description: '掷两个 6 面骰，再加 3' },
@@ -45,12 +46,14 @@ function mergeMessages(items: Message[], incoming: Message[]) {
 type Connection = 'connecting' | 'online' | 'offline'
 
 export function Chat({
-  channel, user, canManage, canSend, campaign, openSideChat, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
+  channel, user, canManage, canSend, serverId, ruleDice, campaign, openSideChat, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
 }: {
   channel: Channel
   user: User
   canManage: boolean
   canSend: boolean
+  serverId?: number
+  ruleDice?: boolean
   campaign?: NonNullable<CampaignInfo>['campaign']
   openSideChat?: (trigger: HTMLButtonElement) => void
   onTabletopChange?: () => void
@@ -74,6 +77,7 @@ export function Chat({
   const [suggestionIndex, setSuggestionIndex] = useState(0)
   const suggestionListId = useId()
   const [sending, setSending] = useState(false)
+  const [diceOpen, setDiceOpen] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [sendError, setSendError] = useState('')
   const [menu, setMenu] = useState<{ id: number; below: boolean } | null>(null)
@@ -431,16 +435,25 @@ export function Chat({
     }
   }
 
+  async function postMessage(body: string) {
+    const message = await api<Message>(`/channels/${id}/messages`, 'POST', { body, replyToId: replyTo?.id })
+    pinnedToBottom.current = true
+    setMessages(items => mergeMessages(items, [message]))
+  }
+
   async function send(event?: FormEvent) {
     event?.preventDefault()
     const body = draft.trim()
     if (!canSend || !body || sending) return
+    if (body.toLowerCase() === '/roll') {
+      setSuggestionsDismissed(true)
+      setDiceOpen(true)
+      return
+    }
     setSendError('')
     setSending(true)
     try {
-      const message = await api<Message>(`/channels/${id}/messages`, 'POST', { body, replyToId: replyTo?.id })
-      pinnedToBottom.current = true
-      setMessages(items => mergeMessages(items, [message]))
+      await postMessage(body)
       setDraft(current => current === draft ? '' : current)
       setReplyTo(current => current?.id === replyTo?.id ? null : current)
       textarea.current?.focus()
@@ -458,6 +471,11 @@ export function Chat({
   }
 
   function insertSuggestion(value: string) {
+    if (value.trim() === '/roll') {
+      setSuggestionsDismissed(true)
+      setDiceOpen(true)
+      return
+    }
     updateDraft(value)
     textarea.current?.focus()
   }
@@ -565,10 +583,11 @@ export function Chat({
                     {!message.deleted && message.diceFormula ? (
                       <div className="dice-roll">
                         <div className="dice-roll-summary">
-                          <span className="dice-roll-label"><Dices size={16} aria-hidden="true" /> 掷骰</span>
+                          <span className="dice-roll-label"><Dices size={16} aria-hidden="true" /> {message.diceRuleName ?? '掷骰'}{message.diceCheckName ? ` · ${message.diceCheckName}` : ''}</span>
                           <code>{message.diceFormula}</code>
                           <strong>{message.diceTotal}</strong>
                         </div>
+                        {message.diceOutcome && <p className="dice-outcome">{message.diceOutcome}</p>}
                         <small>逐骰结果 {message.diceRolls?.replaceAll(',', '、')}</small>
                       </div>
                     ) : <p className={message.deleted ? 'message-removed' : ''}>
@@ -622,8 +641,8 @@ export function Chat({
               <span><code>{suggestion.label}</code><small>{suggestion.description}</small></span>
             </div>)}
           </div>}
-          {!draft && <button className="icon-button command-shortcut" type="button" aria-label="掷骰指令" title="掷骰指令"
-            onClick={() => insertSuggestion('/roll ')}><Dices size={20} /></button>}
+          <button className="icon-button command-shortcut" type="button" aria-label="打开掷骰面板" title="掷骰" disabled={sending}
+            onClick={() => setDiceOpen(true)}><Dices size={20} /></button>
           <textarea ref={textarea} aria-label="消息" placeholder={`发送消息到 #${channel.name}`} rows={1} value={draft} maxLength={4000} enterKeyHint="enter"
             aria-autocomplete="list" aria-controls={activeSuggestion ? suggestionListId : undefined}
             aria-activedescendant={activeSuggestion ? `${suggestionListId}-${suggestionIndex}` : undefined}
@@ -638,6 +657,14 @@ export function Chat({
         <p role="status">{openSideChat ? '主聊天只读，筹备讨论与场外交流可使用侧聊。' : '你可以阅读此频道的消息。'}</p>
         {openSideChat && <button className="button subtle" onClick={event => openSideChat(event.currentTarget)}><MessageSquare size={16} />打开侧聊</button>}
       </div>}
+      {diceOpen && canSend && <DiceRoller serverId={serverId} ruleDice={ruleDice} close={() => { setDiceOpen(false); textarea.current?.focus() }} roll={async command => {
+        if (sending) throw new Error('请等待上一条消息发送完成')
+        setSending(true)
+        try {
+          await postMessage(command)
+          setDraft(current => current.trim().toLowerCase() === '/roll' ? '' : current)
+        } finally { setSending(false) }
+      }} />}
     </>
   )
 }

@@ -37,3 +37,14 @@
 .workshop-fields legend { margin-bottom: 8px; font-weight: 650; }
 .workshop-fields > .button { justify-self: start; }
 .workshop-field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: end; }
+.workshop-check { display: grid; min-width: 0; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; }
+.workshop-check > .button { justify-self: start; }
+.workshop-check-summary { display: grid; gap: 8px; margin-top: 10px; }
+.workshop-check-summary code, .workshop-checks p { overflow-wrap: anywhere; }
+.workshop-bands { display: grid; gap: 8px; min-width: 0; }
+.workshop-bands > .button { justify-self: start; }
+.workshop-band-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 6px; }
+@media (max-width: 520px) {
+  .workshop-field-row, .workshop-band-row { grid-template-columns: minmax(0, 1fr); }
+  .workshop-field-row > .button, .workshop-band-row > .button { justify-self: start; }
+}

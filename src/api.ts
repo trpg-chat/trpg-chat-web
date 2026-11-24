@@ -47,6 +47,7 @@ export interface ServerDetails extends Server {
   channels: Channel[]
   campaignLobbies?: { lobbyId: number; channelId: number }[]
   characterWorkshop?: boolean
+  ruleDice?: boolean
   members: Member[]
 }
 
@@ -71,6 +72,9 @@ export interface Message {
   diceFormula?: string | null
   diceRolls?: string | null
   diceTotal?: number | null
+  diceRuleName?: string | null
+  diceCheckName?: string | null
+  diceOutcome?: string | null
 }
 
 export class ApiError extends Error {
