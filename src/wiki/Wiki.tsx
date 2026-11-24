@@ -10,8 +10,8 @@ const handbooks = [
   {
     slug: 'dnd',
     title: 'D&D 龙与地下城',
-    edition: '第五版 · 2024 修订规则',
-    description: '从创建冒险者、进行 d20 检定，到战斗、施法和主持冒险。附 2014 版常见差异。',
+    edition: '第五版（2024 修订版）',
+    description: '从创建冒险者、进行 d20 检定，到战斗、施法和主持冒险。另附 2014 版规则对照。',
     chapters: dndChapters,
   },
   {
@@ -28,7 +28,7 @@ export default function Wiki({ handbook }: { handbook?: string }) {
 
   useEffect(() => {
     if (!book) return
-    document.title = `${book.title} · 规则 Wiki · TRPG Chat`
+    document.title = `${book.title} ${book.edition} · 规则 Wiki · TRPG Chat`
     const section = document.getElementById(window.location.hash.slice(1))
     if (section?.matches('.wiki-article > section')) {
       section.scrollIntoView()
@@ -63,7 +63,7 @@ export default function Wiki({ handbook }: { handbook?: string }) {
     </main> : <main className="guide">
       <div className="guide-intro">
         <h1>规则 Wiki</h1>
-        <p>选择跑团规则，查看玩家与主持人的中文手册。</p>
+        <p>请按团务约定的规则版本选择手册。后续将陆续补充更多版本。</p>
       </div>
       <nav className="wiki-books" aria-label="规则手册">
         {handbooks.map(({ slug, title, edition, description }) => <a key={slug} href={`/wiki/${slug}/`}>
