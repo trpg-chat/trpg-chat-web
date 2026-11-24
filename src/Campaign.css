@@ -1,14 +1,16 @@
-.ticket-board { padding: 24px; overflow: auto; }
+.campaign-lobby { padding: clamp(14px, 3vw, 24px); overflow: auto; }
+.lobby-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.lobby-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 14px; }
+.lobby-card { position: relative; border: 1px solid var(--border); border-radius: 12px; background: var(--sidebar); }
+.lobby-card > .icon-button { position: absolute; right: 5px; top: 5px; }
+.lobby-open { display: grid; align-content: start; gap: 9px; padding: 18px 40px 18px 18px; width: 100%; height: 100%; text-align: left; background: none; border: 0; color: inherit; border-radius: inherit; cursor: pointer; }
+.lobby-open:hover { background: var(--muted); }
+.lobby-open strong, .lobby-open > span { overflow-wrap: anywhere; }
+.lobby-open > span { white-space: pre-wrap; font-size: 13px; }
+.lobby-open small { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--muted-foreground); }
+.lobby-unread { display: inline-flex; align-items: center; gap: 4px; }
+.lobby-unread .unread-dot { margin: 0; }
 .campaign-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
-.campaign-heading h2 { font-size: 18px; margin-bottom: 7px; }
-.campaign-heading p { font-size: 13px; }
-.ticket-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 14px; }
-.ticket-card { position: relative; border: 1px solid var(--border); border-radius: 12px; background: var(--sidebar); }
-.ticket-card > .icon-button { position: absolute; right: 5px; top: 5px; }
-.ticket-open { display: grid; gap: 12px; padding: 20px 42px 20px 20px; width: 100%; text-align: left; background: none; border: 0; color: inherit; border-radius: inherit; cursor: pointer; }
-.ticket-open:hover { background: var(--muted); }
-.ticket-open span { white-space: pre-wrap; font-size: 13px; overflow-wrap: anywhere; }
-.ticket-open small { color: var(--muted-foreground); }
 .campaign-section { display: grid; gap: 12px; font-size: 13px; }
 .campaign-section h3 { font-size: 14px; }
 .campaign-section p { white-space: pre-wrap; overflow-wrap: anywhere; }

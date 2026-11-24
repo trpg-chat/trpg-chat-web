@@ -45,6 +45,7 @@ export interface ServerDetails extends Server {
   permissions?: string[]
   categories: Category[]
   channels: Channel[]
+  campaignLobbies?: { lobbyId: number; channelId: number }[]
   members: Member[]
 }
 

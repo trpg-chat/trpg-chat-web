@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, Menu, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, Menu, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
@@ -9,7 +9,7 @@ import { Announcements } from './Announcements'
 import { NotificationInbox } from './NotificationInbox'
 import { useUnread } from './useUnread'
 import { TabletopPanels } from './Tabletop'
-import { Tickets } from './Tickets'
+import { CampaignLobby } from './CampaignLobby'
 import { CampaignInvitations } from './Campaign'
 
 function initialParam(name: string) {
@@ -136,6 +136,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   const [servers, setServers] = useState<Server[]>([])
   const [serverId, setServerId] = useState<number | null>(() => initialId('server'))
   const [channelId, setChannelId] = useState<number | null>(() => initialId('channel'))
+  const [lobbyContext, setLobbyContext] = useState<number | null>(null)
   const [details, setDetails] = useState<ServerDetails | null>(null)
   const [listLoading, setListLoading] = useState(true)
   const [serverLoading, setServerLoading] = useState(Boolean(serverId))
@@ -210,7 +211,9 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
     setServerRevision(current => current + 1)
     setChannelId(current => {
       const preferred = current ?? lastChannels.current.get(id)
-      return data.channels.some(channel => channel.id === preferred) ? preferred ?? null : [...data.channels].sort(sortPosition)[0]?.id ?? null
+      if (preferred !== null && preferred !== undefined && data.channels.some(channel => channel.id === preferred)) return preferred
+      const linked = new Set(data.campaignLobbies?.map(entry => entry.channelId))
+      return data.channels.filter(channel => !linked.has(channel.id)).sort(sortPosition)[0]?.id ?? null
     })
   }, [])
 
@@ -221,6 +224,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
     setServerId(id)
     setDetails(null)
     setChannelId(null)
+    setLobbyContext(null)
     setPinChannelId(null)
     setServerLoading(Boolean(id))
   }, [])
@@ -285,10 +289,24 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
     })
   }, [])
 
-  const selectChannel = (id: number) => {
+  const selectChannel = (id: number, lobby: number | null = null) => {
     if (channelId !== id) setPinChannelId(null)
+    setLobbyContext(lobby)
     setChannelId(id)
     if (navDrawer) closeDrawer()
+  }
+
+  function openCreatedCampaign(created: Channel, lobbyId: number, server: number) {
+    if (selection.current !== server) return
+    setDetails(current => {
+      if (current?.id !== server || current.channels.some(item => item.id === created.id)) return current
+      return {
+        ...current,
+        channels: [...current.channels, created],
+        campaignLobbies: [...(current.campaignLobbies ?? []), { lobbyId, channelId: created.id }],
+      }
+    })
+    selectChannel(created.id, lobbyId)
   }
 
   function navigateFromDrawer(id: number | null) {
@@ -338,7 +356,16 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
     setDialog(dialog)
   }
 
-  const hasUnread = (item: Channel) => item.kind !== 'TICKET' && (unread === null ? Boolean(item.firstUnreadId) : unreadChannels.has(item.id))
+  const campaignLobbies = details?.campaignLobbies ?? []
+  const unreadIds = unread === null
+    ? new Set(details?.channels.filter(item => item.firstUnreadId).map(item => item.id))
+    : unreadChannels
+  const lobbyUnread = new Set(campaignLobbies.filter(entry => unreadIds.has(entry.channelId)).map(entry => entry.lobbyId))
+  const linkedCampaigns = new Set(campaignLobbies.map(entry => entry.channelId))
+  const currentLobbies = new Set(campaignLobbies.filter(entry => entry.channelId === channelId).map(entry => entry.lobbyId))
+  const availableLobbies = isTabletop ? details?.channels.filter(item => currentLobbies.has(item.id)).sort(sortPosition) ?? [] : []
+  const lobby = availableLobbies.find(item => item.id === lobbyContext) ?? availableLobbies[0]
+  const hasUnread = (item: Channel) => item.kind === 'TICKET' ? lobbyUnread.has(item.id) : unreadIds.has(item.id)
   const selectedServer = details ?? servers.find(server => server.id === serverId)
 
   useEffect(() => {
@@ -349,7 +376,9 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
 
   function categoryGroup(category: Category | null) {
     if (!details) return null
-    const channels = details.channels.filter(channel => channel.categoryId === (category?.id ?? null)).sort(sortPosition)
+    // A player can retain access to a campaign even when its lobbies are outside their permissions.
+    const channels = details.channels.filter(channel => channel.categoryId === (category?.id ?? null)
+      && !linkedCampaigns.has(channel.id)).sort(sortPosition)
     if (!category && !channels.length && !canManageChannels) return null
     const open = category ? expanded[category.id] !== false : true
     return (
@@ -370,7 +399,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
           </div>}
         </div>
         {open && channels.map(item => (
-          <button key={item.id} className={`nav-channel ${item.id === channelId ? 'selected' : ''} ${hasUnread(item) ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : undefined} onClick={() => selectChannel(item.id)}>
+          <button key={item.id} className={`nav-channel ${item.id === channelId || item.id === lobby?.id ? 'selected' : ''} ${hasUnread(item) ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : item.id === lobby?.id ? 'location' : undefined} onClick={() => selectChannel(item.id)}>
             <ChannelIcon channel={item} size={16} />
             <span>{item.name}</span>
             {hasUnread(item) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
@@ -470,7 +499,12 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
           setNavigationOpen(true)
         }}><Menu size={21} /></button>
         <div className="conversation-title">
-          {channel ? <ChannelIcon channel={channel} size={19} /> : <House size={18} />}
+          {lobby ? <>
+            <button className="lobby-back" aria-label={`返回${lobby.name}`} title={`返回${lobby.name}`} onClick={() => selectChannel(lobby.id)}>
+              <ArrowLeft size={17} aria-hidden="true" /><span>{lobby.name}</span>
+            </button>
+            <ChevronRight className="lobby-divider" size={14} aria-hidden="true" />
+          </> : channel ? <ChannelIcon channel={channel} size={19} /> : <House size={18} />}
           <h1>{channel?.name ?? selectedServer?.name ?? '首页'}</h1>
         </div>
         <div className="topbar-actions">
@@ -487,13 +521,19 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
               <div className="drop-menu">
                 {canManageChannel && <button onClick={() => showDialog({ type: 'channel', server: details, channel })}><Pencil size={16} /> 编辑频道</button>}
                 {canManageRoles && <button onClick={() => showDialog({ type: 'settings', server: details, channel })}><Shield size={16} /> 频道权限</button>}
-                {canManageChannel && <button className="text-danger" onClick={() => showDialog({ type: 'confirm', title: '删除频道', description: `确定删除 #${channel.name}？其聊天历史将无法通过频道查看。`, path: `/channels/${channel.id}`, serverId: details.id })}><Trash2 size={16} /> 删除频道</button>}
+                {canManageChannel && <button className="text-danger" onClick={() => showDialog({
+                  type: 'confirm',
+                  title: isTabletop ? '归档跑团' : '删除频道',
+                  description: isTabletop ? `归档「${channel.name}」？成员将无法从大厅和原有链接进入，团内数据会保留。`
+                    : `确定删除 #${channel.name}？其聊天历史将无法通过频道查看。`,
+                  path: `/channels/${channel.id}`, serverId: details.id,
+                })}><Trash2 size={16} /> {isTabletop ? '归档跑团' : '删除频道'}</button>}
               </div>
             </details>}
           </>}
           {import.meta.env.VITE_NOTIFICATIONS === 'true' && <NotificationInbox key={user.id} openChannel={(server, target) => {
             selectServer(server)
-            setChannelId(target)
+            selectChannel(target)
             if (serverId === server) refreshSelectedServer()
           }} refreshServer={refreshSelectedServer} />}
           {user.platformAdmin && <a className="icon-button" href={adminUrl()} aria-label="运营后台" title="运营后台"><Shield size={18} /></a>}
@@ -503,7 +543,12 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
         <Announcements key={user.id} userId={user.id} />
         {error && <div className="workspace-error"><ErrorText error={error} /></div>}
         {details && <CampaignInvitations key={details.id} serverId={details.id} refresh={fetchServer} openChannel={selectChannel} revision={serverRevision} />}
-        {serverLoading ? <p className="muted status-text">正在读取服务器…</p> : channel?.kind === 'TICKET' ? <Tickets key={channel.id} channelId={channel.id} canManage={canManageChannel} openChannel={selectChannel} revision={serverRevision} /> : channel ? (
+        {serverLoading ? <p className="muted status-text">正在读取服务器…</p> : details && channel?.kind === 'TICKET' ? (
+          <CampaignLobby key={channel.id} channelId={channel.id} canManage={canManageChannel}
+            canCreate={Boolean(details.campaignLobbies) && canManageChannels}
+            openChannel={id => selectChannel(id, channel.id)} onCreate={created => openCreatedCampaign(created, channel.id, details.id)}
+            refresh={refreshSelectedServer} hasUnread={id => unreadIds.has(id)} revision={serverRevision} />
+        ) : channel ? (
           <Chat key={channel.id} channel={channel} user={user} canManage={hasPermission(channel, 'MANAGE_MESSAGES', legacyManager)}
             canSend={hasPermission(channel, 'SEND_MESSAGES', true)} onTabletopChange={isTabletop ? refreshTabletop : undefined}
             openDialog={showDialog} changedMessage={changedMessage}
@@ -539,7 +584,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
 
 function ChannelIcon({ channel, size }: { channel: Channel; size: number }) {
   if (channel.privateChannel) return <LockKeyhole size={size} />
-  return channel.kind === 'TABLETOP' ? <Dices size={size} /> : channel.kind === 'TICKET' ? <MessageCircle size={size} /> : <Hash size={size} />
+  return channel.kind === 'TABLETOP' || channel.kind === 'TICKET' ? <Dices size={size} /> : <Hash size={size} />
 }
 
 function sortPosition(first: Category | Channel, second: Category | Channel) {

@@ -91,8 +91,8 @@ export function ManageDialog({
           {!channel && server.permissions && <Field label="频道类型">
             <select name="kind" defaultValue="TEXT">
               <option value="TEXT">文字频道</option>
-              <option value="TABLETOP">跑团频道</option>
-              <option value="TICKET">工单频道</option>
+              {!server.campaignLobbies && <option value="TABLETOP">跑团频道</option>}
+              <option value="TICKET">跑团大厅</option>
             </select>
           </Field>}
           <Field label="所属分类">
