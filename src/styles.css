@@ -139,7 +139,8 @@ button:not([class]) { padding: 7px 10px; }
 .auth-card .stacked-form > .button { justify-self: stretch; margin-top: 4px; }
 .auth-card input { min-height: 44px; }
 .forgot { justify-self: end; margin-top: -5px; }
-.auth-switch { display: flex; align-items: center; gap: 7px; margin-top: 23px; color: var(--muted-foreground); font-size: 13px; }
+.auth-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 16px; color: var(--muted-foreground); font-size: 13px; }
+.auth-guide { margin-inline-start: auto; min-height: 44px; }
 .mobile-logo { display: none; }
 .workspace {
   --header-height: 88px;
@@ -234,6 +235,8 @@ button:not([class]) { padding: 7px 10px; }
 .empty-channel-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .nav-channel { padding-left: 12px; min-height: 33px; }
 .nav-channel.nested-channel { width: calc(100% - 16px); margin-left: 16px; }
+.sidebar-guide { padding: 4px 12px; }
+.sidebar-guide .nav-home { min-height: 44px; }
 .account-bar { display: flex; align-items: center; padding: 8px 10px; border-top: 1px solid var(--border); gap: 6px; min-height: 57px; background: var(--muted); }
 .account { flex: 1; min-width: 0; border: 0; background: transparent; display: flex; align-items: center; gap: 9px; text-align: left; border-radius: 6px; padding: 4px; }
 .account:hover { background: var(--accent); }

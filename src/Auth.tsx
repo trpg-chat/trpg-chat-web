@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, BookOpen } from 'lucide-react'
 import { useState } from 'react'
 import { api, type User } from './api'
 import { ActionForm, Field, formValue, Logo } from './ui'
@@ -104,6 +104,7 @@ export function Auth({ reset, invite, onAuthenticated, onClearReset }: {
             ) : (
               <button className="text-button" onClick={() => change('login')}>返回登录 <ArrowRight size={15} /></button>
             )}
+            <a className="text-button auth-guide" href="/help/"><BookOpen size={16} aria-hidden="true" />使用说明</a>
           </div>
         </div>
       </section>

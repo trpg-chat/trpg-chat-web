@@ -537,6 +537,9 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
                 {!details.channels.length && <p className="side-caption">暂无可见频道。</p>}
               </nav> : <p className="side-caption">正在读取频道…</p>}
           </div>
+          <div className="sidebar-guide">
+            <a className="nav-home" href="/help/"><BookOpen size={17} aria-hidden="true" />使用说明</a>
+          </div>
           <footer className="account-bar">
             <button className="account" aria-label="编辑个人资料" onClick={() => showDialog({ type: 'profile' })}>
               <Avatar name={user.name} url={user.avatarUrl} online /><span><strong>{user.name}</strong><small>个人资料</small></span>
