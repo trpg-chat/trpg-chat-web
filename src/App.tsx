@@ -510,6 +510,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
                 <span>{details.name}</span><ChevronDown size={16} />
               </summary>
               <div className="drop-menu">
+                {details.characterWorkshop && <button onClick={() => showDialog({ type: 'characters', serverId: details.id })}><BookOpen size={16} /> 规则与人物卡</button>}
                 {canManageInvites && <button onClick={() => showDialog({ type: 'invites', server: details })}><UserRoundPlus size={16} /> 邀请同伴</button>}
                 {(canManageServer || canManageRoles || (details.permissions && (canManageMembers || canManageInvites))) &&
                   <button onClick={() => showDialog({ type: details.permissions ? 'settings' : 'server', server: details })}><Settings2 size={16} /> 服务器设置</button>}

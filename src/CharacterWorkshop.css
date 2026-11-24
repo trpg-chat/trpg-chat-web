@@ -1,0 +1,39 @@
+.character-workshop, .character-workshop section {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.character-workshop section, .character-workshop .stacked-form {
+  width: 100%;
+  min-width: 0;
+}
+
+.character-workshop section + section {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.character-workshop h3 { font-size: 16px; }
+.character-workshop :is(p, summary, strong, li) { overflow-wrap: anywhere; }
+.workshop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.workshop-description { white-space: pre-wrap; }
+.workshop-item {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.workshop-item > :first-child { min-width: 0; }
+.workshop-item > .button { flex: none; }
+.workshop-item summary { cursor: pointer; font-weight: 650; }
+.workshop-item ul { padding-left: 20px; }
+.workshop-fields { display: grid; gap: 8px; min-width: 0; border: 0; padding: 0; }
+.workshop-fields legend { margin-bottom: 8px; font-weight: 650; }
+.workshop-fields > .button { justify-self: start; }
+.workshop-field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: end; }
