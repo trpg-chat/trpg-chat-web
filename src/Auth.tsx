@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Compass, Mountain, TentTree, Users } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { api, type User } from './api'
 import { ActionForm, Field, formValue, Logo } from './ui'
@@ -58,21 +58,11 @@ export function Auth({ reset, invite, onAuthenticated, onClearReset }: {
   return (
     <main className="auth-layout">
       <section className="auth-story">
-        <Logo inverse />
-        <div className="terrain-grid" aria-hidden="true">
-          <span className="terrain-orbit orbit-one" />
-          <span className="terrain-orbit orbit-two" />
-          <span className="terrain-orbit orbit-three" />
-          <span className="terrain-marker marker-mountain"><Mountain size={25} /></span>
-          <span className="terrain-marker marker-tent"><TentTree size={30} /></span>
-          <span className="terrain-marker marker-compass"><Compass size={23} /></span>
-        </div>
-        <div className="auth-story-text">
-          <h1>故事，从营火旁开始。</h1>
-          <p>召集同伴，整理团务，在一处接续每一次冒险。</p>
-          <div className="auth-story-features">
-            <span><Users size={16} /> 和同伴组队</span>
-            <span><BookOpen size={16} /> 为故事留档</span>
+        <div className="auth-cover">
+          <Logo inverse />
+          <div className="auth-story-text">
+            <h1>故事，<br />从营火旁开始。</h1>
+            <p>召集同伴，整理团务，在一处接续每一次冒险。</p>
           </div>
         </div>
       </section>

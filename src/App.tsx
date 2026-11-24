@@ -1,5 +1,5 @@
-import { ArrowLeft, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, Menu, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { BookOpen, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
 import { Chat } from './Chat'
@@ -8,9 +8,9 @@ import { Avatar, ErrorText, Logo } from './ui'
 import { Announcements } from './Announcements'
 import { NotificationInbox } from './NotificationInbox'
 import { useUnread } from './useUnread'
-import { TabletopPanels } from './Tabletop'
+import { TabletopPanels, type TabletopTab } from './Tabletop'
 import { CampaignLobby } from './CampaignLobby'
-import { CampaignInvitations } from './Campaign'
+import { CampaignInvitations, useCampaign } from './Campaign'
 
 function initialParam(name: string) {
   return new URLSearchParams(window.location.search).get(name)
@@ -144,7 +144,8 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   const [dialog, setDialog] = useState<Dialog | null>(invite ? { type: 'join', error: inviteError } : null)
   const [notice, setNotice] = useState('')
   const [navigationOpen, setNavigationOpen] = useState(false)
-  const [membersOpen, setMembersOpen] = useState(() => !window.matchMedia('(max-width: 1040px)').matches)
+  const [membersOpen, setMembersOpen] = useState(false)
+  const [panelTab, setPanelTab] = useState<{ channelId: number; tab: TabletopTab } | null>(null)
   const [pinChannelId, setPinChannelId] = useState<number | null>(null)
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [changedMessage, setChangedMessage] = useState<Message | null>(null)
@@ -154,12 +155,12 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   const selection = useRef(serverId)
   const lastChannels = useRef(new Map<number, number>())
   const serverRequest = useRef(0)
-  const serverMenu = useRef<HTMLDetailsElement>(null)
   const channelMenu = useRef<HTMLDetailsElement>(null)
   const workspace = useRef<HTMLElement>(null)
   const openNavButton = useRef<HTMLButtonElement>(null)
   const closeNavButton = useRef<HTMLButtonElement>(null)
   const openMembersButton = useRef<HTMLButtonElement>(null)
+  const panelOpener = useRef<HTMLButtonElement | null>(null)
   const closeMembersButton = useRef<HTMLButtonElement>(null)
   const compact = useCompactWorkspace()
   const navDrawer = compact && navigationOpen
@@ -172,10 +173,10 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   }, [compact])
 
   const closeDrawer = useCallback(() => {
-    const trigger = navDrawer ? openNavButton : openMembersButton
+    const trigger = navDrawer ? openNavButton.current : panelOpener.current ?? openMembersButton.current
     if (navDrawer) setNavigationOpen(false)
     else setMembersOpen(false)
-    window.requestAnimationFrame(() => trigger.current?.focus())
+    window.requestAnimationFrame(() => (trigger?.isConnected ? trigger : openMembersButton.current)?.focus())
   }, [navDrawer])
 
   useEffect(() => {
@@ -183,7 +184,19 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
     const closeButton = navDrawer ? closeNavButton : closeMembersButton
     closeButton.current?.focus()
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) closeDrawer()
+      if (event.defaultPrevented || document.querySelector('dialog[open]')) return
+      if (event.key === 'Escape') closeDrawer()
+      if (event.key === 'Tab') {
+        const drawer = closeButton.current?.closest('aside')
+        const targets = Array.from(drawer?.querySelectorAll<HTMLElement>('button, a[href], summary, input, select, textarea, [tabindex="0"]') ?? [])
+          .filter(target => target.tabIndex >= 0 && !target.matches(':disabled') && target.getClientRects().length > 0)
+        const boundary = event.shiftKey ? targets[0] : targets.at(-1)
+        if (boundary && document.activeElement === boundary) {
+          event.preventDefault()
+          const next = event.shiftKey ? targets.at(-1) : targets[0]
+          next?.focus()
+        }
+      }
     }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
@@ -343,16 +356,13 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   const canManageInvites = Boolean(details && hasPermission(details, 'MANAGE_INVITES', legacyManager))
   const canManageServer = Boolean(details && hasPermission(details, 'MANAGE_SERVER', legacyManager))
   const isTabletop = channel?.kind === 'TABLETOP'
-  const panelLabel = isTabletop ? '频道面板' : '成员列表'
+  const panelLabel = isTabletop ? '团务面板' : '成员列表'
   const refreshTabletop = useCallback(() => setTabletopRevision(current => current + 1), [])
-  useEffect(() => {
-    if (isTabletop && !compact) setMembersOpen(true)
-  }, [compact, isTabletop])
+  const campaign = useCampaign(channel?.kind === 'TABLETOP' ? channel.id : null, tabletopRevision)
   const pinsOpen = Boolean(channel && channel.id === pinChannelId)
   const categories = [...(details?.categories ?? [])].sort(sortPosition)
   const showDialog = (dialog: Dialog) => {
-    if (serverMenu.current) serverMenu.current.open = false
-    if (channelMenu.current) channelMenu.current.open = false
+    dismissMenus()
     setDialog(dialog)
   }
 
@@ -368,11 +378,35 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   const hasUnread = (item: Channel) => item.kind === 'TICKET' ? lobbyUnread.has(item.id) : unreadIds.has(item.id)
   const selectedServer = details ?? servers.find(server => server.id === serverId)
 
+  const chapter = categories.find(category => category.id === (lobby?.categoryId ?? channel?.categoryId))
+  const windowTitle = [channel?.name, selectedServer?.name, 'TRPG Chat'].filter(Boolean).join(' · ')
+  useEffect(() => {
+    const original = document.title
+    if (windowTitle !== 'TRPG Chat') document.title = windowTitle
+    return () => { document.title = original }
+  }, [windowTitle])
+
   useEffect(() => {
     if (details && channelId !== null && details.channels.some(item => item.id === channelId)) {
       lastChannels.current.set(details.id, channelId)
     }
   }, [details, channelId])
+
+  function dismissMenus(except?: EventTarget | null) {
+    workspace.current?.querySelectorAll<HTMLDetailsElement>('details.server-menu[open]').forEach(menu => {
+      if (except instanceof Node && menu.contains(except)) return
+      if (!except && menu.contains(document.activeElement)) menu.querySelector('summary')?.focus()
+      menu.open = false
+    })
+  }
+
+  function openPanel(trigger: HTMLButtonElement, tab?: TabletopTab) {
+    panelOpener.current = trigger
+    if (tab && channel) setPanelTab({ channelId: channel.id, tab })
+    setNavigationOpen(false)
+    setMembersOpen(true)
+    if (!compact) window.requestAnimationFrame(() => closeMembersButton.current?.focus())
+  }
 
   function categoryGroup(category: Category | null) {
     if (!details) return null
@@ -388,22 +422,30 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}<span>{category.name}</span>
             {!open && channels.some(hasUnread) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
           </button> : <span>频道</span>}
-          {(canManageChannels || (category && canManageRoles)) && <div className="group-actions">
-            {!category && canManageChannels && <button className="mini-button" title="创建分类" aria-label="创建分类" onClick={() => showDialog({ type: 'category', server: details })}><FolderPlus size={15} /></button>}
-            {canManageChannels && <button className="mini-button" title="创建频道" aria-label={category ? `在 ${category.name} 创建频道` : '创建无分类频道'} onClick={() => showDialog({ type: 'channel', server: details, categoryId: category?.id })}><Plus size={15} /></button>}
-            {category && canManageRoles && <button className="mini-button" title="分类权限" aria-label={`${category.name}的分类权限`} onClick={() => showDialog({ type: 'settings', server: details, category })}><Shield size={14} /></button>}
-            {category && canManageChannels && <>
-              <button className="mini-button" title="编辑分类" aria-label={`编辑 ${category.name}`} onClick={() => showDialog({ type: 'category', server: details, category })}><Pencil size={13} /></button>
-              <button className="mini-button" title="删除分类" aria-label={`删除 ${category.name}`} onClick={() => showDialog({ type: 'confirm', title: '删除分类', description: `删除「${category.name}」分类？其频道将移到无分类。`, path: `/categories/${category.id}`, serverId: details.id })}><Trash2 size={13} /></button>
-            </>}
-          </div>}
+          {(canManageChannels || (category && canManageRoles)) && <details className="server-menu category-menu">
+            <summary className="mini-button" aria-label={`${category?.name ?? '未分类'}的目录操作`} title="目录操作"><Ellipsis size={15} /></summary>
+            <div className="drop-menu">
+              {!category && canManageChannels && <button onClick={() => showDialog({ type: 'category', server: details })}><FolderPlus size={15} />创建分类</button>}
+              {canManageChannels && <button onClick={() => showDialog({ type: 'channel', server: details, categoryId: category?.id })}><Plus size={15} />创建频道</button>}
+              {category && canManageRoles && <button onClick={() => showDialog({ type: 'settings', server: details, category })}><Shield size={15} />分类权限</button>}
+              {category && canManageChannels && <>
+                <button onClick={() => showDialog({ type: 'category', server: details, category })}><Pencil size={15} />编辑分类</button>
+                <button className="text-danger" onClick={() => showDialog({ type: 'confirm', title: '删除分类', description: `删除「${category.name}」分类？其频道将移到无分类。`, path: `/categories/${category.id}`, serverId: details.id })}><Trash2 size={15} />删除分类</button>
+              </>}
+            </div>
+          </details>}
         </div>
         {open && channels.map(item => (
-          <button key={item.id} className={`nav-channel ${item.id === channelId || item.id === lobby?.id ? 'selected' : ''} ${hasUnread(item) ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : item.id === lobby?.id ? 'location' : undefined} onClick={() => selectChannel(item.id)}>
-            <ChannelIcon channel={item} size={16} />
-            <span>{item.name}</span>
-            {hasUnread(item) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
-          </button>
+          <Fragment key={item.id}>
+            <button className={`nav-channel ${item.id === channelId ? 'selected' : ''} ${hasUnread(item) ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : item.id === lobby?.id ? 'location' : undefined} onClick={() => selectChannel(item.id)}>
+              <ChannelIcon channel={item} size={16} />
+              <span>{item.name}</span>
+              {hasUnread(item) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
+            </button>
+            {item.id === lobby?.id && channel && <button className="nav-channel nested-channel selected" aria-current="page" onClick={() => selectChannel(channel.id, item.id)}>
+              <ChannelIcon channel={channel} size={15} /><span>{channel.name}</span>
+            </button>}
+          </Fragment>
         ))}
       </div>
     )
@@ -434,9 +476,18 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
     : dialog
 
   return (
-    <main ref={workspace} className={`workspace ${navDrawer ? 'nav-open' : ''} ${membersOpen && details ? 'members-open' : ''} ${isTabletop ? 'tabletop-workspace' : ''}`}>
+    <main ref={workspace} onFocus={event => dismissMenus(event.target)} onPointerDownCapture={event => dismissMenus(event.target)}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || !(event.target instanceof Element)) return
+        const menu = event.target.closest<HTMLDetailsElement>('details.server-menu[open]')
+        if (menu) {
+          event.preventDefault()
+          menu.open = false
+          menu.querySelector('summary')?.focus()
+        }
+      }} className={`workspace ${navDrawer ? 'nav-open' : ''} ${membersOpen && details ? 'members-open' : ''} ${isTabletop ? 'tabletop-workspace' : ''}`}>
       {activeDrawer && <button className="nav-scrim" aria-hidden="true" tabIndex={-1} onClick={closeDrawer} />}
-      <aside id="workspace-navigation" className="sidebar" aria-label="服务器与频道" inert={memberDrawer}>
+      <aside id="workspace-navigation" className="sidebar" aria-label="服务器与频道" role={navDrawer ? 'dialog' : undefined} aria-modal={navDrawer || undefined} inert={memberDrawer}>
         <nav className="server-rail" aria-label="我的服务器" aria-busy={listLoading}>
           <button className="rail-button rail-home" type="button" onClick={() => navigateFromDrawer(null)} title="首页" aria-label="首页" aria-current={serverId === null ? 'page' : undefined}>
             <Flame size={23} />
@@ -454,7 +505,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
         </nav>
         <div className="channel-sidebar">
           <header className="side-heading">
-            {details ? <details className="server-menu" key={details.id} ref={serverMenu}>
+            {details ? <details className="server-menu" key={details.id}>
               <summary className="server-menu-trigger" aria-label={`${details.name}的服务器操作`}>
                 <span>{details.name}</span><ChevronDown size={16} />
               </summary>
@@ -480,6 +531,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
           <div className="sidebar-scroll">
             {serverId === null ? <button className="nav-home selected" onClick={() => navigateFromDrawer(null)} aria-current="page"><House size={17} /> 首页</button>
               : details ? <nav aria-label="频道">
+                <h2 className="index-title"><BookOpen size={16} aria-hidden="true" />章节目录</h2>
                 {categoryGroup(null)}
                 {categories.map(categoryGroup)}
                 {!details.channels.length && <p className="side-caption">暂无可见频道。</p>}
@@ -489,36 +541,47 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
             <button className="account" aria-label="编辑个人资料" onClick={() => showDialog({ type: 'profile' })}>
               <Avatar name={user.name} url={user.avatarUrl} online /><span><strong>{user.name}</strong><small>个人资料</small></span>
             </button>
-            <button className="icon-button" aria-label="退出登录" title="退出登录" onClick={() => void logout()}><LogOut size={17} /></button>
+            <details className="server-menu account-menu">
+              <summary className="icon-button" aria-label="账号操作" title="账号操作"><Ellipsis size={18} /></summary>
+              <div className="drop-menu">
+                {user.platformAdmin && <a href={adminUrl()}><Shield size={16} />运营后台</a>}
+                <button onClick={() => void logout()}><LogOut size={16} />退出登录</button>
+              </div>
+            </details>
           </footer>
         </div>
       </aside>
       <header className="topbar" inert={activeDrawer}>
-        <button ref={openNavButton} className="icon-button mobile-nav-toggle" aria-label="打开导航" aria-controls="workspace-navigation" aria-expanded={navDrawer} onClick={() => {
+        <button ref={openNavButton} className="icon-button mobile-nav-toggle" aria-label="打开导航" title="章节目录" aria-controls="workspace-navigation" aria-expanded={navDrawer} onClick={() => {
           setMembersOpen(false)
           setNavigationOpen(true)
-        }}><Menu size={21} /></button>
+        }}><ListTree size={22} /></button>
         <div className="conversation-title">
-          {lobby ? <>
-            <button className="lobby-back" aria-label={`返回${lobby.name}`} title={`返回${lobby.name}`} onClick={() => selectChannel(lobby.id)}>
-              <ArrowLeft size={17} aria-hidden="true" /><span>{lobby.name}</span>
-            </button>
-            <ChevronRight className="lobby-divider" size={14} aria-hidden="true" />
-          </> : channel ? <ChannelIcon channel={channel} size={19} /> : <House size={18} />}
-          <h1>{channel?.name ?? selectedServer?.name ?? '首页'}</h1>
+          {channel && selectedServer && <div className="chapter-path">
+            <span title={selectedServer.name}>{selectedServer.name}</span>
+            {chapter && <><ChevronRight size={12} /><span title={chapter.name}>{chapter.name}</span></>}
+            {lobby && <><ChevronRight size={12} /><button className="lobby-back" aria-label={`返回${lobby.name}`} title={`返回${lobby.name}`}
+              onClick={() => selectChannel(lobby.id)}>{lobby.name}</button></>}
+          </div>}
+          <div className="scene-title"><h1 title={channel?.name ?? selectedServer?.name}>{channel?.name ?? selectedServer?.name ?? '首页'}</h1>
+            {channel && channel.kind !== 'TICKET' && connection === 'offline' && <span className="mobile-connection" role="status">正在重连</span>}
+          </div>
         </div>
         <div className="topbar-actions">
           {channel && channel.kind !== 'TICKET' && <span className={`connection ${connection}`} title="消息实时连接"><i /><span>{connection === 'online' ? '已连接' : connection === 'offline' ? '正在重连' : '连接中'}</span></span>}
-          {channel && channel.kind !== 'TICKET' && <button className={`icon-button ${pinsOpen ? 'pressed' : ''}`} aria-label="频道置顶" title="频道置顶" aria-expanded={pinsOpen}
-            onClick={() => setPinChannelId(pinsOpen ? null : channel.id)}><Pin size={18} /></button>}
           {details && <>
-            <button ref={openMembersButton} className={`icon-button ${membersOpen ? 'pressed' : ''}`} aria-label={panelLabel} title={panelLabel} aria-expanded={membersOpen} aria-controls="workspace-members" onClick={() => {
-              setNavigationOpen(false)
-              setMembersOpen(current => !current)
-            }}>{isTabletop ? <PanelRight size={18} /> : <Users size={18} />}</button>
-            {(canManageChannel || canManageRoles) && channel && <details className="server-menu" key={channel.id} ref={channelMenu}>
+            <button ref={openMembersButton} className={`button panel-trigger ${membersOpen ? 'pressed' : ''}`} aria-label={panelLabel} title={panelLabel} aria-expanded={membersOpen} aria-controls="workspace-members" onClick={event => {
+              if (membersOpen) closeDrawer()
+              else openPanel(event.currentTarget)
+            }}>{isTabletop ? <PanelRight size={17} /> : <Users size={17} />}<span>{isTabletop ? '团务' : '成员'}</span></button>
+            {channel && (channel.kind !== 'TICKET' || canManageChannel || canManageRoles) && <details className="server-menu" key={channel.id} ref={channelMenu}>
               <summary className="icon-button" aria-label="频道操作" title="频道操作"><Ellipsis size={20} /></summary>
               <div className="drop-menu">
+                {channel.kind !== 'TICKET' && <button aria-label="频道置顶" aria-expanded={pinsOpen} onClick={() => {
+                  if (channelMenu.current) channelMenu.current.open = false
+                  setPinChannelId(pinsOpen ? null : channel.id)
+                  channelMenu.current?.querySelector('summary')?.focus()
+                }}><Pin size={16} />{pinsOpen ? '收起频道置顶' : '查看频道置顶'}</button>}
                 {canManageChannel && <button onClick={() => showDialog({ type: 'channel', server: details, channel })}><Pencil size={16} /> 编辑频道</button>}
                 {canManageRoles && <button onClick={() => showDialog({ type: 'settings', server: details, channel })}><Shield size={16} /> 频道权限</button>}
                 {canManageChannel && <button className="text-danger" onClick={() => showDialog({
@@ -536,7 +599,6 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
             selectChannel(target)
             if (serverId === server) refreshSelectedServer()
           }} refreshServer={refreshSelectedServer} />}
-          {user.platformAdmin && <a className="icon-button" href={adminUrl()} aria-label="运营后台" title="运营后台"><Shield size={18} /></a>}
         </div>
       </header>
       <section className="main-panel" inert={activeDrawer} aria-label={channel ? `频道 ${channel.name}` : '首页'}>
@@ -553,6 +615,8 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
             canSend={hasPermission(channel, 'SEND_MESSAGES', true)} onTabletopChange={isTabletop ? refreshTabletop : undefined}
             openDialog={showDialog} changedMessage={changedMessage}
             reportStatus={setConnection} refreshServer={refreshSelectedServer} updateReadPosition={updateReadPosition}
+            campaign={campaign?.campaign}
+            openSideChat={isTabletop ? trigger => openPanel(trigger, 'SIDE') : undefined}
             pinsOpen={pinsOpen} setPinsOpen={open => setPinChannelId(open ? channel.id : null)} />
         ) : details ? <div className="empty-panel">
           <span className="feature-icon"><MessageCircle size={27} /></span>
@@ -564,9 +628,10 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
           </div>}
         </div> : <Home user={user} servers={servers} unreadServers={unreadServers} selectServer={selectServer} openDialog={showDialog} />}
       </section>
-      {details && membersOpen && <aside id="workspace-members" className={`members-panel ${isTabletop ? 'tabletop-panel' : ''}`} aria-label={panelLabel} inert={navDrawer}>
+      {details && membersOpen && <aside id="workspace-members" className={`members-panel ${isTabletop ? 'tabletop-panel' : ''}`} aria-label={panelLabel} role={memberDrawer ? 'dialog' : undefined} aria-modal={memberDrawer || undefined} inert={navDrawer}>
         {isTabletop && channel ? <TabletopPanels key={channel.id} channel={channel} user={user} legacyManager={legacyManager}
-          revision={tabletopRevision} closeButton={closePanelButton} members={memberList} serverMembers={details.members} refreshServer={refreshSelectedServer} /> : <>
+          revision={tabletopRevision} campaign={campaign} refreshCampaign={refreshTabletop} selected={panelTab?.channelId === channel.id ? panelTab.tab : null}
+          onSelect={tab => setPanelTab({ channelId: channel.id, tab })} closeButton={closePanelButton} members={memberList} serverMembers={details.members} refreshServer={refreshSelectedServer} /> : <>
           <div className="members-heading"><h2>成员 <span>{details.members.length}</span></h2>{closePanelButton}</div>
           {memberList}
         </>}

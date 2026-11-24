@@ -3,12 +3,12 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { api, ApiError, apiUrl, describeError, formatTime, hasPermission, type Channel, type Member, type User } from './api'
 import { ActionForm, Avatar, ErrorText, Field, Modal } from './ui'
 import './Tabletop.css'
-import { CampaignPanel } from './Campaign'
+import { CampaignPanel, type CampaignInfo } from './Campaign'
 
 const panelLabels = { MAP: '地图', FILES: '资料', BARRAGE: '弹幕', MEMBERS: '成员', CAMPAIGN: '团务', ANNOUNCEMENTS: '公告', SIDE: '侧聊' }
 const panelIcons = { MAP: Map, FILES: FolderOpen, BARRAGE: MessageSquare, MEMBERS: Users, CAMPAIGN: Users, ANNOUNCEMENTS: FileText, SIDE: MessageSquare }
 type Panel = 'MAP' | 'FILES' | 'BARRAGE'
-type Tab = keyof typeof panelLabels
+export type TabletopTab = keyof typeof panelLabels
 
 interface TabletopFile {
   id: number
@@ -48,11 +48,15 @@ function fileSize(size: number) {
   return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
-export function TabletopPanels({ channel, user, legacyManager, revision, closeButton, members, serverMembers, refreshServer }: {
+export function TabletopPanels({ channel, user, legacyManager, revision, campaign, refreshCampaign, selected, onSelect, closeButton, members, serverMembers, refreshServer }: {
   channel: Channel
   user: User
   legacyManager: boolean
   revision: number
+  campaign: CampaignInfo
+  refreshCampaign: () => void
+  selected: TabletopTab | null
+  onSelect: (tab: TabletopTab) => void
   closeButton: ReactNode
   members: ReactNode
   serverMembers: Member[]
@@ -63,7 +67,6 @@ export function TabletopPanels({ channel, user, legacyManager, revision, closeBu
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [pending, setPending] = useState(false)
-  const [selected, setSelected] = useState<Tab | null>(null)
   const [settings, setSettings] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
   const [upload, setUpload] = useState<'map' | 'files' | null>(null)
@@ -84,7 +87,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, closeBu
   const canModerate = hasPermission(channel, 'MANAGE_BARRAGE', legacyManager)
   const mayRemoveFile = (file: TabletopFile) => canManage || file.uploaderId === user.id
   const tools = state?.panels ?? []
-  const tabs: Tab[] = ['CAMPAIGN', 'ANNOUNCEMENTS', 'SIDE', ...tools, 'MEMBERS']
+  const tabs: TabletopTab[] = ['CAMPAIGN', 'ANNOUNCEMENTS', 'SIDE', ...tools, 'MEMBERS']
   const active = selected && tabs.includes(selected) ? selected : tabs[0]
   const latestBarrage = state?.barrage.at(-1)?.id
 
@@ -144,7 +147,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, closeBu
       : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1
     if (next < 0) return
     event.preventDefault()
-    setSelected(tabs[next])
+    onSelect(tabs[next])
     tabList.current?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus()
   }
 
@@ -175,7 +178,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, closeBu
   return (
     <>
       <header className="tabletop-panel-heading">
-        <h2>频道面板</h2>
+        <h2>团务面板</h2>
         <div className="topbar-actions">
           {canManage && state && <button type="button" className="icon-button" aria-label="配置面板" title="配置面板"
             onClick={() => setSettings(true)}><Settings2 size={17} /></button>}
@@ -193,13 +196,13 @@ export function TabletopPanels({ channel, user, legacyManager, revision, closeBu
             const Icon = panelIcons[panel]
             return <button className="button" type="button" role="tab" key={panel} id={`${prefix}-tab-${panel}`}
               aria-selected={active === panel} tabIndex={active === panel ? 0 : -1} aria-controls={`${prefix}-panel-${panel}`}
-              onClick={() => setSelected(panel)} onKeyDown={keyTab}><Icon size={15} aria-hidden="true" />{panelLabels[panel]}</button>
+              onClick={() => onSelect(panel)} onKeyDown={keyTab}><Icon size={15} aria-hidden="true" />{panelLabels[panel]}</button>
           })}
         </div>
         {actionError && <div className="tabletop-panel-content"><ErrorText error={actionError} /></div>}
         {tabs.map(panel => <section key={panel} id={`${prefix}-panel-${panel}`} aria-labelledby={`${prefix}-tab-${panel}`}
           className={`tabletop-panel-content${panel === 'SIDE' ? ' tabletop-side-panel' : ''}`} role="tabpanel" hidden={active !== panel}>
-          {(panel === 'CAMPAIGN' || panel === 'ANNOUNCEMENTS' || panel === 'SIDE') && <CampaignPanel channelId={channel.id} panel={panel} revision={revision} serverMembers={serverMembers} refreshServer={refreshServer} />}
+          {(panel === 'CAMPAIGN' || panel === 'ANNOUNCEMENTS' || panel === 'SIDE') && <CampaignPanel channelId={channel.id} panel={panel} revision={revision} info={campaign} refreshCampaign={refreshCampaign} serverMembers={serverMembers} refreshServer={refreshServer} />}
           {panel === 'MAP' && <>
             <div className="tabletop-section-heading">
               <div><h3>{mapFile?.name ?? '地图'}</h3>{mapFile && <p>当前场景</p>}</div>

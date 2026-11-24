@@ -18,11 +18,28 @@ interface Campaign {
 }
 interface SideMessage { id: number; authorId: number; authorName: string; body: string; createdAt: string }
 
-export function CampaignPanel({ channelId, panel, revision, serverMembers, refreshServer }: {
-  channelId: number; panel: 'CAMPAIGN' | 'ANNOUNCEMENTS' | 'SIDE'; revision: number; serverMembers: Member[]; refreshServer: () => void
+export function useCampaign(channelId: number | null, revision: number) {
+  const [result, setResult] = useState<{ channelId: number; campaign: Campaign | null; error: string } | null>(null)
+  useEffect(() => {
+    if (channelId === null) return
+    const controller = new AbortController()
+    api<Campaign>(`/channels/${channelId}/campaign`, 'GET', undefined, controller.signal).then(campaign => {
+      if (!controller.signal.aborted) setResult({ channelId, campaign, error: '' })
+    }).catch(cause => {
+      if (!controller.signal.aborted) setResult({ channelId, campaign: null, error: describeError(cause) })
+    })
+    return () => controller.abort()
+  }, [channelId, revision])
+  return result?.channelId === channelId ? result : null
+}
+
+export type CampaignInfo = ReturnType<typeof useCampaign>
+
+export function CampaignPanel({ channelId, panel, revision, info, refreshCampaign, serverMembers, refreshServer }: {
+  channelId: number; panel: 'CAMPAIGN' | 'ANNOUNCEMENTS' | 'SIDE'; revision: number; info: CampaignInfo; refreshCampaign: () => void; serverMembers: Member[]; refreshServer: () => void
 }) {
   const path = `/channels/${channelId}/campaign`
-  const [state, setState] = useState<Campaign | null>(null)
+  const state = info?.campaign
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -35,12 +52,6 @@ export function CampaignPanel({ channelId, panel, revision, serverMembers, refre
   const log = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const sideLoaded = useRef(false)
-  const requestSequence = useRef(0)
-  const reload = useCallback(async () => {
-    const sequence = ++requestSequence.current
-    const data = await api<Campaign>(path)
-    if (alive.current && sequence === requestSequence.current) { setState(data); setError('') }
-  }, [path])
   const loadSide = useCallback(async () => {
     const data = await api<SideMessage[]>(`${path}/side-messages`)
     if (alive.current) {
@@ -50,9 +61,8 @@ export function CampaignPanel({ channelId, panel, revision, serverMembers, refre
   }, [path])
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useEffect(() => {
-    void reload().catch(cause => { if (alive.current) setError(describeError(cause)) })
     if (panel === 'SIDE') void loadSide().catch(cause => { if (alive.current) setError(describeError(cause)) })
-  }, [reload, loadSide, panel, revision])
+  }, [loadSide, panel, revision])
   useEffect(() => { if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight }, [side])
   async function act(method: string, suffix: string, body?: object) {
     if (pending) return
@@ -60,8 +70,8 @@ export function CampaignPanel({ channelId, panel, revision, serverMembers, refre
     try {
       await api(`${path}${suffix}`, method, body)
       if (suffix !== '/side-messages' && !suffix.startsWith('/announcements')) refreshServer()
-      await reload()
-      if (panel === 'SIDE') await loadSide()
+      if (suffix === '/side-messages') await loadSide()
+      else refreshCampaign()
       return true
     } catch (cause) { if (alive.current) setError(describeError(cause)); return false }
     finally { if (alive.current) setPending(false) }
@@ -73,8 +83,8 @@ export function CampaignPanel({ channelId, panel, revision, serverMembers, refre
   }
   const available = serverMembers.filter(member => member.id !== state?.host?.id && !state?.admins.some(admin => admin.id === member.id) && !state?.participants.some(person => person.id === member.id))
   return <div className="campaign-section">
-    <ErrorText error={error} />
-    {!state && !error && <p className="muted" role="status">正在读取跑团信息…</p>}
+    <ErrorText error={error || info?.error || ''} />
+    {!state && !error && !info?.error && <p className="muted" role="status">正在读取跑团信息…</p>}
     {state && panel === 'CAMPAIGN' && <>
       <h3>{state.started ? '跑团进行中' : '跑团筹备中'}</h3>
       <p>主持：{state.host?.name ?? '未指定'}<br />管理员：{state.admins.map(person => person.name).join('、') || '无'}<br />{state.audienceAllowed ? '公开旁观' : '禁止旁观，仅参与者可进入'}</p>
@@ -108,11 +118,11 @@ export function CampaignPanel({ channelId, panel, revision, serverMembers, refre
       </div><form className="tabletop-barrage-form" onSubmit={event => void send(event)}><input aria-label="侧面聊天内容" placeholder="发送侧面聊天消息" maxLength={4000} value={draft} onChange={event => setDraft(event.target.value)} /><button className="button primary" disabled={pending || !draft.trim()}>发送</button></form>
     </>}
     {settings && state && <Modal title="主持与跑团管理员" onClose={() => setSettings(false)}><ActionForm onDone={() => setSettings(false)} onSubmit={async form => {
-      const updated = await api<Campaign>(path, 'PATCH', { hostId: Number(form.get('hostId')), adminIds: form.getAll('admins').map(Number) })
-      setState(updated); refreshServer()
+      await api<Campaign>(path, 'PATCH', { hostId: Number(form.get('hostId')), adminIds: form.getAll('admins').map(Number) })
+      refreshCampaign(); refreshServer()
     }}><Field label="主持"><select name="hostId" required defaultValue={state.host?.id ?? ''}><option value="" disabled>选择主持</option>{serverMembers.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field>
       <fieldset className="campaign-admins"><legend>跑团管理员</legend>{serverMembers.map(person => <label key={person.id} className="checkbox-field"><input type="checkbox" name="admins" value={person.id} defaultChecked={state.admins.some(admin => admin.id === person.id)} />{person.name}</label>)}</fieldset></ActionForm></Modal>}
-    {notice && <Modal title="发布跑团公告" onClose={() => setNotice(false)}><ActionForm submitLabel="发布公告" onDone={() => setNotice(false)} onSubmit={async form => { await api(`${path}/announcements`, 'POST', { body: formValue(form, 'body') }); await reload() }}><Field label="公告内容"><textarea name="body" required maxLength={4000} rows={6} /></Field></ActionForm></Modal>}
+    {notice && <Modal title="发布跑团公告" onClose={() => setNotice(false)}><ActionForm submitLabel="发布公告" onDone={() => setNotice(false)} onSubmit={async form => { await api(`${path}/announcements`, 'POST', { body: formValue(form, 'body') }); refreshCampaign() }}><Field label="公告内容"><textarea name="body" required maxLength={4000} rows={6} /></Field></ActionForm></Modal>}
   </div>
 }
 

@@ -1,6 +1,7 @@
-import { ArrowUp, Dices, Ellipsis, Flag, Hash, Pencil, Pin, PinOff, Reply, Send, Terminal, Trash2, X } from 'lucide-react'
+import { ArrowUp, Dices, Ellipsis, Flag, Hash, MessageSquare, Pencil, Pin, PinOff, Reply, Send, Terminal, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { api, ApiError, channelEvents, describeError, formatDay, formatTime, type Channel, type Message, type User } from './api'
+import type { CampaignInfo } from './Campaign'
 import type { Dialog } from './Manage'
 import { Avatar, ErrorText } from './ui'
 
@@ -44,12 +45,14 @@ function mergeMessages(items: Message[], incoming: Message[]) {
 type Connection = 'connecting' | 'online' | 'offline'
 
 export function Chat({
-  channel, user, canManage, canSend, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
+  channel, user, canManage, canSend, campaign, openSideChat, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
 }: {
   channel: Channel
   user: User
   canManage: boolean
   canSend: boolean
+  campaign?: NonNullable<CampaignInfo>['campaign']
+  openSideChat?: (trigger: HTMLButtonElement) => void
   onTabletopChange?: () => void
   openDialog: (dialog: Dialog) => void
   changedMessage: Message | null
@@ -486,6 +489,13 @@ export function Chat({
     }
   }
 
+  const authorRoles = new Map<number, string>()
+  for (const person of campaign?.participants ?? []) {
+    if (person.status === 'PLAYER') authorRoles.set(person.id, '玩家')
+  }
+  if (campaign?.myRole === 'PLAYER') authorRoles.set(user.id, '玩家')
+  for (const person of campaign?.admins ?? []) authorRoles.set(person.id, '团务管理员')
+  if (campaign?.host) authorRoles.set(campaign.host.id, '主持')
   const byId = new Map(messages.map(message => [message.id, message]))
   const pinnedIds = new Set(pins.map(message => message.id))
   return (
@@ -540,7 +550,9 @@ export function Chat({
                   <Avatar name={message.authorName} url={message.avatarUrl} />
                   <div className="message-content">
                     <div className="message-byline">
-                      <strong>{message.authorName}</strong><time dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
+                      <strong>{message.authorName}</strong>
+                      {authorRoles.has(message.authorId) && <span className="author-role" title="当前跑团身份">{authorRoles.get(message.authorId)}</span>}
+                      <time dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
                     </div>
                     {!message.deleted && message.replyToId && (
                       <button className="message-reference" disabled={jumping || loadingOlder}
@@ -610,18 +622,22 @@ export function Chat({
               <span><code>{suggestion.label}</code><small>{suggestion.description}</small></span>
             </div>)}
           </div>}
+          {!draft && <button className="icon-button command-shortcut" type="button" aria-label="掷骰指令" title="掷骰指令"
+            onClick={() => insertSuggestion('/roll ')}><Dices size={20} /></button>}
           <textarea ref={textarea} aria-label="消息" placeholder={`发送消息到 #${channel.name}`} rows={1} value={draft} maxLength={4000} enterKeyHint="enter"
             aria-autocomplete="list" aria-controls={activeSuggestion ? suggestionListId : undefined}
             aria-activedescendant={activeSuggestion ? `${suggestionListId}-${suggestionIndex}` : undefined}
             onChange={event => updateDraft(event.target.value)} onKeyDown={handleComposerKey}
             onFocus={() => { setComposerFocused(true); setSuggestionsDismissed(false) }}
             onBlur={() => setComposerFocused(false)} />
-          {!draft && <button className="icon-button command-shortcut" type="button" aria-label="聊天指令" title="聊天指令"
-            onClick={() => insertSuggestion('/')}><Terminal size={18} /></button>}
           <button className="button send" aria-label="发送消息" title="发送消息" disabled={sending || !draft.trim()}
-            onPointerDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}><Send size={18} /></button>
+            onPointerDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}><Send size={17} /><span>发送</span></button>
         </div>
-      </form> : <p className="composer channel-read-only" role="status">{channel.kind === 'TABLETOP' ? '主聊天仅供开团后的主持、管理员和玩家发言；筹备或旁观时请使用侧面聊天。' : '你可以阅读此频道的消息。'}</p>}
+        <p className="composer-hint"><kbd>Enter</kbd> 发送 <span>·</span> <kbd>Shift + Enter</kbd> 换行</p>
+      </form> : <div className="composer channel-read-only">
+        <p role="status">{openSideChat ? '主聊天只读，筹备讨论与场外交流可使用侧聊。' : '你可以阅读此频道的消息。'}</p>
+        {openSideChat && <button className="button subtle" onClick={event => openSideChat(event.currentTarget)}><MessageSquare size={16} />打开侧聊</button>}
+      </div>}
     </>
   )
 }
