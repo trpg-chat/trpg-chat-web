@@ -40,6 +40,9 @@
 .personal-card-fields legend { margin-bottom: 8px; font-weight: 650; }
 .personal-card-long-field { grid-column: 1 / -1; }
 .personal-card-field-detail { margin-top: 3px; font-size: 13px; }
+.personal-card-section-navigation { display: grid; gap: 8px; scroll-margin-block-start: 12px; }
+.personal-card-prefill-sections { display: flex; flex-wrap: wrap; gap: 6px; }
+.personal-card-prefill-sections button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--primary); }
 .personal-card-creation {
   border: 1px solid var(--border);
   border-radius: 6px;

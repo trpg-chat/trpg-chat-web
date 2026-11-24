@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { AbilityRoll, CareerPreset, CharacterCreation } from './characterCreationTypes'
 import type { CharacterTemplate, SheetValues } from './characterSheetTypes'
 import { Field } from './ui'
@@ -35,7 +35,7 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   const [boosts, setBoosts] = useState<string[]>([])
   const [includeStartingResources, setIncludeStartingResources] = useState(!existing)
   const [lastInitialized, setLastInitialized] = useState<SheetValues>({})
-  const [notice, setNotice] = useState('')
+  const disclosure = useRef<HTMLDetailsElement>(null)
 
   const profession = creation.presets.find(item => item.id === professionId)
   const species = creation.species?.find(item => item.id === speciesId)
@@ -91,7 +91,6 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
     setMode(next)
     setBoosts([])
     setAssignment(creation.abilities.map((_, index) => index))
-    setNotice('')
     if (next !== 'roll') setRolls([])
   }
 
@@ -100,25 +99,24 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
     setBackgroundId(id)
     setSkills(current => current.filter(key => !Object.hasOwn(grants, key)))
     setBoosts([])
-    setNotice('')
   }
 
   function apply() {
     if (invalid || !diff.length) return
     onApply(patch)
     if (includeStartingResources) setLastInitialized(initialized)
-    setNotice(`已预填 ${diff.length} 项，可继续编辑后保存角色卡。`)
     setMode('')
     setRolls([])
     setBoosts([])
+    if (disclosure.current) disclosure.current.open = false
   }
 
-  return <details className="personal-card-creation">
+  return <details ref={disclosure} className="personal-card-creation">
     <summary>建卡助手</summary>
     <div className="personal-card-creation-content">
       <div className="personal-card-fields personal-card-creation-controls">
-        <PresetField label={creation.careerLabel} choices={creation.presets} value={professionId} onChange={value => { setProfessionId(value); setSkills([]); setNotice('') }} />
-        {creation.species && <PresetField label="选择物种" choices={creation.species} value={speciesId} onChange={value => { setSpeciesId(value); setNotice('') }} />}
+        <PresetField label={creation.careerLabel} choices={creation.presets} value={professionId} onChange={value => { setProfessionId(value); setSkills([]) }} />
+        {creation.species && <PresetField label="选择物种" choices={creation.species} value={speciesId} onChange={setSpeciesId} />}
         {creation.backgrounds && <PresetField label="选择背景" choices={creation.backgrounds} value={backgroundId} onChange={chooseBackground} />}
       </div>
       {[profession, species, background].map(preset => {
@@ -136,7 +134,6 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
               <input type="checkbox" checked={selected} disabled={coveredByBackground || (!selected && skills.length >= skillCount)}
                 onChange={event => {
                   setSkills(current => event.target.checked ? [...current, skill.key] : current.filter(key => key !== skill.key))
-                  setNotice('')
                 }} />{skill.label}{coveredByBackground && '（背景已熟练）'}
             </label>
           })}
@@ -159,7 +156,7 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
             chooseMode('roll')
             setRolls(generate(rollDie))
           }}>{mode === 'roll' ? '重新掷基础属性' : '掷基础属性'}</button>}
-          {mode && <button type="button" className="button subtle" onClick={() => { setMode(''); setRolls([]); setBoosts([]); setNotice('') }}>保留卡面属性</button>}
+          {mode && <button type="button" className="button subtle" onClick={() => { setMode(''); setRolls([]); setBoosts([]) }}>保留卡面属性</button>}
         </div>
         {pointBuy && <>
           <p role="status" className={pointsSpent > 27 ? 'form-error' : 'muted'}>已用 {pointsSpent} / 27 点</p>
@@ -168,7 +165,6 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
               <select aria-label={ability.label} value={bought[index]} onChange={event => {
                 const score = Number(event.target.value)
                 setBought(current => current.map((value, position) => position === index ? score : value))
-                setNotice('')
               }}>
                 {pointCosts.map((cost, score) => <option key={score} value={score + 8}>{score + 8}（{cost} 点）</option>)}
               </select>
@@ -183,7 +179,6 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
                 const previous = current[index]
                 return current.map((value, position) => position === index ? next : value === next ? previous : value)
               })
-              setNotice('')
             }}>
               {pool?.map((score, position) => <option key={position} value={position}>
                 {score}{rolls[position]?.dice?.length ? `（${rolls[position].dice?.join('、')}）` : ''}
@@ -201,7 +196,6 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
           <Field label="背景属性分配方式"><select aria-label="背景属性分配方式" value={boostMode} onChange={event => {
             setBoostMode(event.target.value === 'even' ? 'even' : 'split')
             setBoosts([])
-            setNotice('')
           }}><option value="split">一项 +2，另一项 +1</option><option value="even">三项各 +1</option></select></Field>
           <div className="personal-card-fields">
             {boostAmounts.map((amount, index) => <Field key={index} label={boostMode === 'split' ? `背景属性 +${amount}` : `背景属性 ${index + 1}（+1）`}>
@@ -209,7 +203,6 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
                 value={chosenBoosts[index]} onChange={event => {
                 const next = event.target.value
                 setBoosts(chosenBoosts.map((value, position) => position === index ? next : value))
-                setNotice('')
               }}>
                 <option value="">手动填写</option>
                 {boostOptions.map(ability => <option key={ability.key} value={ability.key}
@@ -222,7 +215,7 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
       </fieldset>
       {(creation.initialize || (assignable && (profession || species) && Number(values.level) === 1)) &&
         <label className="checkbox-field">
-          <input type="checkbox" checked={includeStartingResources} onChange={event => { setIncludeStartingResources(event.target.checked); setNotice('') }} />
+          <input type="checkbox" checked={includeStartingResources} onChange={event => setIncludeStartingResources(event.target.checked)} />
           {creation.initialize ? '填充空白的初始资源' : '更新 1 级初始生命值和生命骰'}
         </label>}
       {diff.length > 0 && <section aria-label="待应用的变更">
@@ -232,7 +225,6 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
           return <li key={field.key}><span>{field.label}</span><span>{display(values[field.key] ?? '')} → <strong>{display(proposed[field.key])}</strong></span></li>
         })}</ul>
       </section>}
-      {notice && <p role="status">{notice}</p>}
       <button type="button" className="button primary personal-card-back" disabled={invalid || !diff.length} onClick={apply}>应用预填</button>
     </div>
   </details>

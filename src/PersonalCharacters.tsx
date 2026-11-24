@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api, ApiError, describeError } from './api'
 import type { CharacterTemplate, SheetField, SheetValues } from './characterSheetTypes'
 import { cocCharacterSheet } from './cocCharacterSheet'
@@ -117,8 +117,28 @@ function BuiltinEditor({ system, card, saved }: {
   const template = templates[system]
   const [section, setSection] = useState(0)
   const [values, setValues] = useState(() => cardValues(template, card))
+  const [prefill, setPrefill] = useState<SheetValues | null>(null)
+  const sectionId = useId()
+  const sectionNavigation = useRef<HTMLDivElement>(null)
+  const sectionPicker = useRef<HTMLSelectElement>(null)
   const metrics = template.metrics(values).filter(metric => metric.value && metric.value !== '—')
   const currentSection = template.sections[section]
+
+  useEffect(() => {
+    if (!prefill) return
+    sectionPicker.current?.focus({ preventScroll: true })
+    sectionNavigation.current?.scrollIntoView({ block: 'start' })
+  }, [prefill])
+
+  function applyPrefill(patch: SheetValues) {
+    const firstChanged = template.sections.findIndex(page => page.fields.some(field => Object.hasOwn(patch, field.key)))
+    if (!currentSection.fields.some(field => Object.hasOwn(patch, field.key)) && firstChanged !== -1) {
+      setSection(firstChanged)
+    }
+    setValues(current => ({ ...current, ...patch }))
+    setPrefill(patch)
+  }
+
   return <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={async form => {
     const data = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim()]))
     for (const [index, page] of template.sections.entries()) {
@@ -139,14 +159,29 @@ function BuiltinEditor({ system, card, saved }: {
     <h3>{template.title}</h3>
     <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} defaultValue={card?.name} /></Field>
     <CharacterCreationTools creation={creationTools[system]} template={template} values={values} existing={Boolean(card)}
-      onApply={patch => setValues(current => ({ ...current, ...patch }))} />
+      onApply={applyPrefill} />
     {metrics.length > 0 && <dl className="personal-card-metrics" aria-label="自动计算的数值">
       {metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}
     </dl>}
-    <Field label="卡面分区"><select value={section} onChange={event => setSection(Number(event.target.value))}>
-      {template.sections.map((page, index) => <option key={page.title} value={index}>{page.title}</option>)}
-    </select></Field>
-    <fieldset className="personal-card-fields" key={currentSection.title}>
+    <div className="personal-card-section-navigation" ref={sectionNavigation}>
+      <Field label="卡面分区"><select ref={sectionPicker} aria-label="卡面分区" aria-controls={sectionId}
+        value={section} onChange={event => setSection(Number(event.target.value))}>
+        {template.sections.map((page, index) => <option key={page.title} value={index}>{page.title}</option>)}
+      </select></Field>
+      {prefill && <>
+        <p role="status">已预填 {Object.keys(prefill).length} 项，保存后写入角色卡。</p>
+        <nav className="personal-card-prefill-sections" aria-label="本次预填的分区">
+          {template.sections.map((page, index) => {
+            const count = page.fields.filter(field => Object.hasOwn(prefill, field.key)).length
+            return count > 0 && <button key={page.title} type="button" className="button subtle"
+              aria-pressed={section === index} aria-controls={sectionId} onClick={() => setSection(index)}>
+              {page.title} · {count} 项
+            </button>
+          })}
+        </nav>
+      </>}
+    </div>
+    <fieldset id={sectionId} className="personal-card-fields" key={currentSection.title}>
       <legend>{currentSection.title}</legend>
       {currentSection.fields.map(field => {
         const value = values[field.key] ?? ''
