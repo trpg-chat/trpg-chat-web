@@ -3,10 +3,14 @@ import { api, ApiError, describeError } from './api'
 import type { CharacterTemplate, SheetField, SheetValues } from './characterSheetTypes'
 import { cocCharacterSheet } from './cocCharacterSheet'
 import { dndCharacterSheet } from './dndCharacterSheet'
+import { cocCharacterCreation } from './cocCharacterCreation'
+import { dndCharacterCreation } from './dndCharacterCreation'
+import { CharacterCreationTools } from './CharacterCreationTools'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
 import './PersonalCharacters.css'
 
 const templates = { COC7: cocCharacterSheet, DND2024: dndCharacterSheet }
+const creationTools = { COC7: cocCharacterCreation, DND2024: dndCharacterCreation }
 type BuiltinSystem = keyof typeof templates
 
 interface PersonalCard {
@@ -134,6 +138,8 @@ function BuiltinEditor({ system, card, saved }: {
   }}>
     <h3>{template.title}</h3>
     <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} defaultValue={card?.name} /></Field>
+    <CharacterCreationTools creation={creationTools[system]} template={template} values={values} existing={Boolean(card)}
+      onApply={patch => setValues(current => ({ ...current, ...patch }))} />
     {metrics.length > 0 && <dl className="personal-card-metrics" aria-label="自动计算的数值">
       {metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}
     </dl>}

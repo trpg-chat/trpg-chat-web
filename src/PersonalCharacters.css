@@ -40,3 +40,26 @@
 .personal-card-fields legend { margin-bottom: 8px; font-weight: 650; }
 .personal-card-long-field { grid-column: 1 / -1; }
 .personal-card-field-detail { margin-top: 3px; font-size: 13px; }
+.personal-card-creation {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.personal-card-creation > summary { cursor: pointer; font-weight: 650; }
+.personal-card-creation-content { display: grid; gap: 12px; margin-top: 10px; }
+.personal-card-creation-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.personal-card-creation-actions button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--primary); }
+.personal-card-creation-group { display: grid; gap: 8px; border: 0; margin: 0; min-width: 0; padding: 0; }
+.personal-card-creation-group > legend { font-weight: 650; margin-bottom: 6px; }
+.personal-card-skill-choices { display: flex; flex-wrap: wrap; gap: 12px; }
+.personal-card-creation h4 { margin: 0; font-size: 14px; }
+.personal-card-creation-preview { margin: 5px 0 0; padding: 0; list-style: none; }
+.personal-card-creation-preview li {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
