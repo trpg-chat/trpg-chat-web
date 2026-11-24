@@ -36,6 +36,7 @@ export function Guide() {
       <div className="guide-intro">
         <h1>使用说明</h1>
         <p>从加入同伴的服务器，到在频道里聊天、掷骰和开团。</p>
+        <a className="button subtle guide-wiki-link" href="/wiki/">规则 Wiki</a>
       </div>
       <nav className="guide-index" aria-label="说明目录">
         <h2>目录</h2>
