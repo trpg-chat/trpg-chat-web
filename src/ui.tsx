@@ -30,11 +30,12 @@ export function ErrorText({ error }: { error: string }) {
 }
 
 export function Modal({
-  title, onClose, children,
+  title, onClose, children, className = '',
 }: {
   title: string
   onClose: () => void
   children: ReactNode
+  className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
 
@@ -45,7 +46,7 @@ export function Modal({
   }, [])
 
   return (
-    <dialog ref={ref} className="modal" aria-label={title} onCancel={event => { event.preventDefault(); onClose() }}>
+    <dialog ref={ref} className={className ? `modal ${className}` : 'modal'} aria-label={title} onCancel={event => { event.preventDefault(); onClose() }}>
       <div className="modal-heading">
         <h2>{title}</h2>
         <button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button>

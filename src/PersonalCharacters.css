@@ -1,0 +1,42 @@
+.modal.personal-card-modal { width: min(700px, calc(100% - 30px)); }
+.personal-card-library { display: grid; gap: 12px; }
+.personal-card-library :is(h3, p, strong, dd) { overflow-wrap: anywhere; }
+.personal-card-back { justify-self: start; }
+.personal-card-template-options { display: flex; flex-wrap: wrap; gap: 10px; }
+.personal-card-list { display: grid; list-style: none; gap: 8px; margin: 0; padding: 0; }
+.personal-card-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.personal-card-list li > :first-child { min-width: 0; }
+.personal-card-list .button { flex: none; }
+.personal-card-library h3 { font-size: 16px; }
+.personal-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+  background: var(--muted);
+  gap: 8px 16px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 6px;
+}
+.personal-card-metrics dt { color: var(--muted-foreground); font-size: 13px; }
+.personal-card-metrics dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; font-weight: 650; }
+.personal-card-fields {
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+.personal-card-fields > div { min-width: 0; }
+.personal-card-fields legend { margin-bottom: 8px; font-weight: 650; }
+.personal-card-long-field { grid-column: 1 / -1; }
+.personal-card-field-detail { margin-top: 3px; font-size: 13px; }

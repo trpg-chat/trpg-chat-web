@@ -6,6 +6,7 @@ export interface User {
   name: string
   avatarUrl: string | null
   platformAdmin: boolean
+  personalCharacters?: boolean
 }
 
 export interface Server {

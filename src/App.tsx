@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { BookOpen, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
@@ -548,6 +548,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
             <details className="server-menu account-menu">
               <summary className="icon-button" aria-label="账号操作" title="账号操作"><Ellipsis size={18} /></summary>
               <div className="drop-menu">
+                {user.personalCharacters && <button onClick={() => showDialog({ type: 'personal-characters' })}><IdCard size={16} />我的角色卡</button>}
                 {user.platformAdmin && <a href={adminUrl()}><Shield size={16} />运营后台</a>}
                 <button onClick={() => void logout()}><LogOut size={16} />退出登录</button>
               </div>
