@@ -157,6 +157,7 @@ function BuiltinEditor({ system, card, saved }: {
     saved(result)
   }}>
     <h3>{template.title}</h3>
+    <p className="muted">当前生命、消耗与临时状态在团务的「场次状态」中记录。</p>
     <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} defaultValue={card?.name} /></Field>
     <CharacterCreationTools creation={creationTools[system]} template={template} values={values} existing={Boolean(card)}
       onApply={applyPrefill} />

@@ -127,15 +127,9 @@ export const cocCharacterSheet: CharacterTemplate = {
       ],
     },
     {
-      title: '资源与状态',
+      title: '起始资源',
       fields: [
-        { key: 'hp_current', label: '当前生命 HP', kind: 'number', min: 0 },
-        { key: 'mp_current', label: '当前魔法 MP', kind: 'number', min: 0 },
-        { key: 'san_current', label: '当前理智 SAN', kind: 'number', min: 0, max: 99 },
-        { key: 'san_session_start', label: '本场景 / 本日开始时理智', kind: 'number', min: 0, max: 99 },
         { key: 'luck_initial', label: '起始幸运', kind: 'number', min: 0, max: 99 },
-        { key: 'luck_current', label: '当前幸运', kind: 'number', min: 0, max: 99 },
-        { key: 'conditions', label: '状态（临时 / 不定性疯狂、重伤、昏迷、濒死等）', kind: 'textarea' },
       ],
     },
     {

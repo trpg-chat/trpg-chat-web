@@ -1,6 +1,5 @@
 import type { AbilityRoll, CareerPreset, CharacterCreation } from './characterCreationTypes'
 import type { SheetValues } from './characterSheetTypes'
-import { calculateCocDerivedValues } from './cocCharacterSheet'
 
 // Chaosium, Call of Cthulhu Keeper Rulebook (7th edition), pp. 30–41.
 // Use the Keeper Rulebook occupation table consistently: the Investigator Handbook
@@ -84,28 +83,10 @@ function occupationPreset(occupation: Occupation): CareerPreset {
   }
 }
 
-/** Only fill unrecorded starting resources; a zero or an existing loss is retained. */
-export function initializeCocResources(values: SheetValues): SheetValues {
-  const derived = calculateCocDerivedValues(values)
-  const initial: Record<string, number | string | undefined> = {
-    hp_current: derived.hpMax,
-    mp_current: derived.mpMax,
-    san_current: derived.sanityInitial,
-    san_session_start: derived.sanityInitial,
-    luck_current: score(values, 'luck_initial'),
-  }
-  const next: SheetValues = {}
-  for (const [key, value] of Object.entries(initial)) {
-    if (!values[key]?.trim() && value !== undefined) next[key] = String(value)
-  }
-  return next
-}
-
 export const cocCharacterCreation: CharacterCreation = {
   careerLabel: '职业',
   presets: occupations.map(occupationPreset),
   abilities,
-  initialize: initializeCocResources,
   rollAbilities: die => {
     const roll = (key: string, label: string, twoDice = false): AbilityRoll => {
       const dice = Array.from({ length: twoDice ? 2 : 3 }, () => die(6))

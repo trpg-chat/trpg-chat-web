@@ -4,7 +4,7 @@ import type { CharacterTemplate, SheetValues } from './characterSheetTypes'
 import { Field } from './ui'
 
 const pointCosts = [0, 1, 2, 3, 4, 5, 7, 9]
-const LEVEL_ONE_RESOURCES = ['hitPoints', 'maxHitPoints', 'hitDice', 'remainingHitDice']
+const LEVEL_ONE_BASELINE = ['maxHitPoints', 'hitDice']
 type AbilityMode = 'array' | 'point-buy' | 'roll'
 
 function rollDie(sides: number) {
@@ -33,8 +33,7 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   const [bought, setBought] = useState(creation.abilities.map(() => 8))
   const [boostMode, setBoostMode] = useState<'split' | 'even'>('split')
   const [boosts, setBoosts] = useState<string[]>([])
-  const [includeStartingResources, setIncludeStartingResources] = useState(!existing)
-  const [lastInitialized, setLastInitialized] = useState<SheetValues>({})
+  const [includeCombatBaseline, setIncludeCombatBaseline] = useState(!existing)
   const disclosure = useRef<HTMLDetailsElement>(null)
 
   const profession = creation.presets.find(item => item.id === professionId)
@@ -66,19 +65,13 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   const withSpecies = { ...withAbilities, ...species?.patch(withAbilities) }
   const backgroundPatch = background?.patch(withSpecies) ?? {}
   const withBackground = { ...withSpecies, ...backgroundPatch }
-  const withProfession = { ...withBackground, ...profession?.patch(withBackground) }
-  if (!includeStartingResources) {
-    for (const key of LEVEL_ONE_RESOURCES) withProfession[key] = values[key] ?? ''
+  const proposed = { ...withBackground, ...profession?.patch(withBackground) }
+  if (assignable && !includeCombatBaseline) {
+    for (const key of LEVEL_ONE_BASELINE) proposed[key] = values[key] ?? ''
   }
   for (const key of skills) {
-    if (withProfession[key] !== 'expertise') withProfession[key] = 'proficient'
+    if (proposed[key] !== 'expertise') proposed[key] = 'proficient'
   }
-  const resourcesInput = { ...withProfession }
-  for (const [key, value] of Object.entries(lastInitialized)) {
-    if (resourcesInput[key] === value) resourcesInput[key] = ''
-  }
-  const initialized = includeStartingResources && creation.initialize ? creation.initialize(resourcesInput) : {}
-  const proposed = { ...withProfession, ...initialized }
   const fields = template.sections.flatMap(section => section.fields)
   const diff = fields.filter(field => proposed[field.key] !== (values[field.key] ?? ''))
   const patch = Object.fromEntries(diff.map(field => [field.key, proposed[field.key]]))
@@ -104,7 +97,6 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   function apply() {
     if (invalid || !diff.length) return
     onApply(patch)
-    if (includeStartingResources) setLastInitialized(initialized)
     setMode('')
     setRolls([])
     setBoosts([])
@@ -213,10 +205,10 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
         </>}
         {incompleteBoosts && <p className="muted">为每项背景加值选择不同属性，或全部留空。</p>}
       </fieldset>
-      {(creation.initialize || (assignable && (profession || species) && Number(values.level) === 1)) &&
+      {assignable && (profession || species) && Number(values.level) === 1 &&
         <label className="checkbox-field">
-          <input type="checkbox" checked={includeStartingResources} onChange={event => setIncludeStartingResources(event.target.checked)} />
-          {creation.initialize ? '填充空白的初始资源' : '更新 1 级初始生命值和生命骰'}
+          <input type="checkbox" checked={includeCombatBaseline} onChange={event => setIncludeCombatBaseline(event.target.checked)} />
+          更新 1 级生命值上限和生命骰总量
         </label>}
       {diff.length > 0 && <section aria-label="待应用的变更">
         <h4>待应用的变更</h4>

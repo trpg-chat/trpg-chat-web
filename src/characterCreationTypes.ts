@@ -28,5 +28,4 @@ export interface CharacterCreation {
   standardArray?: number[]
   species?: CareerPreset[]
   backgrounds?: BackgroundPreset[]
-  initialize?: (values: SheetValues) => SheetValues
 }

@@ -119,7 +119,7 @@ const firstLevelHitPoints = (values: SheetValues, definition: ClassDefinition): 
   if (Number(values.level) !== 1) return {}
   const dwarfBonus = values.species === '矮人' ? 1 : 0
   const hp = String(definition.die + constitutionModifier(values) + dwarfBonus)
-  return { maxHitPoints: hp, hitPoints: hp, hitDice: `d${definition.die} × 1`, remainingHitDice: '1' }
+  return { maxHitPoints: hp, hitDice: `d${definition.die} × 1` }
 }
 
 const classPresets: CareerPreset[] = classes.map(definition => ({
