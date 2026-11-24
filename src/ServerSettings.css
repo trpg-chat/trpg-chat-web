@@ -1,0 +1,113 @@
+.modal:has(> .server-settings) {
+  width: min(660px, calc(100% - 24px));
+}
+.server-settings, .settings-stack {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.settings-identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  min-width: 0;
+}
+.settings-identity strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-tabs button[aria-pressed="true"] {
+  background: var(--muted);
+  box-shadow: inset 0 -2px var(--primary);
+}
+.settings-tabs button:hover {
+  background: var(--accent);
+}
+.settings-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+.settings-split > .button {
+  min-height: 43px;
+}
+.settings-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 11px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.settings-fieldset legend {
+  padding: 0 5px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.settings-permission-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 12px;
+}
+.settings-permission, .settings-override {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 3px;
+  min-height: 46px;
+}
+.settings-permission input {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.settings-fieldset :is(strong, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.settings-fieldset strong {
+  font-size: 13px;
+}
+.settings-fieldset small {
+  margin-top: 3px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.settings-override {
+  justify-content: space-between;
+}
+.settings-override + .settings-override {
+  border-top: 1px solid var(--border);
+}
+.settings-override select {
+  flex: 0 0 90px;
+  width: 90px;
+  padding: 7px 8px;
+  font-size: 13px;
+}
+.settings-status:empty {
+  display: none;
+}
+.settings-status:not(:empty) {
+  margin-top: 8px;
+}
+.settings-stack .invite-list {
+  margin: 0;
+}
+@media (max-width: 520px) {
+  .modal:has(> .server-settings) {
+    padding: 14px;
+  }
+  .settings-permission-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

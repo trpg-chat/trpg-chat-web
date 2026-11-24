@@ -1,11 +1,16 @@
-import { ArrowDownRight, ChevronDown, ChevronRight, CircleHelp, Ellipsis, Flame, Folder, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, Menu, MessageCircle, Pencil, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiError, describeError, roleNames, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
+import { BookOpen, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
 import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
 import { Avatar, ErrorText, Logo } from './ui'
 import { Announcements } from './Announcements'
+import { NotificationInbox } from './NotificationInbox'
+import { useUnread } from './useUnread'
+import { TabletopPanels, type TabletopTab } from './Tabletop'
+import { CampaignLobby } from './CampaignLobby'
+import { CampaignInvitations, useCampaign } from './Campaign'
 
 function initialParam(name: string) {
   return new URLSearchParams(window.location.search).get(name)
@@ -33,8 +38,28 @@ export function App() {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [invite, setInvite] = useState(() => initialParam('invite'))
+  const [invite, setInvite] = useState(() => initialParam('invite')?.trim() || null)
+  const [inviteError, setInviteError] = useState('')
   const [reset, setReset] = useState(() => initialParam('reset'))
+
+  async function authenticated(account: User) {
+    if (invite) {
+      try {
+        const server = await joinInvite(invite)
+        const url = new URL(window.location.href)
+        url.searchParams.set('server', String(server.id))
+        url.searchParams.delete('channel')
+        url.searchParams.delete('invite')
+        window.history.replaceState(null, '', url)
+        setInvite(null)
+        setInviteError('')
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) throw error
+        setInviteError(describeError(error))
+      }
+    }
+    setUser(account)
+  }
 
   const loadUser = useCallback(() => {
     setError('')
@@ -53,8 +78,9 @@ export function App() {
 
   if (loading) return <main className="boot-screen"><Logo /><p>正在连接营火…</p></main>
   if (error) return <main className="boot-screen"><Logo /><ErrorText error={error} /><button className="button primary" onClick={loadUser}>重新连接</button></main>
-  if (reset || !user) return <Auth reset={reset} invite={invite} onUser={setUser} onClearReset={() => { setReset(null); removeParam('reset'); setUser(null) }} />
-  return <Workspace user={user} setUser={setUser} invite={invite} clearInvite={() => { setInvite(null); removeParam('invite') }} />
+  if (reset || !user) return <Auth reset={reset} invite={invite} onAuthenticated={authenticated} onClearReset={() => { setReset(null); removeParam('reset'); setUser(null) }} />
+  return <Workspace user={user} setUser={setUser} invite={invite} inviteError={inviteError}
+    clearInvite={() => { setInvite(null); setInviteError(''); removeParam('invite') }} />
 }
 
 const compactMedia = '(max-width: 780px), (max-width: 1040px) and (orientation: landscape) and (pointer: coarse)'
@@ -100,33 +126,41 @@ function useKeyboardViewport(workspace: { current: HTMLElement | null }) {
   }, [workspace])
 }
 
-function Workspace({ user, setUser, invite, clearInvite }: {
+function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   user: User
   setUser: (user: User | null) => void
   invite: string | null
+  inviteError: string
   clearInvite: () => void
 }) {
   const [servers, setServers] = useState<Server[]>([])
   const [serverId, setServerId] = useState<number | null>(() => initialId('server'))
   const [channelId, setChannelId] = useState<number | null>(() => initialId('channel'))
+  const [lobbyContext, setLobbyContext] = useState<number | null>(null)
   const [details, setDetails] = useState<ServerDetails | null>(null)
   const [listLoading, setListLoading] = useState(true)
   const [serverLoading, setServerLoading] = useState(Boolean(serverId))
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<Dialog | null>(invite ? { type: 'join' } : null)
+  const [dialog, setDialog] = useState<Dialog | null>(invite ? { type: 'join', error: inviteError } : null)
   const [notice, setNotice] = useState('')
   const [navigationOpen, setNavigationOpen] = useState(false)
-  const [membersOpen, setMembersOpen] = useState(() => !window.matchMedia('(max-width: 1040px)').matches)
+  const [membersOpen, setMembersOpen] = useState(false)
+  const [panelTab, setPanelTab] = useState<{ channelId: number; tab: TabletopTab } | null>(null)
+  const [pinChannelId, setPinChannelId] = useState<number | null>(null)
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [changedMessage, setChangedMessage] = useState<Message | null>(null)
+  const [tabletopRevision, setTabletopRevision] = useState(0)
+  const [serverRevision, setServerRevision] = useState(0)
   const [connection, setConnection] = useState<'connecting' | 'online' | 'offline'>('connecting')
   const selection = useRef(serverId)
+  const lastChannels = useRef(new Map<number, number>())
   const serverRequest = useRef(0)
-  const serverMenu = useRef<HTMLDetailsElement>(null)
+  const channelMenu = useRef<HTMLDetailsElement>(null)
   const workspace = useRef<HTMLElement>(null)
   const openNavButton = useRef<HTMLButtonElement>(null)
   const closeNavButton = useRef<HTMLButtonElement>(null)
   const openMembersButton = useRef<HTMLButtonElement>(null)
+  const panelOpener = useRef<HTMLButtonElement | null>(null)
   const closeMembersButton = useRef<HTMLButtonElement>(null)
   const compact = useCompactWorkspace()
   const navDrawer = compact && navigationOpen
@@ -139,10 +173,10 @@ function Workspace({ user, setUser, invite, clearInvite }: {
   }, [compact])
 
   const closeDrawer = useCallback(() => {
-    const trigger = navDrawer ? openNavButton : openMembersButton
+    const trigger = navDrawer ? openNavButton.current : panelOpener.current ?? openMembersButton.current
     if (navDrawer) setNavigationOpen(false)
     else setMembersOpen(false)
-    window.requestAnimationFrame(() => trigger.current?.focus())
+    window.requestAnimationFrame(() => (trigger?.isConnected ? trigger : openMembersButton.current)?.focus())
   }, [navDrawer])
 
   useEffect(() => {
@@ -150,7 +184,19 @@ function Workspace({ user, setUser, invite, clearInvite }: {
     const closeButton = navDrawer ? closeNavButton : closeMembersButton
     closeButton.current?.focus()
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) closeDrawer()
+      if (event.defaultPrevented || document.querySelector('dialog[open]')) return
+      if (event.key === 'Escape') closeDrawer()
+      if (event.key === 'Tab') {
+        const drawer = closeButton.current?.closest('aside')
+        const targets = Array.from(drawer?.querySelectorAll<HTMLElement>('button, a[href], summary, input, select, textarea, [tabindex="0"]') ?? [])
+          .filter(target => target.tabIndex >= 0 && !target.matches(':disabled') && target.getClientRects().length > 0)
+        const boundary = event.shiftKey ? targets[0] : targets.at(-1)
+        if (boundary && document.activeElement === boundary) {
+          event.preventDefault()
+          const next = event.shiftKey ? targets.at(-1) : targets[0]
+          next?.focus()
+        }
+      }
     }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
@@ -175,17 +221,24 @@ function Workspace({ user, setUser, invite, clearInvite }: {
     const data = await api<ServerDetails>(`/servers/${id}`)
     if (selection.current !== id || request !== serverRequest.current) return
     setDetails(data)
-    setChannelId(current => data.channels.some(channel => channel.id === current) ? current : [...data.channels].sort(sortPosition)[0]?.id ?? null)
+    setServerRevision(current => current + 1)
+    setChannelId(current => {
+      const preferred = current ?? lastChannels.current.get(id)
+      if (preferred !== null && preferred !== undefined && data.channels.some(channel => channel.id === preferred)) return preferred
+      const linked = new Set(data.campaignLobbies?.map(entry => entry.channelId))
+      return data.channels.filter(channel => !linked.has(channel.id)).sort(sortPosition)[0]?.id ?? null
+    })
   }, [])
 
   const selectServer = useCallback((id: number | null) => {
     setError('')
-    setNavigationOpen(false)
     if (selection.current === id) return
     selection.current = id
     setServerId(id)
     setDetails(null)
     setChannelId(null)
+    setLobbyContext(null)
+    setPinChannelId(null)
     setServerLoading(Boolean(id))
   }, [])
 
@@ -249,14 +302,29 @@ function Workspace({ user, setUser, invite, clearInvite }: {
     })
   }, [])
 
-  const selectChannel = (id: number) => {
+  const selectChannel = (id: number, lobby: number | null = null) => {
+    if (channelId !== id) setPinChannelId(null)
+    setLobbyContext(lobby)
     setChannelId(id)
     if (navDrawer) closeDrawer()
   }
 
+  function openCreatedCampaign(created: Channel, lobbyId: number, server: number) {
+    if (selection.current !== server) return
+    setDetails(current => {
+      if (current?.id !== server || current.channels.some(item => item.id === created.id)) return current
+      return {
+        ...current,
+        channels: [...current.channels, created],
+        campaignLobbies: [...(current.campaignLobbies ?? []), { lobbyId, channelId: created.id }],
+      }
+    })
+    selectChannel(created.id, lobbyId)
+  }
+
   function navigateFromDrawer(id: number | null) {
     selectServer(id)
-    if (navDrawer) closeDrawer()
+    if (navDrawer && id === null) closeDrawer()
   }
 
   async function logout() {
@@ -268,111 +336,186 @@ function Workspace({ user, setUser, invite, clearInvite }: {
     }
   }
 
-  const channel = details?.channels.find(item => item.id === channelId)
-  const canManage = details !== null && details.role !== 'MEMBER'
+  const refreshPermissions = useCallback(() => {
+    refreshSelectedServer()
+    void refreshList().catch(error => setError(describeError(error)))
+  }, [refreshList, refreshSelectedServer])
+  const unread = useUnread(refreshPermissions)
+  const unreadServers = new Set(unread?.map(item => item.serverId))
+  const unreadChannels = new Map(unread?.map(item => [item.channelId, item.firstUnreadId]))
+  const selectedChannel = details?.channels.find(item => item.id === channelId)
+  const channel = selectedChannel && {
+    ...selectedChannel,
+    firstUnreadId: unread === null ? selectedChannel.firstUnreadId : unreadChannels.get(selectedChannel.id) ?? null,
+  }
+  const legacyManager = details !== null && details.role !== 'MEMBER'
+  const canManageChannels = details !== null && hasPermission(details, 'MANAGE_CHANNELS', legacyManager)
+  const canManageChannel = Boolean(channel && hasPermission(channel, 'MANAGE_CHANNELS', canManageChannels))
+  const canManageRoles = Boolean(details?.permissions && hasPermission(details, 'MANAGE_ROLES'))
+  const canManageMembers = Boolean(details && hasPermission(details, 'MANAGE_MEMBERS', legacyManager))
+  const canManageInvites = Boolean(details && hasPermission(details, 'MANAGE_INVITES', legacyManager))
+  const canManageServer = Boolean(details && hasPermission(details, 'MANAGE_SERVER', legacyManager))
+  const isTabletop = channel?.kind === 'TABLETOP'
+  const panelLabel = isTabletop ? '团务面板' : '成员列表'
+  const refreshTabletop = useCallback(() => setTabletopRevision(current => current + 1), [])
+  const campaign = useCampaign(channel?.kind === 'TABLETOP' ? channel.id : null, tabletopRevision)
+  const pinsOpen = Boolean(channel && channel.id === pinChannelId)
   const categories = [...(details?.categories ?? [])].sort(sortPosition)
   const showDialog = (dialog: Dialog) => {
-    if (serverMenu.current) serverMenu.current.open = false
+    dismissMenus()
     setDialog(dialog)
+  }
+
+  const campaignLobbies = details?.campaignLobbies ?? []
+  const unreadIds = unread === null
+    ? new Set(details?.channels.filter(item => item.firstUnreadId).map(item => item.id))
+    : unreadChannels
+  const lobbyUnread = new Set(campaignLobbies.filter(entry => unreadIds.has(entry.channelId)).map(entry => entry.lobbyId))
+  const linkedCampaigns = new Set(campaignLobbies.map(entry => entry.channelId))
+  const currentLobbies = new Set(campaignLobbies.filter(entry => entry.channelId === channelId).map(entry => entry.lobbyId))
+  const availableLobbies = isTabletop ? details?.channels.filter(item => currentLobbies.has(item.id)).sort(sortPosition) ?? [] : []
+  const lobby = availableLobbies.find(item => item.id === lobbyContext) ?? availableLobbies[0]
+  const hasUnread = (item: Channel) => item.kind === 'TICKET' ? lobbyUnread.has(item.id) : unreadIds.has(item.id)
+  const selectedServer = details ?? servers.find(server => server.id === serverId)
+
+  const chapter = categories.find(category => category.id === (lobby?.categoryId ?? channel?.categoryId))
+  const windowTitle = [channel?.name, selectedServer?.name, 'TRPG Chat'].filter(Boolean).join(' · ')
+  useEffect(() => {
+    const original = document.title
+    if (windowTitle !== 'TRPG Chat') document.title = windowTitle
+    return () => { document.title = original }
+  }, [windowTitle])
+
+  useEffect(() => {
+    if (details && channelId !== null && details.channels.some(item => item.id === channelId)) {
+      lastChannels.current.set(details.id, channelId)
+    }
+  }, [details, channelId])
+
+  function dismissMenus(except?: EventTarget | null) {
+    workspace.current?.querySelectorAll<HTMLDetailsElement>('details.server-menu[open]').forEach(menu => {
+      if (except instanceof Node && menu.contains(except)) return
+      if (!except && menu.contains(document.activeElement)) menu.querySelector('summary')?.focus()
+      menu.open = false
+    })
+  }
+
+  function openPanel(trigger: HTMLButtonElement, tab?: TabletopTab) {
+    panelOpener.current = trigger
+    if (tab && channel) setPanelTab({ channelId: channel.id, tab })
+    setNavigationOpen(false)
+    setMembersOpen(true)
+    if (!compact) window.requestAnimationFrame(() => closeMembersButton.current?.focus())
   }
 
   function categoryGroup(category: Category | null) {
     if (!details) return null
-    const channels = details.channels.filter(channel => channel.categoryId === (category?.id ?? null)).sort(sortPosition)
-    if (!category && !channels.length) return null
+    // A player can retain access to a campaign even when its lobbies are outside their permissions.
+    const channels = details.channels.filter(channel => channel.categoryId === (category?.id ?? null)
+      && !linkedCampaigns.has(channel.id)).sort(sortPosition)
+    if (!category && !channels.length && !canManageChannels) return null
     const open = category ? expanded[category.id] !== false : true
     return (
       <div className="channel-group" key={category?.id ?? 'uncategorized'}>
         <div className="group-heading">
           {category ? <button className="group-toggle" aria-expanded={open} onClick={() => setExpanded(current => ({ ...current, [category.id]: !open }))}>
-            {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}<span>{category.name}</span>
+            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}<span>{category.name}</span>
+            {!open && channels.some(hasUnread) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
           </button> : <span>频道</span>}
-          {canManage && <div className="group-actions">
-            <button className="mini-button" title="创建频道" aria-label={category ? `在 ${category.name} 创建频道` : '创建无分类频道'} onClick={() => showDialog({ type: 'channel', server: details, categoryId: category?.id })}><Plus size={15} /></button>
-            {category && <>
-              <button className="mini-button" title="编辑分类" aria-label={`编辑 ${category.name}`} onClick={() => showDialog({ type: 'category', server: details, category })}><Pencil size={13} /></button>
-              <button className="mini-button" title="删除分类" aria-label={`删除 ${category.name}`} onClick={() => showDialog({ type: 'confirm', title: '删除分类', description: `删除「${category.name}」分类？其频道将移到无分类。`, path: `/categories/${category.id}`, serverId: details.id })}><Trash2 size={13} /></button>
-            </>}
-          </div>}
+          {(canManageChannels || (category && canManageRoles)) && <details className="server-menu category-menu">
+            <summary className="mini-button" aria-label={`${category?.name ?? '未分类'}的目录操作`} title="目录操作"><Ellipsis size={15} /></summary>
+            <div className="drop-menu">
+              {!category && canManageChannels && <button onClick={() => showDialog({ type: 'category', server: details })}><FolderPlus size={15} />创建分类</button>}
+              {canManageChannels && <button onClick={() => showDialog({ type: 'channel', server: details, categoryId: category?.id })}><Plus size={15} />创建频道</button>}
+              {category && canManageRoles && <button onClick={() => showDialog({ type: 'settings', server: details, category })}><Shield size={15} />分类权限</button>}
+              {category && canManageChannels && <>
+                <button onClick={() => showDialog({ type: 'category', server: details, category })}><Pencil size={15} />编辑分类</button>
+                <button className="text-danger" onClick={() => showDialog({ type: 'confirm', title: '删除分类', description: `删除「${category.name}」分类？其频道将移到无分类。`, path: `/categories/${category.id}`, serverId: details.id })}><Trash2 size={15} />删除分类</button>
+              </>}
+            </div>
+          </details>}
         </div>
         {open && channels.map(item => (
-          <button key={item.id} className={`nav-channel ${item.id === channelId ? 'selected' : ''} ${item.firstUnreadId ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : undefined} onClick={() => selectChannel(item.id)}>
-            {item.privateChannel ? <LockKeyhole size={15} /> : <Hash size={16} />}
-            <span>{item.name}</span>
-            {item.firstUnreadId && <span className="unread-dot" aria-label="有未读消息" />}
-          </button>
+          <Fragment key={item.id}>
+            <button className={`nav-channel ${item.id === channelId ? 'selected' : ''} ${hasUnread(item) ? 'unread' : ''}`} aria-current={item.id === channelId ? 'page' : item.id === lobby?.id ? 'location' : undefined} onClick={() => selectChannel(item.id)}>
+              <ChannelIcon channel={item} size={16} />
+              <span>{item.name}</span>
+              {hasUnread(item) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
+            </button>
+            {item.id === lobby?.id && channel && <button className="nav-channel nested-channel selected" aria-current="page" onClick={() => selectChannel(channel.id, item.id)}>
+              <ChannelIcon channel={channel} size={15} /><span>{channel.name}</span>
+            </button>}
+          </Fragment>
         ))}
       </div>
     )
   }
 
+  const memberList = details && (['OWNER', 'ADMIN', 'MEMBER'] as const).map(role => {
+    const members = details.members.filter(member => member.role === role)
+    return members.length > 0 && <div className="member-group" key={role}>
+      <h3>{roleNames[role]} <span>{members.length}</span></h3>
+      {members.map(member => {
+        const manageable = canManageMembers && member.id !== user.id && member.role !== 'OWNER'
+          && (details.role === 'OWNER' || member.role === 'MEMBER')
+        return <div className="member-row" key={member.id}>
+          <Avatar name={member.name} url={member.avatarUrl} online={member.online} />
+          <span>{member.name}<small>{member.online ? '在线' : '离线'}</small></span>
+          {manageable && <button className="icon-button" aria-label={`管理 ${member.name}`} onClick={() => showDialog({ type: 'member', server: details, member })}><Ellipsis size={16} /></button>}
+        </div>
+      })}
+    </div>
+  })
+  const closePanelButton = <button ref={closeMembersButton} className="icon-button" title={`关闭${panelLabel}`} aria-label={`关闭${panelLabel}`} onClick={closeDrawer}><X size={18} /></button>
+  const openDialog = dialog?.type === 'settings' && details?.id === dialog.server.id
+    ? {
+      ...dialog, server: details,
+      channel: details.channels.find(item => item.id === dialog.channel?.id) ?? dialog.channel,
+      category: details.categories.find(item => item.id === dialog.category?.id) ?? dialog.category,
+    }
+    : dialog
+
   return (
-    <main ref={workspace} className={`workspace ${navDrawer ? 'nav-open' : ''} ${membersOpen && details ? 'members-open' : ''}`}>
+    <main ref={workspace} onFocus={event => dismissMenus(event.target)} onPointerDownCapture={event => dismissMenus(event.target)}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || !(event.target instanceof Element)) return
+        const menu = event.target.closest<HTMLDetailsElement>('details.server-menu[open]')
+        if (menu) {
+          event.preventDefault()
+          menu.open = false
+          menu.querySelector('summary')?.focus()
+        }
+      }} className={`workspace ${navDrawer ? 'nav-open' : ''} ${membersOpen && details ? 'members-open' : ''} ${isTabletop ? 'tabletop-workspace' : ''}`}>
       {activeDrawer && <button className="nav-scrim" aria-hidden="true" tabIndex={-1} onClick={closeDrawer} />}
-      <aside id="workspace-navigation" className="sidebar" aria-label="服务器与频道" inert={memberDrawer}>
-        <header className="side-heading">
-          <Logo />
-          <button ref={closeNavButton} className="icon-button close-mobile" aria-label="关闭导航" onClick={closeDrawer}><X size={20} /></button>
-        </header>
-        <div className="sidebar-scroll">
-          <button className={`nav-home ${serverId === null ? 'selected' : ''}`} onClick={() => navigateFromDrawer(null)} aria-current={serverId === null ? 'page' : undefined}><House size={17} /> 首页</button>
-          <div className="group-heading server-label">
-            <span>我的服务器</span>
-            <button className="mini-button" aria-label="创建服务器" onClick={() => showDialog({ type: 'server' })}><Plus size={17} /></button>
-          </div>
-          {listLoading && <p className="side-caption">读取服务器中…</p>}
-          {!listLoading && !servers.length && <p className="side-caption">你还没有加入服务器。</p>}
+      <aside id="workspace-navigation" className="sidebar" aria-label="服务器与频道" role={navDrawer ? 'dialog' : undefined} aria-modal={navDrawer || undefined} inert={memberDrawer}>
+        <nav className="server-rail" aria-label="我的服务器" aria-busy={listLoading}>
+          <button className="rail-button rail-home" type="button" onClick={() => navigateFromDrawer(null)} title="首页" aria-label="首页" aria-current={serverId === null ? 'page' : undefined}>
+            <Flame size={23} />
+          </button>
+          <div className="rail-divider" />
           {servers.map(server => (
-            <button className={`nav-server ${server.id === serverId ? 'selected' : ''}`} key={server.id} onClick={() => navigateFromDrawer(server.id)} aria-current={server.id === serverId ? 'page' : undefined}>
-              <Avatar name={server.name} url={server.iconUrl} /><span>{server.name}</span>{server.id === serverId ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <button className="rail-button rail-server" type="button" key={server.id} onClick={() => navigateFromDrawer(server.id)}
+              title={server.name} aria-label={unreadServers.has(server.id) ? `${server.name}，有未读消息` : server.name} aria-current={server.id === serverId ? 'page' : undefined}>
+              <Avatar name={server.name} url={serverIconSrc(server.iconUrl)} />
+              {unreadServers.has(server.id) && <span className="unread-dot" aria-hidden="true" />}
             </button>
           ))}
-          {details && (
-            <section className="sidebar-channels" aria-label="文字频道">
-              {categoryGroup(null)}
-              {categories.map(categoryGroup)}
-              {!details.channels.length && <p className="side-caption">暂无可见频道。</p>}
-              {canManage && <button className="sidebar-link" onClick={() => showDialog({ type: 'category', server: details })}><FolderPlus size={15} /> 创建分类</button>}
-            </section>
-          )}
-          <button className="sidebar-link join-link" onClick={() => showDialog({ type: 'join' })}><Link2 size={16} /> 加入服务器</button>
-        </div>
-        <footer className="account-bar">
-          <button className="account" aria-label="编辑个人资料" onClick={() => showDialog({ type: 'profile' })}>
-            <Avatar name={user.name} url={user.avatarUrl} online /><span><strong>{user.name}</strong><small>个人资料</small></span>
-          </button>
-          <button className="icon-button" aria-label="退出登录" title="退出登录" onClick={() => void logout()}><LogOut size={17} /></button>
-        </footer>
-      </aside>
-      <header className="topbar" inert={activeDrawer}>
-        <button ref={openNavButton} className="icon-button mobile-nav-toggle" aria-label="打开导航" aria-controls="workspace-navigation" aria-expanded={navDrawer} onClick={() => {
-          setMembersOpen(false)
-          setNavigationOpen(true)
-        }}><Menu size={21} /></button>
-        <div className="breadcrumbs">
-          <span>{details ? details.name : '营火'}</span>
-          <ChevronRight size={15} />
-          <strong>{channel ? <>{channel.privateChannel ? <LockKeyhole size={15} /> : <Hash size={16} />}{channel.name}</> : details ? '频道' : '首页'}</strong>
-        </div>
-        <div className="topbar-actions">
-          {channel && <span className={`connection ${connection}`} title="消息实时连接"><i /><span>{connection === 'online' ? '已连接' : connection === 'offline' ? '正在重连' : '连接中'}</span></span>}
-          {details && <>
-            {canManage && <button className="button subtle invite-action" aria-label="邀请同伴" onClick={() => showDialog({ type: 'invites', server: details })}><UserRoundPlus size={17} /><span>邀请</span></button>}
-            <button ref={openMembersButton} className={`icon-button ${membersOpen ? 'pressed' : ''}`} aria-label="成员列表" title="成员列表" aria-expanded={membersOpen} onClick={() => {
-              setNavigationOpen(false)
-              setMembersOpen(current => !current)
-            }}><Users size={18} /></button>
-            <details className="server-menu" ref={serverMenu}>
-              <summary className="icon-button" aria-label="服务器操作"><Ellipsis size={20} /></summary>
+          <button className="rail-button rail-action" type="button" title="创建服务器" aria-label="创建服务器" onClick={() => showDialog({ type: 'server' })}><Plus size={21} /></button>
+          <button className="rail-button rail-action" type="button" title="加入服务器" aria-label="加入服务器" onClick={() => showDialog({ type: 'join' })}><Link2 size={19} /></button>
+        </nav>
+        <div className="channel-sidebar">
+          <header className="side-heading">
+            {details ? <details className="server-menu" key={details.id}>
+              <summary className="server-menu-trigger" aria-label={`${details.name}的服务器操作`}>
+                <span>{details.name}</span><ChevronDown size={16} />
+              </summary>
               <div className="drop-menu">
-                {canManage && <>
-                  <button onClick={() => showDialog({ type: 'server', server: details })}><Settings2 size={16} /> 编辑服务器</button>
-                  <button onClick={() => showDialog({ type: 'category', server: details })}><Folder size={16} /> 创建分类</button>
+                {canManageInvites && <button onClick={() => showDialog({ type: 'invites', server: details })}><UserRoundPlus size={16} /> 邀请同伴</button>}
+                {(canManageServer || canManageRoles || (details.permissions && (canManageMembers || canManageInvites))) &&
+                  <button onClick={() => showDialog({ type: details.permissions ? 'settings' : 'server', server: details })}><Settings2 size={16} /> 服务器设置</button>}
+                {canManageChannels && <>
+                  <button onClick={() => showDialog({ type: 'category', server: details })}><FolderPlus size={16} /> 创建分类</button>
                   <button onClick={() => showDialog({ type: 'channel', server: details })}><Plus size={16} /> 创建频道</button>
-                  {channel && <>
-                    <button onClick={() => showDialog({ type: 'channel', server: details, channel })}><Pencil size={16} /> 编辑当前频道</button>
-                    <button className="text-danger" onClick={() => showDialog({ type: 'confirm', title: '删除频道', description: `确定删除 #${channel.name}？其聊天历史将无法通过频道查看。`, path: `/channels/${channel.id}`, serverId: details.id })}><Trash2 size={16} /> 删除当前频道</button>
-                  </>}
                 </>}
                 {details.role !== 'OWNER' && <button className="text-danger" onClick={() => showDialog({
                   type: 'confirm', title: '退出服务器', description: `确定退出「${details.name}」？`, path: `/servers/${details.id}/membership`,
@@ -382,42 +525,121 @@ function Workspace({ user, setUser, invite, clearInvite }: {
                   },
                 })}><LogOut size={16} /> 退出服务器</button>}
               </div>
+            </details> : <span className="side-title">{selectedServer?.name ?? '营火'}</span>}
+            <button ref={closeNavButton} className="icon-button close-mobile" aria-label="关闭导航" onClick={closeDrawer}><X size={20} /></button>
+          </header>
+          <div className="sidebar-scroll">
+            {serverId === null ? <button className="nav-home selected" onClick={() => navigateFromDrawer(null)} aria-current="page"><House size={17} /> 首页</button>
+              : details ? <nav aria-label="频道">
+                <h2 className="index-title"><BookOpen size={16} aria-hidden="true" />章节目录</h2>
+                {categoryGroup(null)}
+                {categories.map(categoryGroup)}
+                {!details.channels.length && <p className="side-caption">暂无可见频道。</p>}
+              </nav> : <p className="side-caption">正在读取频道…</p>}
+          </div>
+          <div className="sidebar-guide">
+            <a className="nav-home" href="/help/"><BookOpen size={17} aria-hidden="true" />使用说明</a>
+          </div>
+          <footer className="account-bar">
+            <button className="account" aria-label="编辑个人资料" onClick={() => showDialog({ type: 'profile' })}>
+              <Avatar name={user.name} url={user.avatarUrl} online /><span><strong>{user.name}</strong><small>个人资料</small></span>
+            </button>
+            <details className="server-menu account-menu">
+              <summary className="icon-button" aria-label="账号操作" title="账号操作"><Ellipsis size={18} /></summary>
+              <div className="drop-menu">
+                {user.platformAdmin && <a href={adminUrl()}><Shield size={16} />运营后台</a>}
+                <button onClick={() => void logout()}><LogOut size={16} />退出登录</button>
+              </div>
             </details>
+          </footer>
+        </div>
+      </aside>
+      <header className="topbar" inert={activeDrawer}>
+        <button ref={openNavButton} className="icon-button mobile-nav-toggle" aria-label="打开导航" title="章节目录" aria-controls="workspace-navigation" aria-expanded={navDrawer} onClick={() => {
+          setMembersOpen(false)
+          setNavigationOpen(true)
+        }}><ListTree size={22} /></button>
+        <div className="conversation-title">
+          {channel && selectedServer && <div className="chapter-path">
+            <span title={selectedServer.name}>{selectedServer.name}</span>
+            {chapter && <><ChevronRight size={12} /><span title={chapter.name}>{chapter.name}</span></>}
+            {lobby && <><ChevronRight size={12} /><button className="lobby-back" aria-label={`返回${lobby.name}`} title={`返回${lobby.name}`}
+              onClick={() => selectChannel(lobby.id)}>{lobby.name}</button></>}
+          </div>}
+          <div className="scene-title"><h1 title={channel?.name ?? selectedServer?.name}>{channel?.name ?? selectedServer?.name ?? '首页'}</h1>
+            {channel && channel.kind !== 'TICKET' && connection === 'offline' && <span className="mobile-connection" role="status">正在重连</span>}
+          </div>
+        </div>
+        <div className="topbar-actions">
+          {channel && channel.kind !== 'TICKET' && <span className={`connection ${connection}`} title="消息实时连接"><i /><span>{connection === 'online' ? '已连接' : connection === 'offline' ? '正在重连' : '连接中'}</span></span>}
+          {details && <>
+            <button ref={openMembersButton} className={`button panel-trigger ${membersOpen ? 'pressed' : ''}`} aria-label={panelLabel} title={panelLabel} aria-expanded={membersOpen} aria-controls="workspace-members" onClick={event => {
+              if (membersOpen) closeDrawer()
+              else openPanel(event.currentTarget)
+            }}>{isTabletop ? <PanelRight size={17} /> : <Users size={17} />}<span>{isTabletop ? '团务' : '成员'}</span></button>
+            {channel && (channel.kind !== 'TICKET' || canManageChannel || canManageRoles) && <details className="server-menu" key={channel.id} ref={channelMenu}>
+              <summary className="icon-button" aria-label="频道操作" title="频道操作"><Ellipsis size={20} /></summary>
+              <div className="drop-menu">
+                {channel.kind !== 'TICKET' && <button aria-label="频道置顶" aria-expanded={pinsOpen} onClick={() => {
+                  if (channelMenu.current) channelMenu.current.open = false
+                  setPinChannelId(pinsOpen ? null : channel.id)
+                  channelMenu.current?.querySelector('summary')?.focus()
+                }}><Pin size={16} />{pinsOpen ? '收起频道置顶' : '查看频道置顶'}</button>}
+                {canManageChannel && <button onClick={() => showDialog({ type: 'channel', server: details, channel })}><Pencil size={16} /> 编辑频道</button>}
+                {canManageRoles && <button onClick={() => showDialog({ type: 'settings', server: details, channel })}><Shield size={16} /> 频道权限</button>}
+                {canManageChannel && <button className="text-danger" onClick={() => showDialog({
+                  type: 'confirm',
+                  title: isTabletop ? '归档跑团' : '删除频道',
+                  description: isTabletop ? `归档「${channel.name}」？成员将无法从大厅和原有链接进入，团内数据会保留。`
+                    : `确定删除 #${channel.name}？其聊天历史将无法通过频道查看。`,
+                  path: `/channels/${channel.id}`, serverId: details.id,
+                })}><Trash2 size={16} /> {isTabletop ? '归档跑团' : '删除频道'}</button>}
+              </div>
+            </details>}
           </>}
-          {user.platformAdmin && <a className="icon-button" href={adminUrl()} aria-label="运营后台" title="运营后台"><Shield size={18} /></a>}
+          {import.meta.env.VITE_NOTIFICATIONS === 'true' && <NotificationInbox key={user.id} openChannel={(server, target) => {
+            selectServer(server)
+            selectChannel(target)
+            if (serverId === server) refreshSelectedServer()
+          }} refreshServer={refreshSelectedServer} />}
         </div>
       </header>
       <section className="main-panel" inert={activeDrawer} aria-label={channel ? `频道 ${channel.name}` : '首页'}>
         <Announcements key={user.id} userId={user.id} />
         {error && <div className="workspace-error"><ErrorText error={error} /></div>}
-        {serverLoading ? <p className="muted status-text">正在读取服务器…</p> : channel ? (
-          <Chat key={channel.id} channel={channel} user={user} canManage={canManage} openDialog={showDialog} changedMessage={changedMessage}
-            reportStatus={setConnection} refreshServer={refreshSelectedServer} updateReadPosition={updateReadPosition} />
+        {details && <CampaignInvitations key={details.id} serverId={details.id} refresh={fetchServer} openChannel={selectChannel} revision={serverRevision} />}
+        {serverLoading ? <p className="muted status-text">正在读取服务器…</p> : details && channel?.kind === 'TICKET' ? (
+          <CampaignLobby key={channel.id} channelId={channel.id} canManage={canManageChannel}
+            canCreate={Boolean(details.campaignLobbies) && canManageChannels}
+            openChannel={id => selectChannel(id, channel.id)} onCreate={created => openCreatedCampaign(created, channel.id, details.id)}
+            refresh={refreshSelectedServer} hasUnread={id => unreadIds.has(id)} revision={serverRevision} />
+        ) : channel ? (
+          <Chat key={channel.id} channel={channel} user={user} canManage={hasPermission(channel, 'MANAGE_MESSAGES', legacyManager)}
+            canSend={hasPermission(channel, 'SEND_MESSAGES', true)} onTabletopChange={isTabletop ? refreshTabletop : undefined}
+            openDialog={showDialog} changedMessage={changedMessage}
+            reportStatus={setConnection} refreshServer={refreshSelectedServer} updateReadPosition={updateReadPosition}
+            campaign={campaign?.campaign}
+            openSideChat={isTabletop ? trigger => openPanel(trigger, 'SIDE') : undefined}
+            pinsOpen={pinsOpen} setPinsOpen={open => setPinChannelId(open ? channel.id : null)} />
         ) : details ? <div className="empty-panel">
           <span className="feature-icon"><MessageCircle size={27} /></span>
           <h2>{details.name}</h2>
-          <p className="muted">{canManage ? '创建文字频道，让成员开始聊天。' : '此服务器暂无你可访问的文字频道。'}</p>
-          {canManage && <button className="button primary" onClick={() => showDialog({ type: 'channel', server: details })}><Plus size={17} /> 创建频道</button>}
-        </div> : <Home user={user} servers={servers} selectServer={selectServer} openDialog={showDialog} />}
+          <p className="muted">{canManageChannels ? '创建频道，让成员开始聊天。' : '此服务器暂无你可访问的频道。'}</p>
+          {canManageChannels && <div className="empty-channel-actions">
+            <button className="button primary" onClick={() => showDialog({ type: 'channel', server: details })}><Plus size={17} /> 创建频道</button>
+            <button className="button subtle" onClick={() => showDialog({ type: 'category', server: details })}><FolderPlus size={17} /> 创建分类</button>
+          </div>}
+        </div> : <Home user={user} servers={servers} unreadServers={unreadServers} selectServer={selectServer} openDialog={showDialog} />}
       </section>
-      {details && membersOpen && <aside className="members-panel" aria-label="服务器成员" inert={navDrawer}>
-        <div className="members-heading"><h2>成员 <span>{details.members.length}</span></h2><button ref={closeMembersButton} className="icon-button" title="关闭成员列表" aria-label="关闭成员列表" onClick={closeDrawer}><X size={18} /></button></div>
-        {(['OWNER', 'ADMIN', 'MEMBER'] as const).map(role => {
-          const members = details.members.filter(member => member.role === role)
-          return members.length > 0 && <div className="member-group" key={role}>
-            <h3>{roleNames[role]} <span>{members.length}</span></h3>
-            {members.map(member => {
-              const manageable = member.id !== user.id && (details.role === 'OWNER' || (details.role === 'ADMIN' && member.role === 'MEMBER')) && member.role !== 'OWNER'
-              return <div className="member-row" key={member.id}>
-                <Avatar name={member.name} url={member.avatarUrl} online={member.online} />
-                <span>{member.name}<small>{member.online ? '在线' : '离线'}</small></span>
-                {manageable && <button className="icon-button" aria-label={`管理 ${member.name}`} onClick={() => showDialog({ type: 'member', server: details, member })}><Ellipsis size={16} /></button>}
-              </div>
-            })}
-          </div>
-        })}
+      {details && membersOpen && <aside id="workspace-members" className={`members-panel ${isTabletop ? 'tabletop-panel' : ''}`} aria-label={panelLabel} role={memberDrawer ? 'dialog' : undefined} aria-modal={memberDrawer || undefined} inert={navDrawer}>
+        {isTabletop && channel ? <TabletopPanels key={channel.id} channel={channel} user={user} legacyManager={legacyManager}
+          revision={tabletopRevision} campaign={campaign} refreshCampaign={refreshTabletop} selected={panelTab?.channelId === channel.id ? panelTab.tab : null}
+          onSelect={tab => setPanelTab({ channelId: channel.id, tab })} closeButton={closePanelButton} members={memberList} serverMembers={details.members} refreshServer={refreshSelectedServer} /> : <>
+          <div className="members-heading"><h2>成员 <span>{details.members.length}</span></h2>{closePanelButton}</div>
+          {memberList}
+        </>}
       </aside>}
-      {dialog && <ManageDialog dialog={dialog} close={() => setDialog(null)} user={user} invite={invite}
+      {openDialog && <ManageDialog dialog={openDialog} close={() => setDialog(null)} user={user} invite={invite}
         fetchServer={fetchServer} refreshList={refreshList} selectServer={selectServer} selectChannel={selectChannel}
         setUser={updated => {
           setUser(updated)
@@ -428,39 +650,45 @@ function Workspace({ user, setUser, invite, clearInvite }: {
   )
 }
 
+function ChannelIcon({ channel, size }: { channel: Channel; size: number }) {
+  if (channel.privateChannel) return <LockKeyhole size={size} />
+  return channel.kind === 'TABLETOP' || channel.kind === 'TICKET' ? <Dices size={size} /> : <Hash size={size} />
+}
+
 function sortPosition(first: Category | Channel, second: Category | Channel) {
   return first.position - second.position || first.id - second.id
 }
 
-function Home({ user, servers, selectServer, openDialog }: {
+function Home({ user, servers, unreadServers, selectServer, openDialog }: {
   user: User
   servers: Server[]
+  unreadServers: Set<number>
   selectServer: (id: number) => void
   openDialog: (dialog: Dialog) => void
 }) {
   return (
     <div className="home">
       <section className="home-banner">
+        <span className="banner-icon"><Flame size={24} /></span>
         <div className="banner-text">
-          <span className="banner-icon"><Flame size={25} /></span>
           <h1>你好，{user.name}</h1>
-          <p>{servers.length ? '从你的服务器继续冒险，或召集一支新队伍。' : '建立你的跑团空间，或通过邀请加入同伴。'}</p>
+          <p>{servers.length ? '选择一个服务器继续聊天。' : '创建跑团服务器，或使用邀请链接加入。'}</p>
         </div>
-        <div className="banner-orbit" aria-hidden="true"><Flame size={112} strokeWidth={0.65} /></div>
       </section>
-      <div className="home-actions">
-        <button className="action-card" onClick={() => openDialog({ type: 'server' })}><span className="card-icon"><Plus size={22} /></span><span><strong>创建服务器</strong><small>为你的团队建立新的聊天空间</small></span><ArrowDownRight size={17} /></button>
-        <button className="action-card" onClick={() => openDialog({ type: 'join' })}><span className="card-icon warm"><Link2 size={20} /></span><span><strong>加入服务器</strong><small>使用同伴分享的邀请链接</small></span><ArrowDownRight size={17} /></button>
-      </div>
       {servers.length > 0 && <section className="home-servers">
         <h2>我的服务器</h2>
         <div className="home-server-list">
           {servers.map(server => <button className="home-server" key={server.id} onClick={() => selectServer(server.id)}>
-            <Avatar name={server.name} url={server.iconUrl} /><span><strong>{server.name}</strong><small>{roleNames[server.role]}</small></span><ChevronRight size={17} />
+            <Avatar name={server.name} url={serverIconSrc(server.iconUrl)} /><span><strong>{server.name}</strong><small>{roleNames[server.role]}</small></span>
+            {unreadServers.has(server.id) && <span className="unread-dot" role="img" aria-label="有未读消息" />}
+            <ChevronRight size={17} />
           </button>)}
         </div>
       </section>}
-      {!servers.length && <p className="home-hint"><CircleHelp size={16} /> 创建服务器后，可在其中创建分类和文字频道。</p>}
+      {!servers.length && <div className="home-actions">
+        <button className="button primary" onClick={() => openDialog({ type: 'server' })}><Plus size={17} /> 创建服务器</button>
+        <button className="button subtle" onClick={() => openDialog({ type: 'join' })}><Link2 size={17} /> 加入服务器</button>
+      </div>}
     </div>
   )
 }
