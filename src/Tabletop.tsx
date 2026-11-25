@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Download, Eye, FileText, FolderOpen, Map, Maximize2, MessageSquare, Send, Settings2, Trash2, Upload, Users } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { api, ApiError, apiUrl, describeError, formatTime, hasPermission, type Channel, type Member, type Message, type User } from './api'
+import { api, ApiError, apiUrl, describeError, formatTime, hasPermission, type Channel, type Member, type User } from './api'
 import { ActionForm, Avatar, ErrorText, Field, Modal } from './ui'
 import './Tabletop.css'
 import { CampaignPanel, type CampaignInfo } from './Campaign'
@@ -48,7 +48,7 @@ function fileSize(size: number) {
   return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
-export function TabletopPanels({ channel, user, legacyManager, revision, campaign, refreshCampaign, selected, onSelect, closeButton, members, serverMembers, refreshServer, onMessage, onEditCard }: {
+export function TabletopPanels({ channel, user, legacyManager, revision, campaign, refreshCampaign, selected, onSelect, closeButton, members, serverMembers, refreshServer, onEditCard }: {
   channel: Channel
   user: User
   legacyManager: boolean
@@ -61,7 +61,6 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   members: ReactNode
   serverMembers: Member[]
   refreshServer: () => void
-  onMessage: (message: Message) => void
   onEditCard?: (id: number, trigger: HTMLButtonElement) => void
 }) {
   const path = `/channels/${channel.id}/tabletop`
@@ -205,7 +204,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
         {tabs.map(panel => <section key={panel} id={`${prefix}-panel-${panel}`} aria-labelledby={`${prefix}-tab-${panel}`}
           className={`tabletop-panel-content${panel === 'SIDE' ? ' tabletop-side-panel' : ''}`} role="tabpanel" hidden={active !== panel}>
           {(panel === 'CAMPAIGN' || panel === 'ANNOUNCEMENTS' || panel === 'SIDE') && <CampaignPanel channelId={channel.id} panel={panel} revision={revision} info={campaign} refreshCampaign={refreshCampaign} serverMembers={serverMembers} refreshServer={refreshServer}
-            onMessage={hasPermission(channel, 'SEND_MESSAGES', true) ? onMessage : undefined} onEditCard={onEditCard} />}
+            onEditCard={onEditCard} />}
           {panel === 'MAP' && <>
             <div className="tabletop-section-heading">
               <div><h3>{mapFile?.name ?? '地图'}</h3>{mapFile && <p>当前场景</p>}</div>

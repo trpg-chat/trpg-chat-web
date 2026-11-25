@@ -61,17 +61,16 @@ export function Guide() {
         <section id="chat" tabIndex={-1} aria-labelledby="guide-chat">
           <h2 id="guide-chat">{chapters.chat}</h2>
           <p>在有发言权限的频道里，输入文字后点「发送」。电脑上可按 <kbd>Enter</kbd> 发送，按 <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行。手机上用键盘回车换行，点输入框旁的发送按钮发消息。</p>
-          <p>掷骰时，在输入框输入骰式并发送，也可以点输入框旁的骰子按钮，或选择 <code>/roll</code> 指令打开掷骰面板。面板发送结果时会保留原有草稿与回复。</p>
+          <p>掷骰时，在聊天输入框输入 <code>/roll</code> 加骰式或检定指令，再像普通消息一样发送。输入 <code>/roll</code> 和空格可查看指令示例。</p>
           <dl className="guide-dice">
             <div><dt><code>/roll d20</code></dt><dd>掷一个 20 面骰</dd></div>
             <div><dt><code>/roll 2d6+3</code></dt><dd>掷两个 6 面骰，把点数相加后再加 3</dd></div>
             <div><dt><code>/roll coc 60 hard 1</code></dt><dd>CoC 第七版，技能 60、困难难度和一颗奖励骰</dd></div>
             <div><dt><code>/roll dnd attack 15 5 adv</code></dt><dd>D&D 2024，对护甲等级 15 进行有优势的攻击，调整值 +5</dd></div>
             <div><dt><code>/roll dnd damage 2d6+3 critical</code></dt><dd>D&D 重击伤害，将伤害骰数量加倍，固定加值保持不变</dd></div>
-            <div><dt><code>/roll fate 2 3</code></dt><dd>Fate Core，目标难度 2，技能调整值 +3</dd></div>
           </dl>
-          <p>支持规则掷骰的服务器还可选择 CoC、D&D、Fate 或服务器自定义检定。CoC 可设置难度与奖惩骰；D&D 支持检定、豁免、攻击、先攻、死亡豁免与伤害。结果由服务器掷骰并保存，普通消息仍可编辑，掷骰结果不能修改。</p>
-          <p>如果选择的是服务器自定义检定，骰式中的 <code>modifier</code> 取掷骰时填写的调整值。如需使用「规则与人物卡」中的字段，请手动填入对应数值。使用个人角色卡发起检定的步骤见<a href="#characters">角色卡与场次检定</a>。</p>
+          <p>CoC 检定可指定难度与奖惩骰。D&amp;D 指令支持检定、豁免、攻击、先攻、死亡豁免与伤害。结果由服务器掷骰并保存，普通消息仍可编辑，掷骰结果不能修改。</p>
+          <p>跑团已指定规则并选好角色时，可直接输入检定名称，例如 <code>/roll 幸运</code>。具体设置见<a href="#characters">角色卡与场次检定</a>。</p>
           <p>从消息旁的「⋯」菜单可以回复或举报消息，也可以编辑自己的消息。要查阅置顶内容，在频道右上角的「频道操作」中选「查看频道置顶」。</p>
         </section>
         <section id="play" tabIndex={-1} aria-labelledby="guide-play">
@@ -95,9 +94,10 @@ export function Guide() {
           <ol>
             <li>主持或跑团管理员开始新场次后，打开该频道的「团务」，在「场次角色状态」里选择本场使用的角色卡。</li>
             <li>填写当前生命、理智或剩余资源，点击「保存本场状态」。这些状态按场次记录，结束后可通过「查看场次」查阅历史。</li>
-            <li>如果本场提供角色卡检定，保存状态后点「使用角色卡检定」，选择检定并设置难度、奖惩骰或目标值等对应选项。点「掷骰并发送」，结果会出现在主聊天。</li>
+            <li>由主持或跑团管理员在「团务」指定 CoC 或 D&amp;D。保存本场状态后，从「我的当前检定角色」选一张符合规则的卡，展开「角色检定指令」即可查看可用名称。</li>
+            <li>在主聊天输入指令并发送。CoC 的 <code>/roll 幸运</code> 读取本场幸运值，<code>/roll 侦查 hard 1</code> 进行有一颗奖励骰的困难侦查。D&amp;D 的 <code>/roll 察觉 15 adv</code> 读取角色的察觉加值，对难度 15 进行有优势的检定。</li>
           </ol>
-          <p>角色卡检定使用已保存的卡面和本场状态。修改数值后，请先保存再掷骰。</p>
+          <p>角色卡检定使用已保存的卡面和本场状态。修改数值后，请先保存再掷骰。已有的自定义角色卡仍可在「我的角色卡」中查看。</p>
         </section>
         <section id="host" tabIndex={-1} aria-labelledby="guide-host">
           <h2 id="guide-host">{chapters.host}</h2>
@@ -117,7 +117,7 @@ export function Guide() {
           <h3>忘记密码怎么办？</h3>
           <p>如果账号已填写邮箱，在登录页点「忘记密码？」，使用发送到该邮箱的链接重置密码。</p>
           <h3>为什么找不到角色卡或场次检定入口？</h3>
-          <p>这些入口取决于当前站点和跑团是否支持相应功能。已看到「场次角色状态」时，请先确认当前场次已开始，并已选择角色卡和保存本场状态。</p>
+          <p>这些入口取决于当前站点和跑团是否支持相应功能。已看到「场次角色状态」时，请确认当前场次已开始、本团已指定规则，并且已保存本场状态和选择对应的检定角色。</p>
         </section>
       </div>
     </main>

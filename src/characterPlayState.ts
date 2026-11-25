@@ -2,6 +2,7 @@ import { calculateCocDerivedValues } from './cocCharacterSheet'
 import type { SheetField, SheetValues } from './characterSheetTypes'
 
 export type PlaySystem = 'COC7' | 'DND2024'
+export const playSystemNames: Record<PlaySystem, string> = { COC7: 'CoC 第七版', DND2024: 'D&D 2024' }
 
 const MAX_SCENE_VALUE = 2_147_483_647
 const numeric = (key: string, label: string, max = MAX_SCENE_VALUE, defaultValue = ''): SheetField =>

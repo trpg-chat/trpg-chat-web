@@ -94,8 +94,9 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
           {!cards.length && <p className="muted">还没有角色卡。</p>}
           {cards.length > 0 && <ul className="personal-card-list">
             {cards.map(card => <li key={card.id}>
-              <div><strong>{card.name}</strong><p className="muted">{card.system === 'CUSTOM' ? card.ruleName ?? '自定义规则' : templates[card.system].title}</p></div>
-              <button type="button" className="button subtle" aria-label={`编辑角色卡 ${card.name}`} onClick={() => open(card)}>编辑</button>
+              <div><strong>{card.name}</strong><p className="muted">{card.system === 'CUSTOM' ? `${card.ruleName || '自定义规则'} · 历史自定义卡 · 只读` : templates[card.system].title}</p></div>
+              <button type="button" className="button subtle" aria-label={`${card.system === 'CUSTOM' ? '查看' : '编辑'}角色卡 ${card.name}`}
+                onClick={() => open(card)}>{card.system === 'CUSTOM' ? '查看' : '编辑'}</button>
             </li>)}
           </ul>}
         </>}
@@ -108,7 +109,7 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
         </div>
       </section>}
       {view.kind === 'builtin' && <BuiltinEditor key={view.card?.id ?? view.system} system={view.system} card={view.card} saved={saved} />}
-      {view.kind === 'custom' && <LegacyEditor key={view.card.id} card={view.card} saved={saved} />}
+      {view.kind === 'custom' && <LegacyCard card={view.card} />}
     </div>
   )
 }
@@ -222,20 +223,14 @@ function BuiltinEditor({ system, card, saved }: {
   </ActionForm>
 }
 
-function LegacyEditor({ card, saved }: { card: PersonalCard; saved: (card: PersonalCard) => void }) {
-  return <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={async form => {
-    const values = card.fields?.map((_, index) => formValue(form, `field-${index}`)) ?? []
-    const result = await api<PersonalCard>(`/characters/${card.id}`, 'PUT', {
-      system: card.system, name: formValue(form, 'name'), values, revision: card.revision,
-    })
-    saved(result)
-  }}>
-    <h3>{card.ruleName ?? '自定义规则'}</h3>
-    <Field label="角色名称"><input name="name" required maxLength={80} defaultValue={card.name} /></Field>
-    {(card.fields ?? []).map((field, index) => <Field label={field.label} key={index}>
-      {field.type === 'NUMBER'
-        ? <input name={`field-${index}`} defaultValue={card.values?.[index]} inputMode="decimal" maxLength={30} />
-        : <textarea name={`field-${index}`} defaultValue={card.values?.[index]} maxLength={1000} rows={2} />}
-    </Field>)}
-  </ActionForm>
+function LegacyCard({ card }: { card: PersonalCard }) {
+  return <section className="personal-card-library" aria-label="历史自定义角色卡">
+    <h3>{card.name}</h3>
+    <p className="muted">{card.ruleName || '自定义规则'} · 历史自定义卡 · 只读</p>
+    <dl className="personal-card-legacy-values">
+      {(card.fields ?? []).map((field, index) => <div key={index}>
+        <dt>{field.label}</dt><dd>{card.values?.[index] || '—'}</dd>
+      </div>)}
+    </dl>
+  </section>
 }

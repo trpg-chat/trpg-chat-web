@@ -76,3 +76,8 @@
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
+
+.personal-card-legacy-values { display: grid; gap: 8px; margin: 0; }
+.personal-card-legacy-values > div { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; }
+.personal-card-legacy-values dt { color: var(--muted-foreground); }
+.personal-card-legacy-values dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

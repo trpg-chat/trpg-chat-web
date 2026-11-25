@@ -47,7 +47,6 @@ export interface ServerDetails extends Server {
   categories: Category[]
   channels: Channel[]
   campaignLobbies?: { lobbyId: number; channelId: number }[]
-  characterWorkshop?: boolean
   ruleDice?: boolean
   members: Member[]
 }

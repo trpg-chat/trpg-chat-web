@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, describeError, formatTime, type Member, type Message } from './api'
+import { api, describeError, formatTime, type Member } from './api'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
 import { CampaignPlaySessions } from './CampaignPlaySessions'
+import { playSystemNames, type PlaySystem } from './characterPlayState'
 import './Campaign.css'
 
 type Person = { id: number; name: string }
@@ -15,7 +16,7 @@ interface Campaign {
   canManage: boolean
   canAssignAdmins: boolean
   playSessionsEnabled?: boolean
-  characterChecksEnabled?: boolean
+  ruleSystem?: PlaySystem | null
   participants: (Person & { status: 'PLAYER' | 'APPLIED' | 'INVITED' })[]
   announcements: { id: number; authorId: number; authorName: string; body: string; createdAt: string }[]
 }
@@ -38,9 +39,8 @@ export function useCampaign(channelId: number | null, revision: number) {
 
 export type CampaignInfo = ReturnType<typeof useCampaign>
 
-export function CampaignPanel({ channelId, panel, revision, info, refreshCampaign, serverMembers, refreshServer, onMessage, onEditCard }: {
+export function CampaignPanel({ channelId, panel, revision, info, refreshCampaign, serverMembers, refreshServer, onEditCard }: {
   channelId: number; panel: 'CAMPAIGN' | 'ANNOUNCEMENTS' | 'SIDE'; revision: number; info: CampaignInfo; refreshCampaign: () => void; serverMembers: Member[]; refreshServer: () => void
-  onMessage?: (message: Message) => void
   onEditCard?: (id: number, trigger: HTMLButtonElement) => void
 }) {
   const path = `/channels/${channelId}/campaign`
@@ -100,6 +100,14 @@ export function CampaignPanel({ channelId, panel, revision, info, refreshCampaig
         {state.canManage && <><button className="button primary" disabled={pending} onClick={() => void act('PATCH', '', { started: !state.started })}>{state.started ? '暂停跑团' : '开始跑团'}</button><button className="button subtle" disabled={pending} onClick={() => void act('PATCH', '', { audienceAllowed: !state.audienceAllowed })}>{state.audienceAllowed ? '禁止旁观' : '允许旁观'}</button></>}
         {state.canAssignAdmins && <button className="button subtle" onClick={() => setSettings(true)}>主持与管理员</button>}
       </div>
+      {state.ruleSystem !== undefined && (state.canManage
+        ? <Field label="本团规则"><select value={state.ruleSystem ?? ''} disabled={pending}
+          onChange={event => void act('PATCH', '', { ruleSystem: event.target.value || null })}>
+          <option value="">未指定</option>
+          <option value="COC7">{playSystemNames.COC7}</option>
+          <option value="DND2024">{playSystemNames.DND2024}</option>
+        </select></Field>
+        : <p>本团规则：{state.ruleSystem ? playSystemNames[state.ruleSystem] : '未指定'}</p>)}
       <p className="muted">开团前仅开放侧面聊天；开团后，主持、管理员和玩家可在主聊天发言。</p>
       {state.canManage && <>
         <h3>玩家与申请</h3>
@@ -111,7 +119,7 @@ export function CampaignPanel({ channelId, panel, revision, info, refreshCampaig
       </>}
     </>}
     {panel === 'CAMPAIGN' && state?.playSessionsEnabled && state.myRole !== 'AUDIENCE' && <CampaignPlaySessions key={channelId} channelId={channelId} started={state.started} canManage={state.canManage} revision={revision}
-      onMessage={state.characterChecksEnabled ? onMessage : undefined} onEditCard={onEditCard} />}
+      ruleSystem={state.ruleSystem} onEditCard={onEditCard} />}
     {state && panel === 'ANNOUNCEMENTS' && <>
       <div className="campaign-heading"><h3>跑团公告</h3>{state.canManage && <button className="button subtle" onClick={() => setNotice(true)}>发布公告</button>}</div>
       {!state.announcements.length && <p className="muted">暂无跑团公告。</p>}

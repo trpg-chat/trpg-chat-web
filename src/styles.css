@@ -259,6 +259,7 @@ button:not([class]) { padding: 7px 10px; }
   min-width: 0;
 }
 .conversation-title { flex: 1; min-width: 0; display: grid; align-content: center; gap: 2px; }
+.scene-rule { color: var(--muted-foreground); font-size: .75rem; white-space: nowrap; }
 .scene-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mobile-connection { display: none; }
 .conversation-title h1 { margin: 0; font: 650 clamp(24px, 2.2vw, 33px)/1.3 var(--heading); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -366,7 +367,6 @@ button:not([class]) { padding: 7px 10px; }
 .slash-option > span { display: grid; gap: 3px; min-width: 0; }
 .slash-option code { font-size: 13px; font-weight: 700; }
 .slash-option small { color: var(--muted-foreground); font-size: 12px; }
-.composer .command-shortcut { flex: 0 0 auto; }
 .composer .send { flex: none; gap: 5px; background: var(--primary); color: var(--primary-foreground); min-height: 36px; padding: 0 12px; }
 .composer .send:hover:not(:disabled) { background: var(--primary-hover); }
 .modal { border: 1px solid var(--border); border-radius: 9px; padding: 20px; background: var(--background); color: var(--foreground); width: min(460px, calc(100% - 30px)); max-height: calc(100dvh - 30px); box-shadow: 0 20px 70px #0004; }

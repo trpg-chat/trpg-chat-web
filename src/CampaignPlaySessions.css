@@ -12,6 +12,7 @@
 .play-state-value > p { margin-top: 4px; font-variant-numeric: tabular-nums; }
 
 .play-character-checks { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
-.play-character-checks > .button { justify-self: start; }
-.play-check-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr)); gap: 8px; }
-.play-check-options:empty { display: none; }
+.play-character-checks summary { cursor: pointer; font-weight: 650; }
+.play-character-checks > p, .play-character-checks dl { margin-block: 8px 0; }
+.play-character-checks dl > div { border-top: 1px solid var(--border); padding-block: 6px; }
+.play-character-checks dd { margin: 1px 0 0; overflow-wrap: anywhere; }

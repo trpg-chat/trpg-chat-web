@@ -1,4 +1,0 @@
-.dice-fields { display: grid; gap: 12px; min-width: 0; }
-.dice-check-description { padding: 10px; border: 1px solid var(--border); border-radius: 6px; overflow-wrap: anywhere; }
-.dice-check-description code { white-space: pre-wrap; }
-.dice-check-description ul { padding-left: 20px; }

@@ -4,32 +4,28 @@ import { api, ApiError, channelEvents, describeError, formatDay, formatTime, typ
 import type { CampaignInfo } from './Campaign'
 import type { Dialog } from './Manage'
 import { Avatar, ErrorText } from './ui'
-import { DiceRoller } from './DiceRoller'
 
 const pageSize = 50
 
-const slashCommands = [
-  {
-    name: '/roll',
-    description: '打开掷骰面板，也可直接输入骰式',
-    examples: [
-      { label: '/roll d20', value: '/roll d20', description: '掷一个 20 面骰' },
-      { label: '/roll 2d6+3', value: '/roll 2d6+3', description: '掷两个 6 面骰，再加 3' },
-    ],
-  },
-]
-
-function slashSuggestions(draft: string) {
+function slashSuggestions(draft: string, ruleDice: boolean, ruleSystem?: string | null) {
   const query = draft.trimStart().toLowerCase()
-  if (/^\/\S*$/.test(query)) {
-    return slashCommands.filter(command => command.name.startsWith(query)).map(command => ({
-      label: command.name, value: `${command.name} `, description: command.description,
-    }))
+  if (/^\/\S*$/.test(query) && '/roll'.startsWith(query)) {
+    return [{ label: '/roll', value: '/roll ', description: '发送骰式或检定指令' }]
   }
-  if (/^\/\S+[ \t]+$/.test(query)) {
-    return slashCommands.find(command => command.name === query.trimEnd())?.examples ?? []
+  if (!/^\/roll[ \t]+$/.test(query)) return []
+  const examples = [
+    { label: '/roll d20', value: '/roll d20', description: '掷一个 20 面骰' },
+    { label: '/roll 2d6+3', value: '/roll 2d6+3', description: '掷两个 6 面骰，再加 3' },
+  ]
+  if (ruleDice) {
+    examples.push(
+      { label: '/roll coc 60 hard 1', value: '/roll coc 60 hard 1', description: 'CoC 困难检定，技能 60，一颗奖励骰' },
+      { label: '/roll dnd check 15 3 adv', value: '/roll dnd check 15 3 adv', description: 'D&D 难度 15，调整值 +3，优势' },
+    )
   }
-  return []
+  if (ruleSystem === 'COC7') examples.unshift({ label: '/roll 幸运', value: '/roll 幸运', description: '读取当前角色在本场保存的幸运值' })
+  if (ruleSystem === 'DND2024') examples.unshift({ label: '/roll 察觉', value: '/roll 察觉', description: '读取当前角色的察觉加值' })
+  return examples
 }
 
 function mergeMessages(items: Message[], incoming: Message[]) {
@@ -46,13 +42,12 @@ function mergeMessages(items: Message[], incoming: Message[]) {
 type Connection = 'connecting' | 'online' | 'offline'
 
 export function Chat({
-  channel, user, canManage, canSend, serverId, ruleDice, campaign, openSideChat, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
+  channel, user, canManage, canSend, ruleDice, campaign, openSideChat, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
 }: {
   channel: Channel
   user: User
   canManage: boolean
   canSend: boolean
-  serverId?: number
   ruleDice?: boolean
   campaign?: NonNullable<CampaignInfo>['campaign']
   openSideChat?: (trigger: HTMLButtonElement) => void
@@ -77,7 +72,6 @@ export function Chat({
   const [suggestionIndex, setSuggestionIndex] = useState(0)
   const suggestionListId = useId()
   const [sending, setSending] = useState(false)
-  const [diceOpen, setDiceOpen] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [sendError, setSendError] = useState('')
   const [menu, setMenu] = useState<{ id: number; below: boolean } | null>(null)
@@ -100,7 +94,7 @@ export function Chat({
   const scrollBeforePage = useRef<{ height: number; top: number } | null>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const lifecycle = useRef<AbortController | null>(null)
-  const suggestions = composerFocused && !suggestionsDismissed ? slashSuggestions(draft) : []
+  const suggestions = composerFocused && !suggestionsDismissed ? slashSuggestions(draft, Boolean(ruleDice), campaign?.ruleSystem) : []
   const activeSuggestion = suggestions[suggestionIndex]
 
   useEffect(() => {
@@ -445,11 +439,6 @@ export function Chat({
     event?.preventDefault()
     const body = draft.trim()
     if (!canSend || !body || sending) return
-    if (body.toLowerCase() === '/roll') {
-      setSuggestionsDismissed(true)
-      setDiceOpen(true)
-      return
-    }
     setSendError('')
     setSending(true)
     try {
@@ -471,11 +460,6 @@ export function Chat({
   }
 
   function insertSuggestion(value: string) {
-    if (value.trim() === '/roll') {
-      setSuggestionsDismissed(true)
-      setDiceOpen(true)
-      return
-    }
     updateDraft(value)
     textarea.current?.focus()
   }
@@ -641,8 +625,6 @@ export function Chat({
               <span><code>{suggestion.label}</code><small>{suggestion.description}</small></span>
             </div>)}
           </div>}
-          <button className="icon-button command-shortcut" type="button" aria-label="打开掷骰面板" title="掷骰" disabled={sending}
-            onClick={() => setDiceOpen(true)}><Dices size={20} /></button>
           <textarea ref={textarea} aria-label="消息" placeholder={`发送消息到 #${channel.name}`} rows={1} value={draft} maxLength={4000} enterKeyHint="enter"
             aria-autocomplete="list" aria-controls={activeSuggestion ? suggestionListId : undefined}
             aria-activedescendant={activeSuggestion ? `${suggestionListId}-${suggestionIndex}` : undefined}
@@ -652,19 +634,11 @@ export function Chat({
           <button className="button send" aria-label="发送消息" title="发送消息" disabled={sending || !draft.trim()}
             onPointerDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}><Send size={17} /><span>发送</span></button>
         </div>
-        <p className="composer-hint"><kbd>Enter</kbd> 发送 <span>·</span> <kbd>Shift + Enter</kbd> 换行</p>
+        <p className="composer-hint"><kbd>/roll</kbd> 查看指令 <span>·</span> <kbd>Enter</kbd> 发送 <span>·</span> <kbd>Shift + Enter</kbd> 换行</p>
       </form> : <div className="composer channel-read-only">
         <p role="status">{openSideChat ? '主聊天只读，筹备讨论与场外交流可使用侧聊。' : '你可以阅读此频道的消息。'}</p>
         {openSideChat && <button className="button subtle" onClick={event => openSideChat(event.currentTarget)}><MessageSquare size={16} />打开侧聊</button>}
       </div>}
-      {diceOpen && canSend && <DiceRoller serverId={serverId} ruleDice={ruleDice} close={() => { setDiceOpen(false); textarea.current?.focus() }} roll={async command => {
-        if (sending) throw new Error('请等待上一条消息发送完成')
-        setSending(true)
-        try {
-          await postMessage(command)
-          setDraft(current => current.trim().toLowerCase() === '/roll' ? '' : current)
-        } finally { setSending(false) }
-      }} />}
     </>
   )
 }

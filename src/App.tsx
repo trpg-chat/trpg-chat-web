@@ -4,7 +4,6 @@ import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, ser
 import { Auth } from './Auth'
 import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
-import { CharacterWorkshop } from './CharacterWorkshop'
 import { PersonalCharacters } from './PersonalCharacters'
 import { Avatar, ErrorText, Logo } from './ui'
 import { Announcements } from './Announcements'
@@ -13,6 +12,7 @@ import { useUnread } from './useUnread'
 import { TabletopPanels, type TabletopTab } from './Tabletop'
 import { CampaignLobby } from './CampaignLobby'
 import { CampaignInvitations, useCampaign } from './Campaign'
+import { playSystemNames } from './characterPlayState'
 
 function initialParam(name: string) {
   return new URLSearchParams(window.location.search).get(name)
@@ -23,11 +23,11 @@ function initialId(name: string) {
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
-type CharacterPage = 'characters' | 'workshop'
+type CharacterPage = 'characters'
 
 function characterPageFromUrl(): CharacterPage | null {
   const page = initialParam('page')
-  return page === 'characters' || page === 'workshop' ? page : null
+  return page === 'characters' || page === 'workshop' ? 'characters' : null
 }
 
 function adminUrl() {
@@ -237,10 +237,10 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
     }
   }, [characterPage])
 
-  function openCharacterPage(page: CharacterPage, trigger: HTMLButtonElement, characterId?: number) {
+  function openCharacterPage(trigger: HTMLButtonElement, characterId?: number) {
     dismissMenus()
     const url = new URL(window.location.href)
-    url.searchParams.set('page', page)
+    url.searchParams.set('page', 'characters')
     if (characterId === undefined) {
       characterPageOpener.current = navDrawer ? openNavButton.current : trigger.closest('details')?.querySelector('summary') ?? null
       setNavigationOpen(false)
@@ -252,7 +252,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
     }
     window.history.pushState({ fromWorkspace: true }, '', url)
     setPageCharacterId(characterId ?? null)
-    setCharacterPage(page)
+    setCharacterPage('characters')
   }
 
   function closeCharacterPage() {
@@ -422,6 +422,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
   const panelLabel = isTabletop ? '团务面板' : '成员列表'
   const refreshTabletop = useCallback(() => setTabletopRevision(current => current + 1), [])
   const campaign = useCampaign(channel?.kind === 'TABLETOP' ? channel.id : null, tabletopRevision)
+  const campaignRule = campaign?.campaign?.ruleSystem
   const pinsOpen = Boolean(channel && channel.id === pinChannelId)
   const categories = [...(details?.categories ?? [])].sort(sortPosition)
   const showDialog = (dialog: Dialog) => {
@@ -442,9 +443,8 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
   const selectedServer = details ?? servers.find(server => server.id === serverId)
 
   const chapter = categories.find(category => category.id === (lobby?.categoryId ?? channel?.categoryId))
-  const pageTitle = characterPage === 'characters' ? '我的角色卡' : '规则与人物卡'
   const windowTitle = (characterPage
-    ? [pageTitle, characterPage === 'workshop' && selectedServer?.name, 'TRPG Chat']
+    ? ['我的角色卡', 'TRPG Chat']
     : [channel?.name, selectedServer?.name, 'TRPG Chat']).filter(Boolean).join(' · ')
   useEffect(() => {
     const original = document.title
@@ -546,14 +546,11 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
       <div className="character-page-content">
         <header className="character-page-heading">
           <button type="button" className="button subtle" onClick={closeCharacterPage}><ArrowLeft size={17} />返回工作区</button>
-          <h1 ref={characterHeading} tabIndex={-1}>{pageTitle}</h1>
-          {characterPage === 'workshop' && selectedServer && <p className="muted">{selectedServer.name}</p>}
+          <h1 ref={characterHeading} tabIndex={-1}>我的角色卡</h1>
         </header>
-        {characterPage === 'characters'
-          ? user.personalCharacters ? <PersonalCharacters key={pageCharacterId} initialCharacterId={pageCharacterId} onSaved={refreshTabletop} /> : <p className="muted">个人角色卡暂不可用。</p>
-          : serverLoading ? <p role="status" className="muted">正在读取服务器…</p>
-            : details?.characterWorkshop ? <CharacterWorkshop key={details.id} serverId={details.id} ruleDice={details.ruleDice} />
-              : <p className="muted">此服务器的规则与人物卡暂不可用。</p>}
+        {user.personalCharacters
+          ? <PersonalCharacters key={pageCharacterId} initialCharacterId={pageCharacterId} onSaved={refreshTabletop} />
+          : <p className="muted">个人角色卡暂不可用。</p>}
       </div>
     </main>}
     <main ref={workspace} hidden={Boolean(characterPage)} onFocus={event => dismissMenus(event.target)} onPointerDownCapture={event => dismissMenus(event.target)}
@@ -590,7 +587,6 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
                 <span>{details.name}</span><ChevronDown size={16} />
               </summary>
               <div className="drop-menu">
-                {details.characterWorkshop && <button onClick={event => openCharacterPage('workshop', event.currentTarget)}><BookOpen size={16} /> 规则与人物卡</button>}
                 {canManageInvites && <button onClick={() => showDialog({ type: 'invites', server: details })}><UserRoundPlus size={16} /> 邀请同伴</button>}
                 {(canManageServer || canManageRoles || (details.permissions && (canManageMembers || canManageInvites))) &&
                   <button onClick={() => showDialog({ type: details.permissions ? 'settings' : 'server', server: details })}><Settings2 size={16} /> 服务器设置</button>}
@@ -630,7 +626,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
             <details className="server-menu account-menu">
               <summary className="icon-button" aria-label="账号操作" title="账号操作"><Ellipsis size={18} /></summary>
               <div className="drop-menu">
-                {user.personalCharacters && <button onClick={event => openCharacterPage('characters', event.currentTarget)}><IdCard size={16} />我的角色卡</button>}
+                {user.personalCharacters && <button onClick={event => openCharacterPage(event.currentTarget)}><IdCard size={16} />我的角色卡</button>}
                 {user.platformAdmin && <a href={adminUrl()}><Shield size={16} />运营后台</a>}
                 <button onClick={() => void logout()}><LogOut size={16} />退出登录</button>
               </div>
@@ -651,6 +647,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
               onClick={() => selectChannel(lobby.id)}>{lobby.name}</button></>}
           </div>}
           <div className="scene-title"><h1 title={channel?.name ?? selectedServer?.name}>{channel?.name ?? selectedServer?.name ?? '首页'}</h1>
+            {campaignRule && <span className="scene-rule">{playSystemNames[campaignRule]}</span>}
             {channel && channel.kind !== 'TICKET' && connection === 'offline' && <span className="mobile-connection" role="status">正在重连</span>}
           </div>
         </div>
@@ -699,7 +696,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
             refresh={refreshSelectedServer} hasUnread={id => unreadIds.has(id)} revision={serverRevision} />
         ) : channel ? (
           <Chat key={channel.id} channel={channel} user={user} canManage={hasPermission(channel, 'MANAGE_MESSAGES', legacyManager)}
-            serverId={details?.id} ruleDice={details?.ruleDice}
+            ruleDice={details?.ruleDice}
             canSend={hasPermission(channel, 'SEND_MESSAGES', true)} onTabletopChange={isTabletop ? refreshTabletop : undefined}
             openDialog={showDialog} changedMessage={changedMessage}
             reportStatus={setConnection} refreshServer={refreshSelectedServer} updateReadPosition={updateReadPosition}
@@ -720,8 +717,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
         {isTabletop && channel ? <TabletopPanels key={channel.id} channel={channel} user={user} legacyManager={legacyManager}
           revision={tabletopRevision} campaign={campaign} refreshCampaign={refreshTabletop} selected={panelTab?.channelId === channel.id ? panelTab.tab : null}
           onSelect={tab => setPanelTab({ channelId: channel.id, tab })} closeButton={closePanelButton} members={memberList} serverMembers={details.members} refreshServer={refreshSelectedServer}
-          onMessage={setChangedMessage}
-          onEditCard={user.personalCharacters ? (id, trigger) => openCharacterPage('characters', trigger, id) : undefined} /> : <>
+          onEditCard={user.personalCharacters ? (id, trigger) => openCharacterPage(trigger, id) : undefined} /> : <>
           <div className="members-heading"><h2>成员 <span>{details.members.length}</span></h2>{closePanelButton}</div>
           {memberList}
         </>}
