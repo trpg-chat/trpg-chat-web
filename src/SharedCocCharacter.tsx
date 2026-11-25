@@ -2,9 +2,12 @@ import { useEffect, useId, useState } from 'react'
 import { api, ApiError, describeError } from './api'
 import { CocAttributeRadar } from './CocAttributeRadar'
 import { cocDetailReaderGroups, cocPortraitMaxLength } from './CocCardDetails'
-import { cocCharacterSheet } from './cocCharacterSheet'
-import { cocSkillTotal, customSkillsField, readCocCustomSkills } from './cocCustomSkills'
-import { cocSkillRows } from './cocSkillPoints'
+import { calculateCocDerivedValues, cocCharacterSheet } from './cocCharacterSheet'
+import { cocSkillTotal, customSkillsField, interestBudgetField, occupationPresetField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
+import { useCocOccupations } from './cocOccupationCache'
+import { cocOccupationFormulaAttributes, cocOccupationFormulaField, findCocOccupation, readCocOccupationFormula } from './cocOccupationLibrary'
+import { cocSkillPartsField, cocSkillRows, getCocSkillBase, readCocSkillPoints, readRecordedCocSkillParts, writeCocSkillPoints } from './cocSkillPoints'
+import { isCocCareerSkill } from './CocSkillTable'
 import type { SheetSection, SheetValues } from './characterSheetTypes'
 import { ErrorText } from './ui'
 
@@ -65,7 +68,7 @@ export function CocShareControls({ id, initialToken, onPreview }: {
   return <aside className="personal-card-panel" aria-labelledby={heading}>
     <h4 id={heading}>分享给其他玩家</h4>
     <p className="personal-card-share-status">{token ? '链接分享已开启' : '仅自己可见'}</p>
-    <p className="muted">{id ? '已登录且持链接的玩家可查看已保存的调查员资料、属性、技能、装备和背景。'
+    <p className="muted">{id ? '已登录且持链接的玩家可查看已保存的人物卡。'
       : '保存角色卡后，即可预览访客页面并开启分享。'}</p>
     {token && <input aria-label="角色卡分享链接" readOnly value={shareLink(token)} onFocus={event => event.target.select()} />}
     {id && <div className="personal-card-actions">
@@ -80,12 +83,9 @@ export function CocShareControls({ id, initialToken, onPreview }: {
 }
 
 function savedFields(section: SheetSection, data: SheetValues) {
-  const skills = section.title.endsWith('技能')
   return section.fields.flatMap(field => {
     const value = data[field.key]
-    if (!value) return []
-    const display = skills && field.kind === 'number' ? `${value}%` : value
-    return [{ label: field.label, value: field.options?.find(option => option.value === value)?.label ?? display }]
+    return value?.trim() ? [{ label: field.label, value: field.options?.find(option => option.value === value)?.label ?? value }] : []
   })
 }
 
@@ -95,29 +95,54 @@ export function CocCharacterReader({ card }: { card: SharedCard }) {
   const custom = readCocCustomSkills(data[customSkillsField])
   const [profile, attributes, resources, ...sections] = cocCharacterSheet.sections
   const [equipment, background] = sections.slice(-2)
+  const preset = data[occupationPresetField]
+  const catalog = useCocOccupations(Boolean(preset && preset !== 'custom'))
+  const occupation = findCocOccupation(preset, catalog.occupations)
+  const formula = !preset || preset === 'custom' ? readCocOccupationFormula(data[cocOccupationFormulaField])
+    .filter(term => term.attribute && term.multiplier !== '')
+    .map(term => `${cocOccupationFormulaAttributes.find(attribute => attribute.key === term.attribute)?.label ?? term.attribute} × ${term.multiplier}`)
+    .join(' ＋ ') : ''
+  const points = readCocSkillPoints(data)
+  const totals = writeCocSkillPoints(data, points, false)
+  const derived = calculateCocDerivedValues(totals)
+  const recorded = readRecordedCocSkillParts(data[cocSkillPartsField])
   const skills = cocSkillRows.flatMap(row => {
-    const specialty = row.specialty ? data[row.specialty] : undefined
-    const value = data[row.key]
-    return value ? [{ label: specialty ? `${row.label}：${specialty}` : row.specialty ? row.workbookLabel.replace(/[:：]$/, '') : row.label, value: `${value}%` }] : []
+    const specialty = row.specialty ? data[row.specialty]?.trim() : ''
+    const total = Number(totals[row.key])
+    if (!Number.isSafeInteger(total) || total < 0) return []
+    const [job, growth] = points.parts[row.key]
+    const unknownBreakdown = !Object.hasOwn(recorded, row.key) && (job > 0 || growth > 0)
+    const career = isCocCareerSkill(row, occupation, data) || !unknownBreakdown && job > 0
+    return [{ key: row.key, label: specialty ? `${row.label}：${specialty}` : row.specialty ? row.workbookLabel.replace(/[:：]$/, '') : row.label,
+      career, base: points.bases[row.key] ?? getCocSkillBase(row, data), job: unknownBreakdown ? undefined : job,
+      interest: points.interest[row.key] ?? 0, growth: unknownBreakdown ? undefined : growth, total }]
   })
+  const skillRows = [...skills, ...custom.map(skill => ({
+    key: `custom-${skill.id}`, label: skill.name, career: skill.career, base: skill.base,
+    job: skill.occupation, interest: skill.interest, growth: skill.growth ?? 0, total: cocSkillTotal(skill),
+  }))].sort((left, right) => Number(right.career) - Number(left.career))
+  const jobSpent = skillRows.reduce((sum, row) => sum + (row.job ?? 0), 0)
+  const interestSpent = skillRows.reduce((sum, row) => sum + row.interest, Number(data[presetInterestField]) || 0)
+  const interestBudget = data[interestBudgetField] || derived.interestPoints
   const portrait = data.portrait?.length <= cocPortraitMaxLength && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(data.portrait)
   const groups = [
-    { title: profile.title, fields: [
+    { title: '基础信息', fields: [
       ...savedFields(profile, { ...data, occupation: '', era: '' }),
+      ...(occupation || formula ? [{ label: '职业点数公式', value: occupation?.terms ?? formula }] : []),
+      ...(occupation ? [{ label: '职业信用评级范围', value: occupation.credit.join('–') }] : []),
       ...(data.occupation_notes ? [{ label: '职业备注', value: data.occupation_notes }] : []),
     ] },
-    { title: attributes.title, fields: savedFields(attributes, data) },
-    { title: resources.title, fields: [
-      ...cocCharacterSheet.metrics(data).filter(metric => metric.value), ...savedFields(resources, data),
+    { title: attributes.title, fields: [
+      ...savedFields(attributes, data), ...savedFields(resources, data), ...cocCharacterSheet.metrics(totals).filter(metric => metric.value),
+      ...(data.movement_base ? [{ label: '基础移动率', value: data.movement_base }] : []),
     ] },
-    { title: '技能表', fields: [...skills, ...custom.map(skill => ({ label: skill.name, value: `${cocSkillTotal(skill)}%` })),
-      ...(data.additional_skills ? [{ label: '其他技能备注', value: data.additional_skills }] : [])] },
-    { title: equipment.title, fields: savedFields(equipment, data) },
+    { title: '技能表', fields: data.additional_skills ? [{ label: '其他技能备注', value: data.additional_skills }] : [] },
+    { title: '装备与资产', fields: savedFields(equipment, data) },
     { title: background.title, fields: savedFields(background, data) },
     ...cocDetailReaderGroups(data),
-  ].filter(group => group.fields.length > 0)
+  ].filter(group => group.fields.length > 0 || group.title === '技能表' && skillRows.length > 0)
 
-  return <article className="personal-card-library">
+  return <article className="personal-card-library coc-reader">
     <header className="character-page-heading">
       <p className="muted">CoC 第七版调查员 · 只读</p>
       {portrait && <img className="coc-reader-portrait" src={data.portrait} alt="调查员画像" />}
@@ -135,11 +160,24 @@ export function CocCharacterReader({ card }: { card: SharedCard }) {
       tabIndex={-1} key={group.title} aria-label={group.title}>
       <h2>{group.title}</h2>
       {group.title === attributes.title && <CocAttributeRadar values={data} />}
-      <dl className="personal-card-reader-fields">
+      {group.title === '技能表' && <>
+        <p className="coc-reader-point-summary">已记录职业点 {jobSpent} / {data.occupation_points || '—'}　兴趣点 {interestSpent} / {interestBudget ?? '—'}</p>
+        <div className="coc-skill-scroll" tabIndex={0} role="region" aria-label="只读技能列表">
+          <table className="coc-skill-table">
+            <thead><tr>{['技能', '基础', '职业', '兴趣', '成长', '全值', '半值', '五分之一'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+            <tbody>{skillRows.map(row => <tr key={row.key}>
+              <th scope="row">{row.label}{row.career && <small>本职</small>}</th>
+              <td>{row.base}</td><td>{row.job ?? '—'}</td><td>{row.interest}</td><td>{row.growth ?? '—'}</td>
+              <td className="coc-skill-total">{row.total}</td><td>{Math.floor(row.total / 2)}</td><td>{Math.floor(row.total / 5)}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </>}
+      {group.fields.length > 0 && <dl className="personal-card-reader-fields">
         {group.fields.map((field, fieldIndex) => <div key={`${field.label}-${fieldIndex}`}>
           <dt>{field.label}</dt><dd>{field.value}</dd>
         </div>)}
-      </dl>
+      </dl>}
     </section>)}
   </article>
 }

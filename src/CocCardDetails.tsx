@@ -164,6 +164,34 @@ function RecordEditor({ kind, value, onChange }: { kind: CocRecordKind; value: s
   </div>
 }
 
+const assetKeys = [['asset_transport', '交通工具估值'], ['asset_home', '住所估值'], ['asset_luxuries', '奢侈品估值'], ['asset_securities', '股票或证券估值'], ['asset_other', '其他资产估值']]
+const amountFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
+
+function financeFields(values: SheetValues) {
+  const credit = Number(values.credit_rating || 0)
+  const tierIndex = !Number.isFinite(credit) || credit < 0 || credit > 99 ? -1 : credit === 0 ? 0 : credit < 10 ? 1 : credit < 50 ? 2 : credit < 90 ? 3 : credit < 99 ? 4 : 5
+  const financialTiers = [
+    ['身无分文', 0.5, 0, 100, 0], ['拮据', 1, 10, 100, 1000], ['标准', 2, 50, 200, 5000],
+    ['小康', 5, 500, 500, 40000], ['富裕', 20, 2000, 3000, 250000], ['富豪', 50000, 5000000, 1000000, 1000000000],
+  ] as const
+  const tier = financialTiers.find((_, index) => index === tierIndex)
+  const period = /192\d/.test(values.era ?? '') ? { index: 1 as const, currency: '美元' }
+    : /现代|modern/i.test(values.era ?? '') ? { index: 3 as const, currency: '人民币' } : undefined
+  const multiplier = tierIndex > 0 && tierIndex < 5 ? credit : 1
+  const referenceCash = tier && period ? tier[period.index] * multiplier : undefined
+  const referenceAssets = tier && period ? Number(tier[period.index + 1]) * multiplier : undefined
+  const totalAssets = assetKeys.reduce((sum, [key]) => { const value = Number(values[key]); return sum + (Number.isFinite(value) && value >= 0 ? value : 0) }, 0)
+  const money = (value: number) => amountFormat.format(value)
+  const suffix = tierIndex === 5 ? '+' : ''
+  return {
+    living: tier?.[0],
+    referenceCash: referenceCash === undefined ? undefined : `${money(referenceCash)} ${period?.currency}`,
+    referenceAssets: referenceAssets === undefined ? undefined : `${money(referenceAssets)}${suffix} ${period?.currency}`,
+    totalAssets: money(totalAssets),
+    remaining: referenceAssets === undefined ? undefined : `${money(referenceAssets - totalAssets)}${suffix}`,
+  }
+}
+
 export function CocCardDetails({ values, updateValue }: { values: SheetValues; updateValue: ChangeValue }) {
   function text(key: string, label: string) {
     return <CocLongTextField key={key} label={label} value={values[key] ?? ''} onChange={value => updateValue(key, value)} />
@@ -177,32 +205,17 @@ export function CocCardDetails({ values, updateValue }: { values: SheetValues; u
     return <RecordEditor kind={kind} value={values[key] ?? ''} onChange={value => updateValue(key, value)} />
   }
   const derived = calculateCocDerivedValues(values)
-  const credit = Number(values.credit_rating || 0)
-  const tierIndex = !Number.isFinite(credit) || credit < 0 || credit > 99 ? -1 : credit === 0 ? 0 : credit < 10 ? 1 : credit < 50 ? 2 : credit < 90 ? 3 : credit < 99 ? 4 : 5
-  const financialTiers = [
-    ['身无分文', 0.5, 0, 100, 0], ['拮据', 1, 10, 100, 1000], ['标准', 2, 50, 200, 5000],
-    ['小康', 5, 500, 500, 40000], ['富裕', 20, 2000, 3000, 250000], ['富豪', 50000, 5000000, 1000000, 1000000000],
-  ] as const
-  const tier = financialTiers.find((_, index) => index === tierIndex)
-  const living = tier?.[0] ?? '—'
-  const period = /192\d/.test(values.era ?? '') ? { index: 1 as const, currency: '美元' }
-    : /现代|modern/i.test(values.era ?? '') ? { index: 3 as const, currency: '人民币' } : undefined
-  const multiplier = tierIndex > 0 && tierIndex < 5 ? credit : 1
-  const referenceCash = tier && period ? tier[period.index] * multiplier : undefined
-  const referenceAssets = tier && period ? Number(tier[period.index + 1]) * multiplier : undefined
-  const money = (value: number) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(value)
-  const assetKeys = [['asset_transport', '交通工具估值'], ['asset_home', '住所估值'], ['asset_luxuries', '奢侈品估值'], ['asset_securities', '股票或证券估值'], ['asset_other', '其他资产估值']]
-  const totalAssets = assetKeys.reduce((sum, [key]) => { const value = Number(values[key]); return sum + (Number.isFinite(value) && value >= 0 ? value : 0) }, 0)
+  const finance = financeFields(values)
   return <section className="coc-card-details" aria-label="装备、资产与经历">
     <h3>装备与资产</h3>
-    <dl className="coc-detail-facts"><div><dt>信用评级</dt><dd>{values.credit_rating || '0'}%</dd></div><div><dt>生活水平</dt><dd>{living}</dd></div>
+    <dl className="coc-detail-facts"><div><dt>信用评级</dt><dd>{values.credit_rating || '0'}%</dd></div><div><dt>生活水平</dt><dd>{finance.living ?? '—'}</dd></div>
       <div><dt>伤害加值</dt><dd>{derived.damageBonus ?? '—'}</dd></div><div><dt>体格</dt><dd>{derived.build ?? '—'}</dd></div><div><dt>闪避</dt><dd>{values.dodge || (derived.dodgeBase ?? '—')}%</dd></div></dl>
-    <dl className="coc-detail-facts"><div><dt>参考现金</dt><dd>{referenceCash === undefined ? '—' : `${money(referenceCash)} ${period?.currency}`}</dd></div>
-      <div><dt>参考资产</dt><dd>{referenceAssets === undefined ? '—' : `${money(referenceAssets)}${tierIndex === 5 ? '+' : ''} ${period?.currency}`}</dd></div></dl>
+    <dl className="coc-detail-facts"><div><dt>参考现金</dt><dd>{finance.referenceCash ?? '—'}</dd></div>
+      <div><dt>参考资产</dt><dd>{finance.referenceAssets ?? '—'}</dd></div></dl>
     <div className="coc-detail-grid">{input('cash', '起始现金')}{input('spending_level', '日常开销')}{input('currency', '货币单位')}{input('exchange_rate', '自定义汇率（每 1 美元折合）', true)}
       {text('assets', '资产与财产')}{text('equipment', '随身装备与物品')}</div>
     <details><summary>其他资产及随身物品明细</summary><div className="coc-detail-grid">{assetKeys.map(([key, label]) => input(key, label, true))}</div>
-      <dl className="coc-detail-facts"><div><dt>资产合计</dt><dd>{money(totalAssets)}</dd></div><div><dt>剩余资产值</dt><dd>{referenceAssets === undefined ? '—' : `${money(referenceAssets - totalAssets)}${tierIndex === 5 ? '+' : ''}`}</dd></div></dl>
+      <dl className="coc-detail-facts"><div><dt>资产合计</dt><dd>{finance.totalAssets}</dd></div><div><dt>剩余资产值</dt><dd>{finance.remaining ?? '—'}</dd></div></dl>
       <p className="coc-detail-hint">参考金额按 1920 年代美元或现代人民币计算；其他时代可自行填写金额、币种及汇率。</p>{records('item')}</details>
     <details><summary>战斗与武器</summary>{text('weapons', '武器记录')}<div className="coc-detail-grid">{input('ammo_initial', '起始弹药', true, true)}</div><p className="coc-detail-hint">徒手斗殴基础伤害 1D3 + DB；枪械通常不加 DB。可手动补充武器与战斗记录。</p>{records('combat')}</details>
     <details><summary>护甲（可选）</summary><div className="coc-detail-grid">{input('armor_type', '护甲类型')}{input('armor_base', '基础护甲值', true, true)}{input('armor_coverage', '护甲覆盖部位')}</div></details>
@@ -218,9 +231,13 @@ export function CocCardDetails({ values, updateValue }: { values: SheetValues; u
 
 /** Extra saved fields for the existing reader; legacy template fields stay in their original groups. */
 export function cocDetailReaderGroups(values: SheetValues): { title: string; fields: { label: string; value: string }[] }[] {
-  const fields = ([['currency', '货币单位'], ['exchange_rate', '自定义汇率'], ['asset_transport', '交通工具估值'], ['asset_home', '住所估值'], ['asset_luxuries', '奢侈品估值'], ['asset_securities', '股票或证券估值'], ['asset_other', '其他资产估值'], ['armor_type', '护甲类型'], ['armor_base', '基础护甲值'], ['armor_coverage', '护甲覆盖部位'], ['ammo_initial', '起始弹药'], ['mythos_effects', '神话知识与长期影响']])
+  const finance = financeFields(values)
+  const financeSummary = [['生活水平', finance.living], ['参考现金', finance.referenceCash], ['参考资产', finance.referenceAssets],
+    ['资产合计', assetKeys.some(([key]) => values[key]?.trim()) ? finance.totalAssets : undefined], ['剩余资产值', finance.remaining]]
+    .flatMap(([label, value]) => label && value ? [{ label, value }] : [])
+  const fields = ([['currency', '货币单位'], ['exchange_rate', '自定义汇率'], ...assetKeys, ['armor_type', '护甲类型'], ['armor_base', '基础护甲值'], ['armor_coverage', '护甲覆盖部位'], ['ammo_initial', '起始弹药']])
     .flatMap(([key, label]) => values[key]?.trim() ? [{ label, value: values[key] }] : [])
-  const groups = [{ title: '补充装备与资产', fields }]
+  const groups = [{ title: '补充装备与资产', fields: [...fields, ...financeSummary] }]
   for (const kind of Object.keys(recordDefinitions) as CocRecordKind[]) {
     const definition = recordDefinitions[kind]
     const raw = values[cocRecordField(kind)]
@@ -231,6 +248,12 @@ export function cocDetailReaderGroups(values: SheetValues): { title: string; fie
       value: (definition.fields as readonly RecordField[]).filter(([key]) => key !== definition.name && record[key]?.trim())
         .map(([key, label]) => `${label}：${record[key]}`).join('\n') || '未填写详情',
     })) : [{ label: definition.title, value: raw }] })
+  }
+  if (values.mythos_effects?.trim()) {
+    const field = { label: '神话知识与长期影响', value: values.mythos_effects }
+    const mythos = groups.find(group => group.title === recordDefinitions.mythos.title)
+    if (mythos) mythos.fields.unshift(field)
+    else groups.push({ title: '神话相关', fields: [field] })
   }
   return groups.filter(group => group.fields.length)
 }

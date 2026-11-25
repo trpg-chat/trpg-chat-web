@@ -32,7 +32,7 @@
 .coc-portrait-image > span { color: var(--muted-foreground, #786756); font-size: 12px; }
 .coc-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .coc-detail-actions button { font-size: 12px; }
-.coc-text-drawer { position: fixed; inset: 0; margin: 0 0 0 auto; width: min(100%, 520px); max-width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-left: 1px solid var(--border, #dfd0bb); padding: 0; background: var(--background, #fcf7ed); color: var(--foreground, #33271f); }
+.coc-text-drawer { position: fixed; inset: 0; margin: 0 0 0 auto; width: min(100%, 520px); max-width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-left: 1px solid var(--border, #dfd0bb); padding: 0; background: var(--builder-paper, #fcf7ed); color: var(--foreground, #33271f); }
 .coc-text-drawer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .coc-text-drawer::backdrop { background: #30251d65; }
 .coc-text-drawer header, .coc-text-drawer footer { display: flex; align-items: center; gap: 10px; padding: 14px 16px; }

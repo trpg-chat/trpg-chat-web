@@ -68,6 +68,14 @@ function numbers(value?: string): Record<string, number> {
   return Object.fromEntries(Object.entries(object(value)).filter(([key, number]) => skillKeys.has(key) && nonnegative(number))) as Record<string, number>
 }
 
+export function readRecordedCocSkillParts(value?: string): Record<string, [number, number]> {
+  const parts: Record<string, [number, number]> = {}
+  for (const [key, entry] of Object.entries(object(value))) {
+    if (skillKeys.has(key) && Array.isArray(entry) && entry.length === 2 && entry.every(nonnegative)) parts[key] = [entry[0], entry[1]]
+  }
+  return parts
+}
+
 export function getCocSkillBase(skill: CocSkillRow, values: SheetValues): number {
   if (skill.key === 'dodge') return Math.floor((entered(values.dex) ?? 0) / 2)
   if (skill.key === 'language_own') return entered(values.edu) ?? 0
@@ -83,12 +91,10 @@ export function readCocSkillPoints(values: SheetValues, savedData?: SheetValues)
   const interest = numbers(source[interestField])
   delete interest.credit_rating
   delete interest.cthulhu_mythos
-  const storedParts = object(source[cocSkillPartsField])
+  const storedParts = readRecordedCocSkillParts(source[cocSkillPartsField])
   const parts: Record<string, [number, number]> = {}
   for (const skill of cocSkillRows) {
-    const saved = storedParts[skill.key]
-    if (Array.isArray(saved) && saved.length === 2 && saved.every(nonnegative)) parts[skill.key] = [saved[0], saved[1]]
-    else parts[skill.key] = [0, 0]
+    parts[skill.key] = storedParts[skill.key] ?? [0, 0]
   }
   const occupied = Object.values(parts).reduce((sum, [occupation]) => sum + occupation, 0)
   const budget = entered(source.occupation_points)
@@ -99,7 +105,7 @@ export function readCocSkillPoints(values: SheetValues, savedData?: SheetValues)
     if (total === undefined) continue
     const personal = interest[key] ?? 0
     const base = bases[key] ?? getCocSkillBase(skill, source)
-    if (Array.isArray(storedParts[key]) && storedParts[key].length === 2 && storedParts[key].every(nonnegative)) {
+    if (storedParts[key]) {
       const [occupation, growth] = parts[key]
       if (base + occupation + growth + personal !== total && total >= occupation + personal) {
         // A campaign or older client may update the canonical total without knowing authoring metadata.
