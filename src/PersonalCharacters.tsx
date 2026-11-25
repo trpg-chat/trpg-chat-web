@@ -324,7 +324,8 @@ function BuiltinEditor({ system, card, saved }: {
       <CocCharacterReader card={card} />
     </div>}
     <div hidden={previewing} className={coc ? 'personal-card-editor-layout' : undefined}>
-      <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard}>
+      <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard}
+        actionsClassName={coc ? 'personal-card-save-actions' : undefined}>
         <h3>{coc ? card ? '编辑调查员' : '新建调查员' : template.title}</h3>
         {!coc && <p className="muted">当前生命、消耗与临时状态在团务的「场次状态」中记录。</p>}
         {coc ? <div className="personal-card-coc-profile">
