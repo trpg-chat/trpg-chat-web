@@ -118,7 +118,7 @@ export const cocCharacterSheet: CharacterTemplate = {
       ],
     },
     {
-      title: '基本属性',
+      title: '基础属性',
       fields: [
         characteristic('str', '力量 STR'), characteristic('con', '体质 CON'),
         characteristic('siz', '体型 SIZ'), characteristic('dex', '敏捷 DEX'),
@@ -226,7 +226,6 @@ export const cocCharacterSheet: CharacterTemplate = {
       { label: '移动率 MOV（含年龄）', value: display(derived.move) },
       { label: '体格 Build', value: display(derived.build) },
       { label: '伤害加值 DB', value: display(derived.damageBonus) },
-      { label: '个人兴趣点 INT × 2', value: display(derived.interestPoints) },
     ]
   },
 }

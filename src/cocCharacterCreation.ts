@@ -2,6 +2,7 @@ import type { AbilityRoll, CareerPreset, CharacterCreation } from './characterCr
 import type { SheetValues } from './characterSheetTypes'
 import { cocOccupations, extraOccupationSkills, type Occupation, type OccupationAttribute } from './cocOccupations'
 import { calculateCocDerivedValues, cocCharacterSheet } from './cocCharacterSheet'
+import { customSkillsField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
 
 // Chaosium, Call of Cthulhu Keeper Rulebook (7th edition), pp. 30–41.
 // Use the Keeper Rulebook occupation table consistently: the Investigator Handbook
@@ -54,7 +55,11 @@ function allocateSkills(occupation: Occupation, values: SheetValues, occupationP
   if (occupationPoints === undefined || interestPoints === undefined) {
     return { reason: '请先填写年龄调整后的教育、智力及职业公式所需属性。' }
   }
-  if (occupationPoints < creditMinimum) return { reason: '职业技能点不足以达到该职业的信用评级下限。' }
+  const customSkills = readCocCustomSkills(values[customSkillsField])
+  const availableOccupation = occupationPoints - customSkills.reduce((sum, skill) => sum + skill.occupation, 0)
+  const availableInterest = interestPoints - customSkills.reduce((sum, skill) => sum + skill.interest, 0)
+  if (availableOccupation < creditMinimum) return { reason: '剩余职业技能点不足以达到信用评级下限。' }
+  if (availableInterest < 0) return { reason: '自定义技能的兴趣加点超过可用总额。' }
   const hasSkillEdits = skillFields.some(field => {
     const value = values[field.key]?.trim()
     const base = dynamicBases[field.key] ?? field.defaultValue ?? ''
@@ -73,10 +78,10 @@ function allocateSkills(occupation: Occupation, values: SheetValues, occupationP
     return { reason: '请先填写年龄调整后的敏捷，用于计算闪避基础值。' }
   }
   const totals = { ...bases, credit_rating: creditMinimum }
-  const unspentOccupation = distribute(occupationPoints - creditMinimum, occupation.allocation, totals)
-  const unspentInterest = distribute(interestPoints, interestSkills, totals)
+  const unspentOccupation = distribute(availableOccupation - creditMinimum, occupation.allocation, totals)
+  const unspentInterest = distribute(availableInterest, interestSkills, totals)
   if (unspentOccupation || unspentInterest) return { reason: '推荐技能达到 99%，请按团规手动分配剩余点。' }
-  const patch: SheetValues = { ...occupation.specialties }
+  const patch: SheetValues = { ...occupation.specialties, [presetInterestField]: String(availableInterest) }
   const extraSkills: string[] = []
   for (const [key, value] of Object.entries(totals)) {
     if (value <= bases[key]) continue
@@ -85,7 +90,7 @@ function allocateSkills(occupation: Occupation, values: SheetValues, occupationP
     else patch[key] = String(value)
   }
   if (extraSkills.length) patch.additional_skills = extraSkills.join('\n')
-  return { patch, summary: `职业技能点 ${occupationPoints}（含信用评级 ${creditMinimum}） · 个人兴趣点 ${interestPoints}` }
+  return { patch, summary: `职业技能点 ${availableOccupation}（含信用评级 ${creditMinimum}） · 个人兴趣点 ${availableInterest}` }
 }
 
 const attributeNames: Record<OccupationAttribute, string> = { app: '外貌', dex: '敏捷', pow: '意志', str: '力量' }

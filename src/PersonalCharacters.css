@@ -81,3 +81,44 @@
 .personal-card-legacy-values > div { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; }
 .personal-card-legacy-values dt { color: var(--muted-foreground); }
 .personal-card-legacy-values dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.personal-card-editor-layout:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.personal-card-editor-layout > * { min-width: 0; }
+.personal-card-panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+}
+.personal-card-panel :is(h2, h4) { margin: 0; font-size: 16px; }
+.personal-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.personal-card-skill-heading > .field { flex: 1 1 160px; }
+.personal-card-skill-heading { align-items: end; }
+.personal-card-skill-heading .checkbox-field { min-height: 40px; }
+.personal-card-custom-skill { display: grid; gap: 8px; margin: 0; padding: 10px; min-width: 0; border: 1px solid var(--border); border-radius: 6px; }
+.personal-card-custom-skill legend { padding-inline: 4px; }
+.personal-card-skill-points, .personal-card-attributes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.personal-card-skill-points .personal-card-metrics { grid-template-columns: minmax(0, 1fr); align-content: center; }
+.personal-card-interest { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.personal-card-share-status { padding: 8px 10px; background: var(--muted); border-radius: 6px; font-weight: 650; }
+.personal-card-reader-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px 16px; margin: 0; }
+.personal-card-reader-fields > div { min-width: 0; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.personal-card-reader-fields dt { color: var(--muted-foreground); }
+.personal-card-reader-fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.personal-card-library .character-page-heading :is(h1, p) { overflow-wrap: anywhere; }
+a.personal-card-back { text-decoration: none; }
+
+@media (max-width: 640px) {
+  .personal-card-editor-layout:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 450px) {
+  .personal-card-skill-points, .personal-card-attributes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

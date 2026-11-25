@@ -5,6 +5,7 @@ import { Auth } from './Auth'
 import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
 import { PersonalCharacters } from './PersonalCharacters'
+import { SharedCocCharacter, sharedCharacterFromUrl } from './SharedCocCharacter'
 import { Avatar, ErrorText, Logo } from './ui'
 import { Announcements } from './Announcements'
 import { NotificationInbox } from './NotificationInbox'
@@ -51,6 +52,7 @@ export function App() {
   const [inviteError, setInviteError] = useState('')
   const [reset, setReset] = useState(() => initialParam('reset'))
   const [loginNotice, setLoginNotice] = useState('')
+  const [sharedCharacter] = useState(sharedCharacterFromUrl)
 
   async function authenticated(account: User) {
     if (invite) {
@@ -91,6 +93,7 @@ export function App() {
   if (error) return <main className="boot-screen"><Logo /><ErrorText error={error} /><button className="button primary" onClick={loadUser}>重新连接</button></main>
   if (reset || !user) return <Auth reset={reset} invite={invite} loginNotice={loginNotice} onAuthenticated={authenticated}
     onClearReset={() => { setReset(null); removeParam('reset'); setUser(null) }} />
+  if (sharedCharacter !== null) return <SharedCocCharacter token={sharedCharacter} />
   return <Workspace user={user} setUser={setUser} invite={invite} inviteError={inviteError}
     passwordChanged={() => { setLoginNotice('密码已修改，请使用新密码重新登录。'); setUser(null) }}
     clearInvite={() => { setInvite(null); setInviteError(''); removeParam('invite') }} />

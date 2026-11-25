@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { AbilityRoll, CareerPreset, CharacterCreation } from './characterCreationTypes'
 import type { CharacterTemplate, SheetValues } from './characterSheetTypes'
 import { Field } from './ui'
+import { presetInterestField } from './cocCustomSkills'
 
 const pointCosts = [0, 1, 2, 3, 4, 5, 7, 9]
 const LEVEL_ONE_BASELINE = ['maxHitPoints', 'hitDice']
@@ -79,6 +80,7 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   const fields = template.sections.flatMap(section => section.fields)
   const diff = fields.filter(field => proposed[field.key] !== (values[field.key] ?? ''))
   const patch = Object.fromEntries(diff.map(field => [field.key, proposed[field.key]]))
+  if (Object.hasOwn(allocatedSkills, presetInterestField)) patch[presetInterestField] = allocatedSkills[presetInterestField]
   const skillCount = profession?.skillCount ?? 0
   const skillChoicesIncomplete = skills.length > 0 && skills.length !== skillCount
   const invalid = (pointBuy && pointsSpent > 27) || incompleteBoosts || skillChoicesIncomplete
