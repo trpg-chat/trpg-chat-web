@@ -12,14 +12,16 @@ const headings: Record<AuthMode, string> = {
   reset: '设置新密码',
 }
 
-export function Auth({ reset, invite, onAuthenticated, onClearReset }: {
+export function Auth({ reset, invite, loginNotice, onAuthenticated, onClearReset }: {
   reset: string | null
   invite: string | null
+  loginNotice: string
   onAuthenticated: (user: User) => Promise<void>
   onClearReset: () => void
 }) {
   const [mode, setMode] = useState<AuthMode>(reset ? 'reset' : 'login')
   const [notice, setNotice] = useState('')
+  const visibleNotice = notice || (mode === 'login' ? loginNotice : '')
 
   function change(next: AuthMode) {
     setNotice('')
@@ -71,7 +73,7 @@ export function Auth({ reset, invite, onAuthenticated, onClearReset }: {
           <div className="mobile-logo"><Logo /></div>
           <h2>{headings[mode]}</h2>
           <p className="auth-intro">{invite && (mode === 'login' || mode === 'register') ? '登录或注册后将自动加入受邀服务器。' : mode === 'login' ? '登录后继续和同伴聊天。' : mode === 'register' ? '创建账号后即可建立或加入服务器。' : mode === 'forgot' ? '输入账号邮箱以请求重置链接。' : '为你的账号创建一个新密码。'}</p>
-          {notice && <p className="notice" role="status">{notice}</p>}
+          {visibleNotice && <p className="notice" role="status">{visibleNotice}</p>}
           <ActionForm key={mode} onSubmit={submit} onDone={() => {}} submitLabel={({
             login: '登录', register: '创建账号', forgot: '发送重置链接', reset: '更新密码',
           })[mode]}>

@@ -1,5 +1,5 @@
-import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
 import { Chat } from './Chat'
@@ -50,6 +50,7 @@ export function App() {
   const [invite, setInvite] = useState(() => initialParam('invite')?.trim() || null)
   const [inviteError, setInviteError] = useState('')
   const [reset, setReset] = useState(() => initialParam('reset'))
+  const [loginNotice, setLoginNotice] = useState('')
 
   async function authenticated(account: User) {
     if (invite) {
@@ -67,6 +68,7 @@ export function App() {
         setInviteError(describeError(error))
       }
     }
+    setLoginNotice('')
     setUser(account)
   }
 
@@ -87,8 +89,10 @@ export function App() {
 
   if (loading) return <main className="boot-screen"><Logo /><p>正在连接营火…</p></main>
   if (error) return <main className="boot-screen"><Logo /><ErrorText error={error} /><button className="button primary" onClick={loadUser}>重新连接</button></main>
-  if (reset || !user) return <Auth reset={reset} invite={invite} onAuthenticated={authenticated} onClearReset={() => { setReset(null); removeParam('reset'); setUser(null) }} />
+  if (reset || !user) return <Auth reset={reset} invite={invite} loginNotice={loginNotice} onAuthenticated={authenticated}
+    onClearReset={() => { setReset(null); removeParam('reset'); setUser(null) }} />
   return <Workspace user={user} setUser={setUser} invite={invite} inviteError={inviteError}
+    passwordChanged={() => { setLoginNotice('密码已修改，请使用新密码重新登录。'); setUser(null) }}
     clearInvite={() => { setInvite(null); setInviteError(''); removeParam('invite') }} />
 }
 
@@ -135,12 +139,13 @@ function useKeyboardViewport(workspace: { current: HTMLElement | null }) {
   }, [workspace])
 }
 
-function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
+function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordChanged }: {
   user: User
-  setUser: (user: User | null) => void
+  setUser: Dispatch<SetStateAction<User | null>>
   invite: string | null
   inviteError: string
   clearInvite: () => void
+  passwordChanged: () => void
 }) {
   const [servers, setServers] = useState<Server[]>([])
   const [serverId, setServerId] = useState<number | null>(() => initialId('server'))
@@ -617,9 +622,11 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
             <a className="nav-home" href="/help/"><BookOpen size={17} aria-hidden="true" />使用说明</a>
           </div>
           <footer className="account-bar">
-            <button className="account" aria-label="编辑个人资料" onClick={() => showDialog({ type: 'profile' })}>
+            <button className="account" aria-label="编辑个人资料" onClick={() => showDialog({ type: 'user-settings' })}>
               <Avatar name={user.name} url={user.avatarUrl} online /><span><strong>{user.name}</strong><small>个人资料</small></span>
             </button>
+            <button type="button" className="icon-button account-settings-button" aria-label="用户设置" title="用户设置"
+              onClick={() => showDialog({ type: 'user-settings' })}><Settings size={18} /></button>
             <details className="server-menu account-menu">
               <summary className="icon-button" aria-label="账号操作" title="账号操作"><Ellipsis size={18} /></summary>
               <div className="drop-menu">
@@ -719,12 +726,12 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
           {memberList}
         </>}
       </aside>}
-      {!characterPage && openDialog && <ManageDialog dialog={openDialog} close={() => setDialog(null)} user={user} invite={invite}
+      {!characterPage && openDialog && <ManageDialog dialog={openDialog} close={() => setDialog(null)} user={user} compact={compact} invite={invite}
         fetchServer={fetchServer} refreshList={refreshList} selectServer={selectServer} selectChannel={selectChannel}
         setUser={updated => {
-          setUser(updated)
+          setUser(current => current?.id === updated.id ? updated : current)
           refreshSelectedServer()
-        }} clearInvite={clearInvite} onMessage={setChangedMessage} notify={setNotice} />}
+        }} passwordChanged={passwordChanged} clearInvite={clearInvite} onMessage={setChangedMessage} notify={setNotice} />}
       {notice && <p role="status" className="toast">{notice}</p>}
     </main>
   </>)
