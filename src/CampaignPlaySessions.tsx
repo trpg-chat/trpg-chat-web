@@ -4,6 +4,7 @@ import { initialPlayState, playFields, type PlaySystem } from './characterPlaySt
 import type { SheetValues } from './characterSheetTypes'
 import { ErrorText, Field } from './ui'
 import { PlayCharacterChecks } from './PlayCharacterChecks'
+import { CampaignSkillMarks, type CampaignSkillMark } from './CampaignSkillMarks'
 import './CampaignPlaySessions.css'
 
 interface PlaySession { id: number; startedAt: string; endedAt: string | null }
@@ -28,6 +29,7 @@ export function CampaignPlaySessions({ channelId, started, canManage, revision, 
   const path = `/channels/${channelId}/campaign/play-sessions`
   const [sessions, setSessions] = useState<PlaySession[] | null>(null)
   const [cards, setCards] = useState<OwnCharacter[] | null>(null)
+  const [skillMarks, setSkillMarks] = useState<CampaignSkillMark[] | null>(null)
   const [sessionId, setSessionId] = useState<number | null>(null)
   const [characterId, setCharacterId] = useState<number | null>(null)
   const [records, setRecords] = useState<{ sessionId: number; rows: PlayCharacter[] } | null>(null)
@@ -47,10 +49,12 @@ export function CampaignPlaySessions({ channelId, started, canManage, revision, 
     void Promise.all([
       api<PlaySession[]>(path, 'GET', undefined, request.signal),
       api<OwnCharacter[]>('/characters', 'GET', undefined, request.signal),
-    ]).then(([nextSessions, nextCards]) => {
+      api<CampaignSkillMark[]>(`${path}/skill-marks`, 'GET', undefined, request.signal),
+    ]).then(([nextSessions, nextCards, nextSkillMarks]) => {
       if (request.signal.aborted) return
       setSessions(nextSessions)
       setCards(nextCards.filter(card => card.system === 'COC7' || card.system === 'DND2024'))
+      setSkillMarks(nextSkillMarks)
       setSessionId(current => current !== null && nextSessions.some(item => item.id === current) ? current : nextSessions[0]?.id ?? null)
       setError('')
     }).catch(cause => { if (!request.signal.aborted) setError(describeError(cause)) })
@@ -107,8 +111,9 @@ export function CampaignPlaySessions({ channelId, started, canManage, revision, 
       if (!alive.current) return
       setSessions(next)
       if (action === 'start') { setSessionId(next.find(item => !item.endedAt)?.id ?? next[0]?.id ?? null); setCharacterId(null) }
+      else if (endingId !== undefined) setSessionId(endingId)
       setConfirmEnd(null)
-      setNotice(action === 'start' ? '新场次已开始，请选择本场使用的角色卡。' : '场次已结束，已保存的状态可在历史场次中查看。')
+      setNotice(action === 'start' ? '新场次已开始，请选择本场使用的角色卡。' : '场次已结束，已保存的状态和本场成长清单可在历史场次中查看。')
       setRefresh(current => current + 1)
     } catch (cause) { if (alive.current) setError(describeError(cause)) }
     finally { if (alive.current) setPending(false) }
@@ -123,8 +128,9 @@ export function CampaignPlaySessions({ channelId, started, canManage, revision, 
       const value = cleaned[field.key]
       if (field.kind === 'number' && value) {
         const number = Number(value)
-        if (!Number.isSafeInteger(number) || (field.min !== undefined && number < field.min) || (field.max !== undefined && number > field.max)) {
-          setError(`请输入范围内的整数作为「${field.label}」`); return
+        const validNumber = field.key === 'cash_current' ? /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(number) : Number.isSafeInteger(number)
+        if (!validNumber || (field.min !== undefined && number < field.min) || (field.max !== undefined && number > field.max)) {
+          setError(`请输入范围内的${field.key === 'cash_current' ? '金额（最多两位小数）' : '整数'}作为「${field.label}」`); return
         }
         cleaned[field.key] = String(number)
       }
@@ -190,7 +196,7 @@ export function CampaignPlaySessions({ channelId, started, canManage, revision, 
 
   return <section className="campaign-play-sessions" aria-label="场次角色状态">
     <h3>场次角色状态</h3>
-    <p className="muted">每个场次独立记录你的生命、理智与剩余资源，仅自己可见。开始或暂停跑团不会重置场次；新场次从角色卡基础数值预填。</p>
+    <p className="muted">每个团及场次独立记录你的当前生命、理智、护甲、移动率、现金与弹药等资源，仅自己可见。开始或暂停跑团不会重置场次；新场次从角色卡初始值预填，保存当前状态不会改动人物卡。</p>
     <ErrorText error={error} />
     {notice && <p role="status">{notice}</p>}
     <div className="campaign-actions">
@@ -211,6 +217,7 @@ export function CampaignPlaySessions({ channelId, started, canManage, revision, 
         {sessions.map(item => <option key={item.id} value={item.id}>{item.endedAt ? '历史 · ' : '进行中 · '}{sessionTime(item.startedAt)}</option>)}
       </select></Field>
       {selectedSession?.endedAt && <p className="muted">本场已于 {sessionTime(selectedSession.endedAt)} 结束，以下为已保存的历史状态。</p>}
+      {ruleSystem === 'COC7' && selectedSession && <CampaignSkillMarks marks={skillMarks} sessionId={selectedSession.id} ended={readOnly} />}
       {!rows && !error && <p className="muted" role="status">正在读取本场角色状态…</p>}
       {rows && cards && <>
         <Field label={readOnly ? '本场角色' : '选择本场使用的角色卡'}><select value={characterId !== null && choices.some(item => item.id === characterId) ? characterId : ''} disabled={pending} onChange={event => { setCharacterId(event.target.value ? Number(event.target.value) : null); setError(''); setNotice('') }}>
@@ -243,7 +250,7 @@ export function CampaignPlaySessions({ channelId, started, canManage, revision, 
               {readOnly ? <div className="play-state-value"><span>{field.label}</span><p>{field.kind === 'select' ? field.options?.find(option => option.value === values[field.key])?.label ?? values[field.key] ?? '—' : values[field.key] || '—'}</p></div> : <Field label={field.label}>
                 {field.kind === 'select' ? <select value={values[field.key] ?? ''} onChange={event => update(field.key, event.target.value)}>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
                   : field.kind === 'textarea' ? <textarea value={values[field.key] ?? ''} rows={3} maxLength={4000} onChange={event => update(field.key, event.target.value)} />
-                    : <input type={field.kind === 'number' ? 'number' : 'text'} value={values[field.key] ?? ''} min={field.min} max={field.max} step={field.kind === 'number' ? 1 : undefined} maxLength={4000} onChange={event => update(field.key, event.target.value)} />}
+                    : <input type={field.kind === 'number' ? 'number' : 'text'} value={values[field.key] ?? ''} min={field.min} max={field.max} step={field.kind === 'number' ? field.key === 'cash_current' ? 0.01 : 1 : undefined} maxLength={4000} onChange={event => update(field.key, event.target.value)} />}
               </Field>}
             </div>)}
           </fieldset>

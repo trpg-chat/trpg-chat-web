@@ -11,6 +11,7 @@ export interface CocCustomSkill {
   base: number
   occupation: number
   interest: number
+  growth?: number
   career: boolean
 }
 
@@ -25,7 +26,7 @@ export function readCocCustomSkills(value?: string): CocCustomSkill[] {
 }
 
 export function cocSkillTotal(skill: CocCustomSkill) {
-  return skill.base + skill.occupation + skill.interest
+  return skill.base + skill.occupation + skill.interest + (skill.growth ?? 0)
 }
 
 export function readCocInterestAllocations(value?: string): Record<string, number> {

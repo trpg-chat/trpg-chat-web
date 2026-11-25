@@ -1,7 +1,10 @@
 import { useEffect, useId, useState } from 'react'
 import { api, ApiError, describeError } from './api'
+import { CocAttributeRadar } from './CocAttributeRadar'
+import { cocDetailReaderGroups, cocPortraitMaxLength } from './CocCardDetails'
 import { cocCharacterSheet } from './cocCharacterSheet'
 import { cocSkillTotal, customSkillsField, readCocCustomSkills } from './cocCustomSkills'
+import { cocSkillRows } from './cocSkillPoints'
 import type { SheetSection, SheetValues } from './characterSheetTypes'
 import { ErrorText } from './ui'
 
@@ -92,24 +95,35 @@ export function CocCharacterReader({ card }: { card: SharedCard }) {
   const custom = readCocCustomSkills(data[customSkillsField])
   const [profile, attributes, resources, ...sections] = cocCharacterSheet.sections
   const [equipment, background] = sections.slice(-2)
+  const skills = cocSkillRows.flatMap(row => {
+    const specialty = row.specialty ? data[row.specialty] : undefined
+    const value = data[row.key]
+    return value ? [{ label: specialty ? `${row.label}：${specialty}` : row.specialty ? row.workbookLabel.replace(/[:：]$/, '') : row.label, value: `${value}%` }] : []
+  })
+  const portrait = data.portrait?.length <= cocPortraitMaxLength && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(data.portrait)
   const groups = [
-    { title: profile.title, fields: savedFields(profile, { ...data, occupation: '', era: '' }) },
+    { title: profile.title, fields: [
+      ...savedFields(profile, { ...data, occupation: '', era: '' }),
+      ...(data.occupation_notes ? [{ label: '职业备注', value: data.occupation_notes }] : []),
+    ] },
     { title: attributes.title, fields: savedFields(attributes, data) },
     { title: resources.title, fields: [
       ...cocCharacterSheet.metrics(data).filter(metric => metric.value), ...savedFields(resources, data),
     ] },
-    ...sections.slice(0, -2).map(section => ({ title: section.title, fields: savedFields(section, data) })),
-    { title: '自定义技能', fields: custom.map(skill => ({ label: skill.name, value: `${cocSkillTotal(skill)}%` })) },
+    { title: '技能表', fields: [...skills, ...custom.map(skill => ({ label: skill.name, value: `${cocSkillTotal(skill)}%` })),
+      ...(data.additional_skills ? [{ label: '其他技能备注', value: data.additional_skills }] : [])] },
     { title: equipment.title, fields: savedFields(equipment, data) },
     { title: background.title, fields: savedFields(background, data) },
+    ...cocDetailReaderGroups(data),
   ].filter(group => group.fields.length > 0)
 
   return <article className="personal-card-library">
     <header className="character-page-heading">
       <p className="muted">CoC 第七版调查员 · 只读</p>
+      {portrait && <img className="coc-reader-portrait" src={data.portrait} alt="调查员画像" />}
       <h1>{name}</h1>
       {(data.occupation || data.era) && <p>{[data.occupation, data.era].filter(Boolean).join(' · ')}</p>}
-      <nav className="personal-card-actions" aria-label="角色卡分区">
+      <nav className="personal-card-actions coc-reader-nav" aria-label="角色卡分区">
         {groups.map((group, index) => <button className="button subtle" type="button" key={group.title} onClick={() => {
           const section = document.getElementById(`${prefix}-${index}`)
           section?.focus({ preventScroll: true })
@@ -120,8 +134,9 @@ export function CocCharacterReader({ card }: { card: SharedCard }) {
     {groups.map((group, index) => <section className="personal-card-panel" id={`${prefix}-${index}`}
       tabIndex={-1} key={group.title} aria-label={group.title}>
       <h2>{group.title}</h2>
+      {group.title === attributes.title && <CocAttributeRadar values={data} />}
       <dl className="personal-card-reader-fields">
-        {group.fields.map(field => <div key={field.label}>
+        {group.fields.map((field, fieldIndex) => <div key={`${field.label}-${fieldIndex}`}>
           <dt>{field.label}</dt><dd>{field.value}</dd>
         </div>)}
       </dl>

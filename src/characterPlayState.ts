@@ -14,6 +14,10 @@ const cocFields: SheetField[] = [
   numeric('san_current', '当前理智 SAN', 99),
   numeric('san_session_start', '本场开始时的理智', 99),
   numeric('luck_current', '当前幸运', 99),
+  numeric('armor_current', '当前护甲'),
+  numeric('movement_current', '当前移动率 MOV'),
+  numeric('cash_current', '当前现金'),
+  numeric('ammo_current', '当前弹药'),
   { key: 'conditions', label: '当前状态', kind: 'textarea' },
 ]
 
@@ -43,6 +47,12 @@ function initialNumber(value: string | number | undefined, maximum = MAX_SCENE_V
   return Number.isSafeInteger(parsed) && parsed >= 0 ? String(Math.min(parsed, maximum)) : ''
 }
 
+function initialCash(value: string | undefined) {
+  const text = value?.trim() ?? ''
+  const amount = Number(text)
+  return /^\d+(?:\.\d{1,2})?$/.test(text) && Number.isFinite(amount) && amount <= MAX_SCENE_VALUE ? String(amount) : ''
+}
+
 export function initialPlayState(system: PlaySystem, cardData: SheetValues): SheetValues {
   const defaults = Object.fromEntries(playFields(system).map(field => [field.key, field.defaultValue ?? '']))
   if (system === 'COC7') {
@@ -51,6 +61,8 @@ export function initialPlayState(system: PlaySystem, cardData: SheetValues): She
     return {
       ...defaults, hp_current: initialNumber(derived.hpMax), mp_current: initialNumber(derived.mpMax),
       san_current: sanity, san_session_start: sanity, luck_current: initialNumber(cardData.luck_initial, 99),
+      armor_current: initialNumber(cardData.armor_base), movement_current: initialNumber(cardData.movement_base) || initialNumber(derived.move),
+      cash_current: initialCash(cardData.cash), ammo_current: initialNumber(cardData.ammo_initial),
     }
   }
   const hitDice = cardData.hitDice?.trim() ?? ''

@@ -2,11 +2,11 @@ import { Field } from './ui'
 import { cocSkillTotal, customSkillLimit, type CocCustomSkill } from './cocCustomSkills'
 
 const pointFields = [
-  ['base', '基础值 %'], ['occupation', '职业加点'], ['interest', '兴趣加点'],
+  ['base', '基础值 %'], ['occupation', '职业加点'], ['interest', '兴趣加点'], ['growth', '成长加点'],
 ] as const
 
 type PointField = typeof pointFields[number][0]
-export type CocSkillDraft = Omit<CocCustomSkill, PointField> & Record<PointField, number | ''>
+export type CocSkillDraft = Omit<CocCustomSkill, PointField> & Record<Exclude<PointField, 'growth'>, number | ''> & { growth?: number | '' }
 
 export function skillFromDraft(draft: CocSkillDraft): CocCustomSkill {
   return {
@@ -15,6 +15,7 @@ export function skillFromDraft(draft: CocSkillDraft): CocCustomSkill {
     base: draft.base === '' ? 0 : draft.base,
     occupation: draft.occupation === '' ? 0 : draft.occupation,
     interest: draft.interest === '' ? 0 : draft.interest,
+    growth: draft.growth || undefined,
   }
 }
 
@@ -33,7 +34,7 @@ export function CocCustomSkillEditor({ drafts, update }: {
 
   return <section className="personal-card-panel" aria-label="自定义技能">
     <h4>自定义技能</h4>
-    <p className="muted">技能全值为基础值、职业加点和兴趣加点之和。</p>
+    <p className="muted">技能全值为基础值、职业加点、兴趣加点和成长加点之和。</p>
     {drafts.map((draft, index) => <fieldset className="personal-card-custom-skill" key={draft.id}>
       <legend>自定义技能 {index + 1}</legend>
       <div className="personal-card-actions personal-card-skill-heading">
@@ -49,10 +50,12 @@ export function CocCustomSkillEditor({ drafts, update }: {
       </div>
       <div className="personal-card-skill-points">
         {pointFields.map(([key, label]) => <Field label={label} key={key}>
-          <input type="number" min={0} max={999} value={draft[key]} disabled={key === 'occupation' && !draft.career}
+          <input type="number" min={0} max={999} value={draft[key] ?? ''} disabled={key === 'occupation' && !draft.career}
             onChange={event => change(draft.id, { [key]: event.target.value === '' ? '' : event.target.valueAsNumber })} />
         </Field>)}
-        <dl className="personal-card-metrics"><div><dt>全值</dt><dd>{cocSkillTotal(skillFromDraft(draft))}%</dd></div></dl>
+        <dl className="personal-card-metrics"><div><dt>全值</dt><dd>{cocSkillTotal(skillFromDraft(draft))}%</dd></div>
+          <div><dt>半值</dt><dd>{Math.floor(cocSkillTotal(skillFromDraft(draft)) / 2)}%</dd></div>
+          <div><dt>五分之一</dt><dd>{Math.floor(cocSkillTotal(skillFromDraft(draft)) / 5)}%</dd></div></dl>
       </div>
     </fieldset>)}
     <button type="button" className="button subtle personal-card-back" disabled={drafts.length >= customSkillLimit}
