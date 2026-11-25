@@ -6,7 +6,7 @@ import { dndCharacterSheet } from './dndCharacterSheet'
 import { cocCharacterCreation } from './cocCharacterCreation'
 import { dndCharacterCreation } from './dndCharacterCreation'
 import { CharacterCreationTools } from './CharacterCreationTools'
-import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
+import { ActionForm, ErrorText, Field, formValue } from './ui'
 import './PersonalCharacters.css'
 
 const templates = { COC7: cocCharacterSheet, DND2024: dndCharacterSheet }
@@ -30,12 +30,16 @@ type View =
   | { kind: 'builtin'; system: BuiltinSystem; card?: PersonalCard }
   | { kind: 'custom'; card: PersonalCard }
 
-export function PersonalCharacters({ close }: { close: () => void }) {
+export function PersonalCharacters() {
   const [cards, setCards] = useState<PersonalCard[] | null>(null)
   const [view, setView] = useState<View>({ kind: 'library' })
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [view.kind])
 
   useEffect(() => {
     const request = new AbortController()
@@ -63,7 +67,7 @@ export function PersonalCharacters({ close }: { close: () => void }) {
       : { kind: 'builtin', system: card.system, card })
   }
 
-  return <Modal className="personal-card-modal" title="我的角色卡" onClose={close}>
+  return (
     <div className="personal-card-library">
       {view.kind !== 'library' && <button type="button" className="button subtle personal-card-back"
         onClick={() => { setView({ kind: 'library' }); setRevision(current => current + 1) }}>返回角色卡列表</button>}
@@ -94,7 +98,7 @@ export function PersonalCharacters({ close }: { close: () => void }) {
       {view.kind === 'builtin' && <BuiltinEditor key={view.card?.id ?? view.system} system={view.system} card={view.card} saved={saved} />}
       {view.kind === 'custom' && <LegacyEditor key={view.card.id} card={view.card} saved={saved} />}
     </div>
-  </Modal>
+  )
 }
 
 function cardValues(template: CharacterTemplate, card?: PersonalCard) {

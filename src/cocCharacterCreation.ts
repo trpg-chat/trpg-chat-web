@@ -1,5 +1,6 @@
 import type { AbilityRoll, CareerPreset, CharacterCreation } from './characterCreationTypes'
 import type { SheetValues } from './characterSheetTypes'
+import { calculateCocDerivedValues, cocCharacterSheet } from './cocCharacterSheet'
 
 // Chaosium, Call of Cthulhu Keeper Rulebook (7th edition), pp. 30–41.
 // Use the Keeper Rulebook occupation table consistently: the Investigator Handbook
@@ -27,33 +28,104 @@ function score(values: SheetValues, key: string): number | undefined {
 interface Occupation {
   id: string
   label: string
-  credit: string
+  credit: [number, number]
   skills: string
+  allocation: string[]
+  specialties?: SheetValues
   secondary?: 'dex' | 'str'
 }
 
 const interpersonal = '社交技能四选一（魅惑、话术、恐吓、说服）'
-const physicalChoices = (id: string, label: string, credit: string, skills: string): Occupation[] =>
-  (['dex', 'str'] as const).map(secondary => ({ id: `${id}-${secondary}`, label, credit, skills, secondary }))
+const physicalChoices = (occupation: Occupation): Occupation[] =>
+  (['dex', 'str'] as const).map(secondary => ({ ...occupation, id: `${occupation.id}-${secondary}`, secondary }))
 
 const occupations: Occupation[] = [
-  { id: 'antiquarian', label: '古董收藏家', credit: '30–70',
-    skills: `估价、艺术/手艺（任选专长）、历史、图书馆使用、外语、${interpersonal}、侦查、另选一项技能` },
-  { id: 'author', label: '作家', credit: '9–30',
-    skills: '艺术/手艺（文学）、历史、图书馆使用、博物学或神秘学、外语、母语、心理学、另选一项技能' },
-  { id: 'doctor', label: '医生', credit: '30–80',
-    skills: '急救、外语（拉丁语）、医学、心理学、科学（生物学）、科学（药学）、另选两项学术或个人专长技能' },
-  { id: 'journalist', label: '记者', credit: '9–30',
-    skills: `艺术/手艺（摄影）、历史、图书馆使用、母语、${interpersonal}、心理学、另选两项技能` },
-  { id: 'professor', label: '教授', credit: '20–70',
-    skills: '图书馆使用、外语、母语、心理学、另选四项学术或个人专长技能' },
-  ...physicalChoices('private-investigator', '私家侦探', '9–30',
-    `艺术/手艺（摄影）、乔装、法律、图书馆使用、${interpersonal}、心理学、侦查、另选一项技能（如锁匠或射击）`),
-  ...physicalChoices('police-detective', '警探', '20–50',
-    `艺术/手艺（表演）或乔装、射击（选择专长）、法律、聆听、${interpersonal}、心理学、侦查、另选一项技能`),
-  ...physicalChoices('criminal', '犯罪者', '5–65',
-    `${interpersonal}、心理学、侦查、潜行；另从估价、乔装、格斗、射击、锁匠、机械维修、妙手中选择四项专长`),
+  { id: 'antiquarian', label: '古董收藏家', credit: [30, 70],
+    skills: `估价、艺术/手艺（任选专长）、历史、图书馆使用、外语、${interpersonal}、侦查、另选一项技能`,
+    allocation: ['appraise', 'art_craft', 'history', 'library_use', 'language_other', 'persuade', 'spot_hidden', 'archaeology'],
+    specialties: { art_craft_specialty: '修复', language_other_specialty: '拉丁语' } },
+  { id: 'author', label: '作家', credit: [9, 30],
+    skills: '艺术/手艺（文学）、历史、图书馆使用、博物学或神秘学、外语、母语、心理学、另选一项技能',
+    allocation: ['art_craft', 'history', 'library_use', 'occult', 'language_other', 'language_own', 'psychology', 'listen'],
+    specialties: { art_craft_specialty: '文学', language_other_specialty: '法语' } },
+  { id: 'doctor', label: '医生', credit: [30, 80],
+    skills: '急救、外语（拉丁语）、医学、心理学、科学（生物学）、科学（药学）、另选两项学术或个人专长技能',
+    allocation: ['first_aid', 'language_other', 'medicine', 'psychology', 'science', 'science_pharmacy', 'psychoanalysis', 'library_use'],
+    specialties: { language_other_specialty: '拉丁语', science_specialty: '生物学' } },
+  { id: 'journalist', label: '记者', credit: [9, 30],
+    skills: `艺术/手艺（摄影）、历史、图书馆使用、母语、${interpersonal}、心理学、另选两项技能`,
+    allocation: ['art_craft', 'history', 'library_use', 'language_own', 'fast_talk', 'psychology', 'listen', 'spot_hidden'],
+    specialties: { art_craft_specialty: '摄影' } },
+  { id: 'professor', label: '教授', credit: [20, 70],
+    skills: '图书馆使用、外语、母语、心理学、另选四项学术或个人专长技能',
+    allocation: ['library_use', 'language_other', 'language_own', 'psychology', 'history', 'anthropology', 'archaeology', 'natural_world'],
+    specialties: { language_other_specialty: '拉丁语' } },
+  ...physicalChoices({ id: 'private-investigator', label: '私家侦探', credit: [9, 30],
+    skills: `艺术/手艺（摄影）、乔装、法律、图书馆使用、${interpersonal}、心理学、侦查、另选一项技能（如锁匠或射击）`,
+    allocation: ['art_craft', 'disguise', 'law', 'library_use', 'fast_talk', 'psychology', 'spot_hidden', 'locksmith'],
+    specialties: { art_craft_specialty: '摄影' } }),
+  ...physicalChoices({ id: 'police-detective', label: '警探', credit: [20, 50],
+    skills: `艺术/手艺（表演）或乔装、射击（选择专长）、法律、聆听、${interpersonal}、心理学、侦查、另选一项技能`,
+    allocation: ['disguise', 'firearms_handgun', 'law', 'listen', 'intimidate', 'psychology', 'spot_hidden', 'first_aid'] }),
+  ...physicalChoices({ id: 'criminal', label: '犯罪者', credit: [5, 65],
+    skills: `${interpersonal}、心理学、侦查、潜行；另从估价、乔装、格斗、射击、锁匠、机械维修、妙手中选择四项专长`,
+    allocation: ['fast_talk', 'psychology', 'spot_hidden', 'stealth', 'disguise', 'fighting_brawl', 'locksmith', 'sleight_of_hand'] }),
 ]
+
+const interestSkills = ['spot_hidden', 'listen', 'first_aid', 'stealth', 'library_use', 'navigate']
+const skillFields = cocCharacterSheet.sections.filter(section => section.title.endsWith('技能')).flatMap(section => section.fields)
+
+function distribute(points: number, keys: string[], totals: Record<string, number>): number {
+  // Give each recommended skill an equal share, redistributing points when one reaches 99.
+  let remaining = points
+  while (remaining > 0) {
+    const available = keys.filter(key => totals[key] < 99)
+    if (!available.length) break
+    const share = Math.floor(remaining / available.length)
+    const extra = remaining % available.length
+    for (const [index, key] of available.entries()) {
+      const added = Math.min(share + (index < extra ? 1 : 0), 99 - totals[key])
+      totals[key] += added
+      remaining -= added
+    }
+  }
+  return remaining
+}
+
+function allocateSkills(occupation: Occupation, values: SheetValues, occupationPoints: number | undefined) {
+  const derived = calculateCocDerivedValues(values)
+  const interestPoints = derived.interestPoints
+  const dynamicBases = { dodge: derived.dodgeBase, language_own: derived.ownLanguageBase } as Record<string, number | undefined>
+  const [creditMinimum] = occupation.credit
+  if (occupationPoints === undefined || interestPoints === undefined) {
+    return { reason: '请先填写年龄调整后的教育、智力及职业公式所需属性。' }
+  }
+  if (occupationPoints < creditMinimum) return { reason: '职业技能点不足以达到该职业的信用评级下限。' }
+  const hasSkillEdits = skillFields.some(field => {
+    const value = values[field.key]?.trim()
+    const base = dynamicBases[field.key] ?? field.defaultValue ?? ''
+    return value && value !== String(base)
+  })
+  if (hasSkillEdits) return { reason: '卡面已有技能或专长记录，可直接手动分配剩余点数。' }
+
+  // The sheet has one Science field. Record the doctor's second specialty alongside other skills.
+  const bases: Record<string, number> = { science_pharmacy: 1 }
+  for (const field of skillFields) {
+    const base = dynamicBases[field.key] ?? (field.defaultValue && Number(field.defaultValue))
+    if (typeof base === 'number') bases[field.key] = base
+  }
+  const totals = { ...bases, credit_rating: creditMinimum }
+  const unspentOccupation = distribute(occupationPoints - creditMinimum, occupation.allocation, totals)
+  const unspentInterest = distribute(interestPoints, interestSkills, totals)
+  if (unspentOccupation || unspentInterest) return { reason: '推荐技能达到 99%，请按团规手动分配剩余点。' }
+  const patch: SheetValues = { ...occupation.specialties }
+  for (const [key, value] of Object.entries(totals)) {
+    if (value <= bases[key]) continue
+    if (key === 'science_pharmacy') patch.additional_skills = `科学（药学）${value}%`
+    else patch[key] = String(value)
+  }
+  return { patch, summary: `职业技能点 ${occupationPoints}（含信用评级 ${creditMinimum}） · 个人兴趣点 ${interestPoints}` }
+}
 
 function occupationPreset(occupation: Occupation): CareerPreset {
   const secondaryLabel = occupation.secondary === 'dex' ? '敏捷' : '力量'
@@ -61,24 +133,26 @@ function occupationPreset(occupation: Occupation): CareerPreset {
   const points = (values: SheetValues): number | undefined => {
     const edu = score(values, 'edu')
     const secondary = occupation.secondary ? score(values, occupation.secondary) : undefined
-    if (edu === undefined || (occupation.secondary && secondary === undefined)) return undefined
-    return occupation.secondary ? edu * 2 + secondary! * 2 : edu * 4
+    if (edu === undefined) return undefined
+    if (!occupation.secondary) return edu * 4
+    return secondary === undefined ? undefined : (edu + secondary) * 2
   }
-  const guidance = `职业技能：${occupation.skills}。信用评级范围：${occupation.credit}（从职业技能点中分配）。职业技能点：${formula}。`
+  const guidance = `职业技能：${occupation.skills}。信用评级范围：${occupation.credit.join('–')}（从职业技能点中分配）。职业技能点：${formula}。`
   return {
     id: occupation.id,
     label: occupation.secondary ? `${occupation.label}（${secondaryLabel}计点）` : occupation.label,
+    allocateSkills: values => allocateSkills(occupation, values, points(values)),
     patch: values => {
       const total = points(values)
       return {
         occupation: occupation.label,
         occupation_skills: guidance,
-        ...(total === undefined ? {} : { occupation_points: String(total) }),
+        occupation_points: total === undefined ? '' : String(total),
       }
     },
     description: values => {
       const total = points(values)
-      return `${guidance}${total === undefined ? '填写所需属性后可计算总额。' : `当前职业技能点总额：${total}。`}技能数值、可选技能和信用评级由玩家分配；多门外语或科学等专长分别记录，多余专长可填在“其他技能 / 更多专长”。采用《守秘人规则书》第七版职业表。`
+      return `${guidance}${total === undefined ? '填写所需属性后可计算总额。' : `当前职业技能点总额：${total}。`}采用《守秘人规则书》第七版职业表。`
     },
   }
 }

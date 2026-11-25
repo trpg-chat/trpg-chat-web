@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, describeError } from './api'
-import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
+import { ActionForm, ErrorText, Field, formValue } from './ui'
 import type { RuleCheck } from './DiceRoller'
 import './CharacterWorkshop.css'
 
@@ -49,13 +49,17 @@ type Page =
   | { kind: 'copy' }
   | { kind: 'sheet'; sheet?: Sheet }
 
-export function CharacterWorkshop({ serverId, ruleDice, close }: { serverId: number; ruleDice?: boolean; close: () => void }) {
+export function CharacterWorkshop({ serverId, ruleDice }: { serverId: number; ruleDice?: boolean }) {
   const path = `/servers/${serverId}/character-workshop`
   const [data, setData] = useState<Workshop | null>(null)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const [page, setPage] = useState<Page>({ kind: 'list' })
   const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [page.kind])
 
   useEffect(() => {
     const request = new AbortController()
@@ -75,7 +79,7 @@ export function CharacterWorkshop({ serverId, ruleDice, close }: { serverId: num
     setRevision(current => current + 1)
   }
 
-  return <Modal title="规则与人物卡" onClose={close}>
+  return (
     <div className="character-workshop">
       {page.kind !== 'list' && <button type="button" className="button subtle" onClick={() => returnToList()}>返回列表</button>}
       {page.kind === 'rule' && <RuleForm path={path} rule={page.rule} ruleDice={ruleDice} done={() => returnToList('规则已保存')} />}
@@ -124,7 +128,7 @@ export function CharacterWorkshop({ serverId, ruleDice, close }: { serverId: num
         </>}
       </>}
     </div>
-  </Modal>
+  )
 }
 
 function RuleForm({ path, rule, ruleDice, done }: { path: string; rule?: Rule; ruleDice?: boolean; done: () => void }) {

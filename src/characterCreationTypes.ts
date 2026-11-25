@@ -14,6 +14,8 @@ export interface CareerPreset {
   description?: (values: SheetValues) => string
   skills?: { key: string; label: string }[]
   skillCount?: number
+  recommendedAbilities?: number[]
+  allocateSkills?: (values: SheetValues) => { patch: SheetValues; summary: string } | { reason: string }
 }
 
 export interface BackgroundPreset extends CareerPreset {

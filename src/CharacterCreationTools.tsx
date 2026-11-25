@@ -33,6 +33,7 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   const [bought, setBought] = useState(creation.abilities.map(() => 8))
   const [boostMode, setBoostMode] = useState<'split' | 'even'>('split')
   const [boosts, setBoosts] = useState<string[]>([])
+  const [autoAllocateSkills, setAutoAllocateSkills] = useState(false)
   const [includeCombatBaseline, setIncludeCombatBaseline] = useState(!existing)
   const disclosure = useRef<HTMLDetailsElement>(null)
 
@@ -50,7 +51,8 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
       return score === undefined ? [] : [[field.key, score] as const]
     })
     : rolls.map(roll => [roll.key, roll.value] as const)
-  const abilityPatch = Object.fromEntries(generated)
+  const baseAbilities = Object.fromEntries(generated)
+  const abilityPatch = { ...baseAbilities }
   const boostAmounts = boostMode === 'split' ? [2, 1] : [1, 1, 1]
   const chosenBoosts = boostAmounts.map((_, index) => boosts[index] ?? '')
   const abilityBoostsReady = Boolean(background && generated.length > 0 && chosenBoosts.every(Boolean)
@@ -58,14 +60,16 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   const incompleteBoosts = chosenBoosts.some(Boolean) && !abilityBoostsReady
   if (abilityBoostsReady) {
     chosenBoosts.forEach((key, index) => {
-      abilityPatch[key] = String(Number(abilityPatch[key]) + boostAmounts[index])
+      abilityPatch[key] = String(Number(baseAbilities[key]) + boostAmounts[index])
     })
   }
   const withAbilities = { ...values, ...abilityPatch }
   const withSpecies = { ...withAbilities, ...species?.patch(withAbilities) }
   const backgroundPatch = background?.patch(withSpecies) ?? {}
   const withBackground = { ...withSpecies, ...backgroundPatch }
-  const proposed = { ...withBackground, ...profession?.patch(withBackground) }
+  const skillAllocation = existing || mode === 'roll' ? undefined : profession?.allocateSkills?.(withBackground)
+  const allocatedSkills = autoAllocateSkills && skillAllocation && 'patch' in skillAllocation ? skillAllocation.patch : {}
+  const proposed = { ...withBackground, ...profession?.patch(withBackground), ...allocatedSkills }
   if (assignable && !includeCombatBaseline) {
     for (const key of LEVEL_ONE_BASELINE) proposed[key] = values[key] ?? ''
   }
@@ -79,9 +83,31 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   const skillChoicesIncomplete = skills.length > 0 && skills.length !== skillCount
   const invalid = (pointBuy && pointsSpent > 27) || incompleteBoosts || skillChoicesIncomplete
   const boostOptions = creation.abilities.filter(ability => background?.abilityKeys.includes(ability.key))
+  const recommended = profession?.recommendedAbilities
+  const standardArray = creation.standardArray
+
+  function assignRecommended() {
+    if (!recommended || !standardArray) return
+    if (pointBuy) {
+      setBought(recommended)
+    } else {
+      setMode('array')
+      setRolls([])
+      setAssignment(recommended.map(score => standardArray.indexOf(score)))
+    }
+  }
+
+  function recommendBoosts() {
+    // Prefer the class's strongest eligible abilities when a recommendation exists.
+    const ranked = creation.abilities.map(({ key }, index) => ({
+      key, priority: recommended?.[index] ?? Number(baseAbilities[key]),
+    })).filter(({ key }) => background?.abilityKeys.includes(key))
+    setBoosts(ranked.sort((a, b) => b.priority - a.priority).slice(0, boostAmounts.length).map(({ key }) => key))
+  }
 
   function chooseMode(next: AbilityMode) {
     setMode(next)
+    setAutoAllocateSkills(false)
     setBoosts([])
     setAssignment(creation.abilities.map((_, index) => index))
     if (next !== 'roll') setRolls([])
@@ -97,6 +123,7 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   function apply() {
     if (invalid || !diff.length) return
     onApply(patch)
+    setAutoAllocateSkills(false)
     setMode('')
     setRolls([])
     setBoosts([])
@@ -107,7 +134,7 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
     <summary>建卡助手</summary>
     <div className="personal-card-creation-content">
       <div className="personal-card-fields personal-card-creation-controls">
-        <PresetField label={creation.careerLabel} choices={creation.presets} value={professionId} onChange={value => { setProfessionId(value); setSkills([]) }} />
+        <PresetField label={creation.careerLabel} choices={creation.presets} value={professionId} onChange={value => { setProfessionId(value); setSkills([]); setAutoAllocateSkills(false) }} />
         {creation.species && <PresetField label="选择物种" choices={creation.species} value={speciesId} onChange={setSpeciesId} />}
         {creation.backgrounds && <PresetField label="选择背景" choices={creation.backgrounds} value={backgroundId} onChange={chooseBackground} />}
       </div>
@@ -116,6 +143,18 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
         const description = preset.description?.(proposed)
         return description && <p key={preset.id} className="muted">{description}</p>
       })}
+      {!existing && profession?.allocateSkills && <fieldset className="personal-card-creation-group">
+        <legend>自动分配技能点</legend>
+        {mode === 'roll' ? <p className="muted">先应用基础属性并完成年龄调整，再分配技能点。</p>
+          : skillAllocation && 'reason' in skillAllocation ? <p className="muted">{skillAllocation.reason}</p>
+            : skillAllocation && <>
+              <label className="checkbox-field">
+                <input type="checkbox" checked={autoAllocateSkills} onChange={event => setAutoAllocateSkills(event.target.checked)} />
+                采用推荐的职业和兴趣技能分配
+              </label>
+              <p className="muted">{skillAllocation.summary}。信用评级取职业下限，技能从基础值加点，可在卡面调整。</p>
+            </>}
+      </fieldset>}
       {!!skillCount && <fieldset className="personal-card-creation-group">
         <legend>职业技能熟练（已选 {skills.length} / {skillCount}）</legend>
         <div className="personal-card-skill-choices">
@@ -142,6 +181,9 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
               chooseMode('point-buy')
             }}>27 点购</button>
           </>}
+          {recommended && <button type="button" className="button subtle" onClick={assignRecommended}>
+            {pointBuy ? '按职业分配 27 点' : '按职业分配标准数组'}
+          </button>}
           {creation.rollAbilities && <button type="button" className="button subtle" aria-pressed={mode === 'roll'} onClick={() => {
             const generate = creation.rollAbilities
             if (!generate) return
@@ -185,6 +227,9 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
           </dl>
         </>}
         {background && generated.length > 0 && <>
+          <div className="personal-card-creation-actions">
+            <button type="button" className="button subtle" onClick={recommendBoosts}>自动分配背景属性加值</button>
+          </div>
           <Field label="背景属性分配方式"><select aria-label="背景属性分配方式" value={boostMode} onChange={event => {
             setBoostMode(event.target.value === 'even' ? 'even' : 'split')
             setBoosts([])

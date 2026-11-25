@@ -1,4 +1,14 @@
-.modal.personal-card-modal { width: min(700px, calc(100% - 30px)); }
+.workspace[hidden] { display: none; }
+.character-page {
+  min-height: 100dvh;
+  padding: clamp(16px, 4vw, 40px) max(16px, env(safe-area-inset-right))
+    max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.character-page-content { display: grid; gap: 24px; max-width: 960px; margin-inline: auto; }
+.character-page-heading { display: grid; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+.character-page-heading .button { justify-self: start; }
+.character-page-heading h1 { font: 700 clamp(25px, 4vw, 36px)/1.25 var(--heading); }
+.character-page-heading h1:focus { outline: none; }
 .personal-card-library { display: grid; gap: 12px; }
 .personal-card-library :is(h3, p, strong, dd) { overflow-wrap: anywhere; }
 .personal-card-back { justify-self: start; }

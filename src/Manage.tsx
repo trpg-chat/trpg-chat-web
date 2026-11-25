@@ -2,13 +2,9 @@ import { api, joinInvite, roleNames, type Category, type Channel, type Member, t
 import { ActionForm, Field, formValue, Modal } from './ui'
 import { InviteSettings, ServerSettingsDialog } from './ServerSettings'
 import { saveServer, ServerFields } from './ServerFields'
-import { CharacterWorkshop } from './CharacterWorkshop'
-import { PersonalCharacters } from './PersonalCharacters'
 
 export type Dialog =
   | { type: 'server'; server?: ServerDetails }
-  | { type: 'characters'; serverId: number; ruleDice?: boolean }
-  | { type: 'personal-characters' }
   | { type: 'settings'; server: ServerDetails; channel?: Channel; category?: Category }
   | { type: 'category'; server: ServerDetails; category?: Category }
   | { type: 'channel'; server: ServerDetails; channel?: Channel; categoryId?: number }
@@ -35,14 +31,6 @@ export function ManageDialog({
   onMessage: (message: Message) => void
   notify: (message: string) => void
 }) {
-  if (dialog.type === 'personal-characters') {
-    return <PersonalCharacters close={close} />
-  }
-
-  if (dialog.type === 'characters') {
-    return <CharacterWorkshop key={dialog.serverId} serverId={dialog.serverId} ruleDice={dialog.ruleDice} close={close} />
-  }
-
   if (dialog.type === 'settings') {
     return <ServerSettingsDialog server={dialog.server} channel={dialog.channel} category={dialog.category} actorId={user.id} close={close} refresh={async () => {
       await Promise.all([fetchServer(dialog.server.id), refreshList()])

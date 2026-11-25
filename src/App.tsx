@@ -1,9 +1,11 @@
-import { BookOpen, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
 import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
+import { CharacterWorkshop } from './CharacterWorkshop'
+import { PersonalCharacters } from './PersonalCharacters'
 import { Avatar, ErrorText, Logo } from './ui'
 import { Announcements } from './Announcements'
 import { NotificationInbox } from './NotificationInbox'
@@ -19,6 +21,13 @@ function initialParam(name: string) {
 function initialId(name: string) {
   const id = Number(initialParam(name))
   return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
+type CharacterPage = 'characters' | 'workshop'
+
+function characterPageFromUrl(): CharacterPage | null {
+  const page = initialParam('page')
+  return page === 'characters' || page === 'workshop' ? page : null
 }
 
 function adminUrl() {
@@ -142,6 +151,9 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   const [serverLoading, setServerLoading] = useState(Boolean(serverId))
   const [error, setError] = useState('')
   const [dialog, setDialog] = useState<Dialog | null>(invite ? { type: 'join', error: inviteError } : null)
+  const [characterPage, setCharacterPage] = useState(characterPageFromUrl)
+  const characterHeading = useRef<HTMLHeadingElement>(null)
+  const characterPageOpener = useRef<HTMLElement | null>(null)
   const [notice, setNotice] = useState('')
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
@@ -202,6 +214,41 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [activeDrawer, navDrawer, closeDrawer])
 
+  useEffect(() => {
+    const syncPage = () => setCharacterPage(characterPageFromUrl())
+    window.addEventListener('popstate', syncPage)
+    return () => window.removeEventListener('popstate', syncPage)
+  }, [])
+
+  useEffect(() => {
+    if (characterPage) characterHeading.current?.focus({ preventScroll: true })
+    else if (characterPageOpener.current) {
+      characterPageOpener.current.focus()
+      characterPageOpener.current = null
+    }
+  }, [characterPage])
+
+  function openCharacterPage(page: CharacterPage, trigger: HTMLButtonElement) {
+    characterPageOpener.current = navDrawer ? openNavButton.current
+      : trigger.closest('details')?.querySelector('summary') ?? null
+    dismissMenus()
+    setNavigationOpen(false)
+    setMembersOpen(false)
+    const url = new URL(window.location.href)
+    url.searchParams.set('page', page)
+    window.history.pushState({ fromWorkspace: true }, '', url)
+    setCharacterPage(page)
+  }
+
+  function closeCharacterPage() {
+    if (window.history.state?.fromWorkspace) {
+      window.history.back()
+      return
+    }
+    removeParam('page')
+    setCharacterPage(null)
+  }
+
   const refreshList = useCallback(async () => {
     setServers(await api<Server[]>('/servers'))
   }, [])
@@ -261,7 +308,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
     else url.searchParams.delete('server')
     if (serverId && channelId) url.searchParams.set('channel', String(channelId))
     else url.searchParams.delete('channel')
-    if (url.href !== window.location.href) window.history.replaceState(null, '', url)
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url)
   }, [serverId, channelId])
 
   const refreshSelectedServer = useCallback(() => {
@@ -379,7 +426,10 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   const selectedServer = details ?? servers.find(server => server.id === serverId)
 
   const chapter = categories.find(category => category.id === (lobby?.categoryId ?? channel?.categoryId))
-  const windowTitle = [channel?.name, selectedServer?.name, 'TRPG Chat'].filter(Boolean).join(' · ')
+  const pageTitle = characterPage === 'characters' ? '我的角色卡' : '规则与人物卡'
+  const windowTitle = (characterPage
+    ? [pageTitle, characterPage === 'workshop' && selectedServer?.name, 'TRPG Chat']
+    : [channel?.name, selectedServer?.name, 'TRPG Chat']).filter(Boolean).join(' · ')
   useEffect(() => {
     const original = document.title
     if (windowTitle !== 'TRPG Chat') document.title = windowTitle
@@ -475,8 +525,22 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
     }
     : dialog
 
-  return (
-    <main ref={workspace} onFocus={event => dismissMenus(event.target)} onPointerDownCapture={event => dismissMenus(event.target)}
+  return (<>
+    {characterPage && <main className="character-page">
+      <div className="character-page-content">
+        <header className="character-page-heading">
+          <button type="button" className="button subtle" onClick={closeCharacterPage}><ArrowLeft size={17} />返回工作区</button>
+          <h1 ref={characterHeading} tabIndex={-1}>{pageTitle}</h1>
+          {characterPage === 'workshop' && selectedServer && <p className="muted">{selectedServer.name}</p>}
+        </header>
+        {characterPage === 'characters'
+          ? user.personalCharacters ? <PersonalCharacters /> : <p className="muted">个人角色卡暂不可用。</p>
+          : serverLoading ? <p role="status" className="muted">正在读取服务器…</p>
+            : details?.characterWorkshop ? <CharacterWorkshop key={details.id} serverId={details.id} ruleDice={details.ruleDice} />
+              : <p className="muted">此服务器的规则与人物卡暂不可用。</p>}
+      </div>
+    </main>}
+    <main ref={workspace} hidden={Boolean(characterPage)} onFocus={event => dismissMenus(event.target)} onPointerDownCapture={event => dismissMenus(event.target)}
       onKeyDown={event => {
         if (event.key !== 'Escape' || !(event.target instanceof Element)) return
         const menu = event.target.closest<HTMLDetailsElement>('details.server-menu[open]')
@@ -510,7 +574,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
                 <span>{details.name}</span><ChevronDown size={16} />
               </summary>
               <div className="drop-menu">
-                {details.characterWorkshop && <button onClick={() => showDialog({ type: 'characters', serverId: details.id, ruleDice: details.ruleDice })}><BookOpen size={16} /> 规则与人物卡</button>}
+                {details.characterWorkshop && <button onClick={event => openCharacterPage('workshop', event.currentTarget)}><BookOpen size={16} /> 规则与人物卡</button>}
                 {canManageInvites && <button onClick={() => showDialog({ type: 'invites', server: details })}><UserRoundPlus size={16} /> 邀请同伴</button>}
                 {(canManageServer || canManageRoles || (details.permissions && (canManageMembers || canManageInvites))) &&
                   <button onClick={() => showDialog({ type: details.permissions ? 'settings' : 'server', server: details })}><Settings2 size={16} /> 服务器设置</button>}
@@ -548,7 +612,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
             <details className="server-menu account-menu">
               <summary className="icon-button" aria-label="账号操作" title="账号操作"><Ellipsis size={18} /></summary>
               <div className="drop-menu">
-                {user.personalCharacters && <button onClick={() => showDialog({ type: 'personal-characters' })}><IdCard size={16} />我的角色卡</button>}
+                {user.personalCharacters && <button onClick={event => openCharacterPage('characters', event.currentTarget)}><IdCard size={16} />我的角色卡</button>}
                 {user.platformAdmin && <a href={adminUrl()}><Shield size={16} />运营后台</a>}
                 <button onClick={() => void logout()}><LogOut size={16} />退出登录</button>
               </div>
@@ -642,7 +706,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
           {memberList}
         </>}
       </aside>}
-      {openDialog && <ManageDialog dialog={openDialog} close={() => setDialog(null)} user={user} invite={invite}
+      {!characterPage && openDialog && <ManageDialog dialog={openDialog} close={() => setDialog(null)} user={user} invite={invite}
         fetchServer={fetchServer} refreshList={refreshList} selectServer={selectServer} selectChannel={selectChannel}
         setUser={updated => {
           setUser(updated)
@@ -650,7 +714,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
         }} clearInvite={clearInvite} onMessage={setChangedMessage} notify={setNotice} />}
       {notice && <p role="status" className="toast">{notice}</p>}
     </main>
-  )
+  </>)
 }
 
 function ChannelIcon({ channel, size }: { channel: Channel; size: number }) {
