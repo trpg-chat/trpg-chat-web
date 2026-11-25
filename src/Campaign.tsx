@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, describeError, formatTime, type Member } from './api'
+import { api, describeError, formatTime, type Member, type Message } from './api'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
 import { CampaignPlaySessions } from './CampaignPlaySessions'
 import './Campaign.css'
@@ -15,6 +15,7 @@ interface Campaign {
   canManage: boolean
   canAssignAdmins: boolean
   playSessionsEnabled?: boolean
+  characterChecksEnabled?: boolean
   participants: (Person & { status: 'PLAYER' | 'APPLIED' | 'INVITED' })[]
   announcements: { id: number; authorId: number; authorName: string; body: string; createdAt: string }[]
 }
@@ -37,8 +38,10 @@ export function useCampaign(channelId: number | null, revision: number) {
 
 export type CampaignInfo = ReturnType<typeof useCampaign>
 
-export function CampaignPanel({ channelId, panel, revision, info, refreshCampaign, serverMembers, refreshServer }: {
+export function CampaignPanel({ channelId, panel, revision, info, refreshCampaign, serverMembers, refreshServer, onMessage, onEditCard }: {
   channelId: number; panel: 'CAMPAIGN' | 'ANNOUNCEMENTS' | 'SIDE'; revision: number; info: CampaignInfo; refreshCampaign: () => void; serverMembers: Member[]; refreshServer: () => void
+  onMessage?: (message: Message) => void
+  onEditCard?: (id: number, trigger: HTMLButtonElement) => void
 }) {
   const path = `/channels/${channelId}/campaign`
   const state = info?.campaign
@@ -107,7 +110,8 @@ export function CampaignPanel({ channelId, panel, revision, info, refreshCampaig
         {!!available.length && <><Field label="邀请服务器成员成为玩家"><select value={inviteId} onChange={event => setInviteId(event.target.value)}><option value="">选择成员</option>{available.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field><button className="button subtle" disabled={pending || !inviteId} onClick={async () => { if (await act('PUT', `/players/${inviteId}`, { action: 'INVITE' })) setInviteId('') }}>发送玩家邀请</button></>}
       </>}
     </>}
-    {panel === 'CAMPAIGN' && state?.playSessionsEnabled && state.myRole !== 'AUDIENCE' && <CampaignPlaySessions key={channelId} channelId={channelId} started={state.started} canManage={state.canManage} revision={revision} />}
+    {panel === 'CAMPAIGN' && state?.playSessionsEnabled && state.myRole !== 'AUDIENCE' && <CampaignPlaySessions key={channelId} channelId={channelId} started={state.started} canManage={state.canManage} revision={revision}
+      onMessage={state.characterChecksEnabled ? onMessage : undefined} onEditCard={onEditCard} />}
     {state && panel === 'ANNOUNCEMENTS' && <>
       <div className="campaign-heading"><h3>跑团公告</h3>{state.canManage && <button className="button subtle" onClick={() => setNotice(true)}>发布公告</button>}</div>
       {!state.announcements.length && <p className="muted">暂无跑团公告。</p>}

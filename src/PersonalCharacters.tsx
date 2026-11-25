@@ -30,12 +30,16 @@ type View =
   | { kind: 'builtin'; system: BuiltinSystem; card?: PersonalCard }
   | { kind: 'custom'; card: PersonalCard }
 
-export function PersonalCharacters() {
+export function PersonalCharacters({ initialCharacterId, onSaved }: {
+  initialCharacterId: number | null
+  onSaved: () => void
+}) {
   const [cards, setCards] = useState<PersonalCard[] | null>(null)
   const [view, setView] = useState<View>({ kind: 'library' })
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const linkedCard = useRef(initialCharacterId)
 
   useEffect(() => {
     window.scrollTo({ top: 0 })
@@ -45,7 +49,14 @@ export function PersonalCharacters() {
     const request = new AbortController()
     setError('')
     api<PersonalCard[]>('/characters', 'GET', undefined, request.signal).then(result => {
-      if (!request.signal.aborted) setCards(result)
+      if (request.signal.aborted) return
+      setCards(result)
+      if (linkedCard.current !== null) {
+        const card = result.find(item => item.id === linkedCard.current)
+        linkedCard.current = null
+        if (card) open(card)
+        else setNotice('找不到链接中的角色卡。')
+      }
     }).catch(cause => {
       if (request.signal.aborted) return
       setCards(null)
@@ -58,6 +69,7 @@ export function PersonalCharacters() {
     setCards(current => [card, ...(current ?? []).filter(item => item.id !== card.id)])
     setView({ kind: 'library' })
     setNotice(`已保存「${card.name}」`)
+    onSaved()
   }
 
   function open(card: PersonalCard) {

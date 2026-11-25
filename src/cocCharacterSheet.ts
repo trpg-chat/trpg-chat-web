@@ -182,7 +182,8 @@ export const cocCharacterSheet: CharacterTemplate = {
         ...specialty('science', '科学', 1),
         ...specialty('pilot', '驾驶：飞行器', 1),
         ...specialty('survival', '生存', 10),
-        { key: 'additional_skills', label: '其他技能 / 更多专长（名称、全值、成长记录）', kind: 'textarea' },
+        { key: 'additional_skills', label: '其他技能 / 更多专长（名称、全值、成长记录）', kind: 'textarea',
+          detail: () => '可检定的技能请每行填写一个，例如「科学（药学）45%」。' },
       ],
     },
     {

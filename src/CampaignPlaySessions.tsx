@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, ApiError, describeError } from './api'
+import { api, ApiError, describeError, type Message } from './api'
 import { initialPlayState, playFields, type PlaySystem } from './characterPlayState'
 import type { SheetValues } from './characterSheetTypes'
 import { ErrorText, Field } from './ui'
+import { PlayCharacterChecks } from './PlayCharacterChecks'
 import './CampaignPlaySessions.css'
 
 interface PlaySession { id: number; startedAt: string; endedAt: string | null }
@@ -16,14 +17,20 @@ const sameValues = (left: SheetValues, right: SheetValues) => {
 }
 const sessionTime = (value: string) => new Date(value).toLocaleString('zh-CN')
 
-export function CampaignPlaySessions({ channelId, started, canManage, revision }: {
-  channelId: number; started: boolean; canManage: boolean; revision: number
+export function CampaignPlaySessions({ channelId, started, canManage, revision, onMessage, onEditCard }: {
+  channelId: number
+  started: boolean
+  canManage: boolean
+  revision: number
+  onMessage?: (message: Message) => void
+  onEditCard?: (id: number, trigger: HTMLButtonElement) => void
 }) {
   const path = `/channels/${channelId}/campaign/play-sessions`
   const [sessions, setSessions] = useState<PlaySession[] | null>(null)
   const [cards, setCards] = useState<OwnCharacter[] | null>(null)
   const [sessionId, setSessionId] = useState<number | null>(null)
   const [characterId, setCharacterId] = useState<number | null>(null)
+  const [openChecks, setOpenChecks] = useState<string | null>(null)
   const [records, setRecords] = useState<{ sessionId: number; rows: PlayCharacter[] } | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [refresh, setRefresh] = useState(0)
@@ -73,6 +80,7 @@ export function CampaignPlaySessions({ channelId, started, canManage, revision }
   const readOnly = Boolean(selectedSession?.endedAt)
   const conflict = !readOnly && Boolean(draft && draft.revision !== (record?.revision ?? 0))
   const values = readOnly ? record?.values : draft?.values
+  const dirty = Boolean(draft && (draft.revision === 0 || !sameValues(draft.values, draft.savedValues)))
   const fields = system ? playFields(system) : []
   const choices = readOnly ? (rows ?? []).map(item => ({ id: item.characterId, name: item.name }))
     : [...new Map([...(cards ?? []).map(item => ({ id: item.id, name: item.name })), ...(rows ?? []).map(item => ({ id: item.characterId, name: item.name }))].map(item => [item.id, item])).values()]
@@ -184,18 +192,31 @@ export function CampaignPlaySessions({ channelId, started, canManage, revision }
     {!sessions && !error && <p className="muted" role="status">正在读取场次…</p>}
     {sessions?.length === 0 && <p className="muted">尚无场次。由主持或管理员开始新场次后，即可选择角色卡记录状态。</p>}
     {!!sessions?.length && <>
-      <Field label="查看场次"><select value={sessionId ?? ''} disabled={pending} onChange={event => { setSessionId(Number(event.target.value)); setCharacterId(null); setError(''); setNotice('') }}>
+      <Field label="查看场次"><select value={sessionId ?? ''} disabled={pending} onChange={event => { setSessionId(Number(event.target.value)); setCharacterId(null); setOpenChecks(null); setError(''); setNotice('') }}>
         {sessions.map(item => <option key={item.id} value={item.id}>{item.endedAt ? '历史 · ' : '进行中 · '}{sessionTime(item.startedAt)}</option>)}
       </select></Field>
       {selectedSession?.endedAt && <p className="muted">本场已于 {sessionTime(selectedSession.endedAt)} 结束，以下为已保存的历史状态。</p>}
       {!rows && !error && <p className="muted" role="status">正在读取本场角色状态…</p>}
       {rows && cards && <>
-        <Field label={readOnly ? '本场角色' : '选择本场使用的角色卡'}><select value={characterId !== null && choices.some(item => item.id === characterId) ? characterId : ''} disabled={pending} onChange={event => { setCharacterId(event.target.value ? Number(event.target.value) : null); setError(''); setNotice('') }}>
+        <Field label={readOnly ? '本场角色' : '选择本场使用的角色卡'}><select value={characterId !== null && choices.some(item => item.id === characterId) ? characterId : ''} disabled={pending} onChange={event => { setCharacterId(event.target.value ? Number(event.target.value) : null); setOpenChecks(null); setError(''); setNotice('') }}>
           <option value="">选择角色卡</option>{choices.map(item => <option key={item.id} value={item.id}>{item.name}{rows.some(row => row.characterId === item.id) ? ' · 已保存状态' : ''}</option>)}
         </select></Field>
         {!choices.length && <p className="muted">{readOnly ? '你在本场没有保存角色状态。' : '你还没有可用的角色卡，请先在「我的角色卡」创建 COC 7 版或 DND 2024 角色。'}</p>}
+        {!readOnly && card && <div className="campaign-actions">
+          {onEditCard && <button type="button" className="button subtle" onClick={event => onEditCard(card.id, event.currentTarget)}>编辑角色卡</button>}
+          {onMessage && record && <button type="button" className="button subtle" aria-expanded={openChecks === draftKey}
+            disabled={pending} onClick={() => setOpenChecks(current => current === draftKey ? null : draftKey)}>
+            {openChecks === draftKey ? '收起角色检定' : '使用角色卡检定'}
+          </button>}
+        </div>}
+        {!readOnly && card && onMessage && !record && <p className="muted">保存本场角色状态后即可使用角色卡检定。</p>}
+        {!readOnly && record && onMessage && openChecks === draftKey && <>
+          {dirty && <p className="muted">检定使用已保存的数值。要应用当前修改，请先保存本场状态。</p>}
+          <PlayCharacterChecks key={draftKey} path={`${path}/${sessionId}/characters/${record.characterId}/checks`}
+            stateRevision={record.revision} onMessage={onMessage} />
+        </>}
         {system && values && (!readOnly || record) && <form className="play-state-form" onSubmit={event => void save(event)}>
-          <p><strong>{record?.name ?? card?.name}</strong> · {system === 'COC7' ? 'COC 7 版' : 'DND 2024'}{!readOnly && (draft?.revision === 0 || (draft && !sameValues(draft.values, draft.savedValues))) ? ' · 未保存' : ''}</p>
+          <p><strong>{record?.name ?? card?.name}</strong> · {system === 'COC7' ? 'COC 7 版' : 'DND 2024'}{!readOnly && dirty ? ' · 未保存' : ''}</p>
           {conflict && <div className="play-session-confirm"><p role="alert">服务器上的状态已更新，你的草稿仍保留。核对后可用最新状态替换草稿。</p><button type="button" className="button subtle" disabled={pending} onClick={() => void replaceDraft()}>用最新状态替换草稿</button></div>}
           {!readOnly && draft?.revision === 0 && previousSession && <div className="campaign-actions"><button type="button" className="button subtle" disabled={pending} onClick={() => void carryPrevious()}>沿用上一场状态</button></div>}
           {!readOnly && draft?.revision === 0 && card?.legacyPlayState && Object.keys(card.legacyPlayState).length > 0 && <div className="play-session-legacy">

@@ -37,9 +37,9 @@ function adminUrl() {
   return url.href
 }
 
-function removeParam(name: string) {
+function removeParam(...names: string[]) {
   const url = new URL(window.location.href)
-  url.searchParams.delete(name)
+  names.forEach(name => url.searchParams.delete(name))
   window.history.replaceState(null, '', url)
 }
 
@@ -152,6 +152,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   const [error, setError] = useState('')
   const [dialog, setDialog] = useState<Dialog | null>(invite ? { type: 'join', error: inviteError } : null)
   const [characterPage, setCharacterPage] = useState(characterPageFromUrl)
+  const [pageCharacterId, setPageCharacterId] = useState(() => initialId('character'))
   const characterHeading = useRef<HTMLHeadingElement>(null)
   const characterPageOpener = useRef<HTMLElement | null>(null)
   const [notice, setNotice] = useState('')
@@ -175,8 +176,8 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   const panelOpener = useRef<HTMLButtonElement | null>(null)
   const closeMembersButton = useRef<HTMLButtonElement>(null)
   const compact = useCompactWorkspace()
-  const navDrawer = compact && navigationOpen
-  const memberDrawer = compact && membersOpen && Boolean(details)
+  const navDrawer = !characterPage && compact && navigationOpen
+  const memberDrawer = !characterPage && compact && membersOpen && Boolean(details)
   const activeDrawer = navDrawer || memberDrawer
 
   useKeyboardViewport(workspace)
@@ -215,7 +216,10 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
   }, [activeDrawer, navDrawer, closeDrawer])
 
   useEffect(() => {
-    const syncPage = () => setCharacterPage(characterPageFromUrl())
+    const syncPage = () => {
+      setCharacterPage(characterPageFromUrl())
+      setPageCharacterId(initialId('character'))
+    }
     window.addEventListener('popstate', syncPage)
     return () => window.removeEventListener('popstate', syncPage)
   }, [])
@@ -228,15 +232,21 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
     }
   }, [characterPage])
 
-  function openCharacterPage(page: CharacterPage, trigger: HTMLButtonElement) {
-    characterPageOpener.current = navDrawer ? openNavButton.current
-      : trigger.closest('details')?.querySelector('summary') ?? null
+  function openCharacterPage(page: CharacterPage, trigger: HTMLButtonElement, characterId?: number) {
     dismissMenus()
-    setNavigationOpen(false)
-    setMembersOpen(false)
     const url = new URL(window.location.href)
     url.searchParams.set('page', page)
+    if (characterId === undefined) {
+      characterPageOpener.current = navDrawer ? openNavButton.current : trigger.closest('details')?.querySelector('summary') ?? null
+      setNavigationOpen(false)
+      setMembersOpen(false)
+      url.searchParams.delete('character')
+    } else {
+      characterPageOpener.current = trigger
+      url.searchParams.set('character', String(characterId))
+    }
     window.history.pushState({ fromWorkspace: true }, '', url)
+    setPageCharacterId(characterId ?? null)
     setCharacterPage(page)
   }
 
@@ -245,7 +255,8 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
       window.history.back()
       return
     }
-    removeParam('page')
+    removeParam('page', 'character')
+    setPageCharacterId(null)
     setCharacterPage(null)
   }
 
@@ -534,7 +545,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
           {characterPage === 'workshop' && selectedServer && <p className="muted">{selectedServer.name}</p>}
         </header>
         {characterPage === 'characters'
-          ? user.personalCharacters ? <PersonalCharacters /> : <p className="muted">个人角色卡暂不可用。</p>
+          ? user.personalCharacters ? <PersonalCharacters key={pageCharacterId} initialCharacterId={pageCharacterId} onSaved={refreshTabletop} /> : <p className="muted">个人角色卡暂不可用。</p>
           : serverLoading ? <p role="status" className="muted">正在读取服务器…</p>
             : details?.characterWorkshop ? <CharacterWorkshop key={details.id} serverId={details.id} ruleDice={details.ruleDice} />
               : <p className="muted">此服务器的规则与人物卡暂不可用。</p>}
@@ -701,7 +712,9 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite }: {
       {details && membersOpen && <aside id="workspace-members" className={`members-panel ${isTabletop ? 'tabletop-panel' : ''}`} aria-label={panelLabel} role={memberDrawer ? 'dialog' : undefined} aria-modal={memberDrawer || undefined} inert={navDrawer}>
         {isTabletop && channel ? <TabletopPanels key={channel.id} channel={channel} user={user} legacyManager={legacyManager}
           revision={tabletopRevision} campaign={campaign} refreshCampaign={refreshTabletop} selected={panelTab?.channelId === channel.id ? panelTab.tab : null}
-          onSelect={tab => setPanelTab({ channelId: channel.id, tab })} closeButton={closePanelButton} members={memberList} serverMembers={details.members} refreshServer={refreshSelectedServer} /> : <>
+          onSelect={tab => setPanelTab({ channelId: channel.id, tab })} closeButton={closePanelButton} members={memberList} serverMembers={details.members} refreshServer={refreshSelectedServer}
+          onMessage={setChangedMessage}
+          onEditCard={user.personalCharacters ? (id, trigger) => openCharacterPage('characters', trigger, id) : undefined} /> : <>
           <div className="members-heading"><h2>成员 <span>{details.members.length}</span></h2>{closePanelButton}</div>
           {memberList}
         </>}
