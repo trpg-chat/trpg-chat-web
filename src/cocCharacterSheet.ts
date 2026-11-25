@@ -23,7 +23,7 @@ function characteristic(key: string, label: string): SheetField {
 
 function skill(key: string, label: string, base?: number): SheetField {
   return {
-    key, label: base === undefined ? label : `${label}（基础 ${base}%）`, kind: 'number', min: 0,
+    key, label, kind: 'number', min: 0,
     ...(base === undefined ? {} : { defaultValue: String(base) }),
     detail: values => rollDetail(score(values, key)),
   }
@@ -108,7 +108,7 @@ export const cocCharacterSheet: CharacterTemplate = {
       title: '调查员资料',
       fields: [
         { key: 'occupation', label: '职业' },
-        { key: 'age', label: '年龄（属性请填写年龄调整后的值）', kind: 'number', min: 15 },
+        { key: 'age', label: '年龄', kind: 'number', min: 15 },
         { key: 'pronouns', label: '性别 / 称谓' },
         { key: 'era', label: '时代 / 年代' },
         { key: 'birthplace', label: '出生地' },
@@ -164,35 +164,35 @@ export const cocCharacterSheet: CharacterTemplate = {
     {
       title: '战斗技能',
       fields: [
-        dynamicSkill('dodge', '闪避（基础 DEX / 2；填写最终值）', 'dodgeBase'),
+        dynamicSkill('dodge', '闪避', 'dodgeBase'),
         skill('fighting_brawl', '格斗：斗殴', 25),
         skill('firearms_handgun', '射击：手枪', 20),
         skill('firearms_rifle_shotgun', '射击：步枪 / 霰弹枪', 25),
-        ...specialty('fighting_other', '其他格斗（按具体武器确认基础值）'),
-        ...specialty('firearms_other', '其他射击（按具体武器确认基础值）'),
+        ...specialty('fighting_other', '其他格斗'),
+        ...specialty('firearms_other', '其他射击'),
       ],
     },
     {
       title: '语言与专业技能',
       fields: [
         { key: 'language_own_name', label: '母语名称' },
-        dynamicSkill('language_own', '母语（基础 EDU；填写最终值）', 'ownLanguageBase'),
+        dynamicSkill('language_own', '母语', 'ownLanguageBase'),
         ...specialty('language_other', '外语', 1),
         ...specialty('art_craft', '艺术 / 手艺', 5),
         ...specialty('science', '科学', 1),
         ...specialty('pilot', '驾驶：飞行器', 1),
         ...specialty('survival', '生存', 10),
-        { key: 'additional_skills', label: '其他技能 / 更多专长（名称、全值、成长记录）', kind: 'textarea',
+        { key: 'additional_skills', label: '其他技能 / 更多专长', kind: 'textarea',
           detail: () => '可检定的技能请每行填写一个，例如「科学（药学）45%」。' },
       ],
     },
     {
       title: '武器、装备与资产',
       fields: [
-        { key: 'weapons', label: '武器（技能、伤害、射程、攻击次数、弹药、故障值）', kind: 'textarea', detail: () => '徒手斗殴基础伤害 1D3 + DB；枪械通常不加 DB。' },
+        { key: 'weapons', label: '武器', kind: 'textarea', detail: () => '徒手斗殴基础伤害 1D3 + DB；枪械通常不加 DB。' },
         { key: 'equipment', label: '随身装备与物品', kind: 'textarea' },
         { key: 'spending_level', label: '日常开销水平' },
-        { key: 'cash', label: '现金（注明币种）' },
+        { key: 'cash', label: '现金' },
         { key: 'assets', label: '资产与财产', kind: 'textarea' },
       ],
     },
@@ -223,7 +223,7 @@ export const cocCharacterSheet: CharacterTemplate = {
       { label: '魔法上限 MP', value: display(derived.mpMax) },
       { label: '建卡初始理智 SAN', value: display(derived.sanityInitial) },
       { label: '理智上限', value: display(derived.sanityMax) },
-      { label: '移动率 MOV（含年龄）', value: display(derived.move) },
+      { label: '移动率 MOV', value: display(derived.move) },
       { label: '体格 Build', value: display(derived.build) },
       { label: '伤害加值 DB', value: display(derived.damageBonus) },
     ]

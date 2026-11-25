@@ -7,7 +7,10 @@ import { cocCharacterCreation } from './cocCharacterCreation'
 import { dndCharacterCreation } from './dndCharacterCreation'
 import { CharacterCreationTools } from './CharacterCreationTools'
 import { CocCustomSkillEditor, skillFromDraft, type CocSkillDraft } from './CocCustomSkillEditor'
-import { cocSkillTotal, customSkillsField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
+import { cocSkillTotal, customSkillsField, interestAllocationsField, interestBudgetField, occupationPresetField,
+  presetInterestField, readCocCustomSkills, readCocInterestAllocations } from './cocCustomSkills'
+import { CocAttributeRadar } from './CocAttributeRadar'
+import { CocInterestEditor, cocInterestBase, cocInterestSkills } from './CocInterestEditor'
 import { CocCharacterReader, CocShareControls } from './SharedCocCharacter'
 import { ActionForm, ErrorText, Field, formValue } from './ui'
 import './PersonalCharacters.css'
@@ -15,6 +18,20 @@ import './PersonalCharacters.css'
 const templates = { COC7: cocCharacterSheet, DND2024: dndCharacterSheet }
 const creationTools = { COC7: cocCharacterCreation, DND2024: dndCharacterCreation }
 type BuiltinSystem = keyof typeof templates
+const customCareer = 'custom'
+const cocProfile = cocCharacterSheet.sections[0]
+const cocCareerFields = cocProfile.fields.filter(field => ['occupation_points', 'occupation_skills'].includes(field.key))
+const cocOtherProfile = cocProfile.fields.filter(field => ['pronouns', 'birthplace', 'residence'].includes(field.key))
+
+function savedCareer(values: SheetValues) {
+  const chosen = values[occupationPresetField]
+  if (chosen === customCareer || cocCharacterCreation.presets.some(preset => preset.id === chosen)) return chosen
+  if (!values.occupation) return values.occupation_points || values.occupation_skills ? customCareer : ''
+  return cocCharacterCreation.presets.find(preset => {
+    const patch = preset.patch(values)
+    return patch.occupation === values.occupation && patch.occupation_skills === values.occupation_skills
+  })?.id ?? customCareer
+}
 
 interface PersonalCard {
   id: number
@@ -130,22 +147,21 @@ function validNumber(value: string, field: SheetField) {
     && (field.max === undefined || number <= field.max)
 }
 
-function SheetFields({ section, values, update, id, className = '', occupationLabel }: {
+function SheetFields({ section, values, update, className = '', showDetails = true }: {
   section: SheetSection
   values: SheetValues
   update: (key: string, value: string) => void
-  id?: string
   className?: string
-  occupationLabel?: string
+  showDetails?: boolean
 }) {
-  return <fieldset id={id} className={`personal-card-fields ${className}`}>
+  return <fieldset className={`personal-card-fields ${className}`}>
     <legend>{section.title}</legend>
     {section.fields.map(field => {
       const value = values[field.key] ?? ''
       const change = (next: string) => update(field.key, next)
-      const detail = field.detail?.(values)
+      const detail = showDetails ? field.detail?.(values) : undefined
       return <div className={field.kind === 'textarea' ? 'personal-card-long-field' : undefined} key={field.key}>
-        <Field label={field.key === 'occupation' && occupationLabel ? occupationLabel : field.label}>
+        <Field label={field.label}>
           {field.kind === 'select'
             ? <select value={value} onChange={event => change(event.target.value)}>{field.options?.map(option =>
               <option key={option.value} value={option.value}>{option.label}</option>)}</select>
@@ -168,33 +184,40 @@ function BuiltinEditor({ system, card, saved }: {
 }) {
   const template = templates[system]
   const coc = system === 'COC7'
-  const selectableSections = coc ? template.sections.slice(2, -1) : template.sections
-  const [section, setSection] = useState(0)
+  const selectableSections = coc ? template.sections.slice(3) : template.sections
+  const [section, setSection] = useState(coc ? -1 : 0)
   const [values, setValues] = useState(() => cardValues(template, card))
   const [drafts, setDrafts] = useState<CocSkillDraft[]>(() => coc ? readCocCustomSkills(card?.data[customSkillsField]) : [])
   const [prefill, setPrefill] = useState<SheetValues | null>(null)
   const [previewing, setPreviewing] = useState(false)
+  const [allocations, setAllocations] = useState(() => coc ? readCocInterestAllocations(card?.data[interestAllocationsField]) : {})
   const sectionId = useId()
   const sectionNavigation = useRef<HTMLDivElement>(null)
   const sectionPicker = useRef<HTMLSelectElement>(null)
   const previewBack = useRef<HTMLButtonElement>(null)
   const shareArea = useRef<HTMLDivElement>(null)
   const cocAttributes = useRef<HTMLDivElement>(null)
+  const customCareerValues = useRef<SheetValues | null>(null)
   const metrics = template.metrics(values).filter(metric => metric.value && metric.value !== '—')
   const currentSection = selectableSections[section]
   const skills = drafts.map(skillFromDraft)
-  const interestTotal = coc ? calculateCocDerivedValues(values).interestPoints : undefined
+  const careerId = coc ? savedCareer(values) : ''
+  const career = cocCharacterCreation.presets.find(preset => preset.id === careerId)
+  const customOccupation = careerId === customCareer
+  const budgetOverride = values[interestBudgetField]?.trim()
+  const interestTotal = coc ? budgetOverride ? Number(budgetOverride) : calculateCocDerivedValues(values).interestPoints : undefined
   const presetInterest = Number(values[presetInterestField]) || 0
   const customInterest = skills.reduce((sum, skill) => sum + skill.interest, 0)
-  const interestSpent = presetInterest + customInterest
+  const personalInterest = Object.values(allocations).reduce((total, points) => total + points, customInterest)
+  const interestSpent = presetInterest + personalInterest
   const interestRemaining = interestTotal === undefined ? undefined : interestTotal - interestSpent
   const helperValues = coc ? { ...values, [customSkillsField]: JSON.stringify(skills) } : values
 
   useEffect(() => {
     if (!prefill) return
-    if (coc && template.sections[1].fields.some(field => Object.hasOwn(prefill, field.key))) {
+    if (coc && template.sections.slice(1, 3).some(page => page.fields.some(field => Object.hasOwn(prefill, field.key)))) {
       cocAttributes.current?.focus({ preventScroll: true })
-      cocAttributes.current?.scrollIntoView({ block: 'start' })
+      cocAttributes.current?.scrollIntoView({ block: 'nearest' })
       return
     }
     sectionPicker.current?.focus({ preventScroll: true })
@@ -203,7 +226,7 @@ function BuiltinEditor({ system, card, saved }: {
 
   function applyPrefill(patch: SheetValues) {
     const firstChanged = selectableSections.findIndex(page => page.fields.some(field => Object.hasOwn(patch, field.key)))
-    if (!currentSection.fields.some(field => Object.hasOwn(patch, field.key)) && firstChanged !== -1) {
+    if (!currentSection?.fields.some(field => Object.hasOwn(patch, field.key)) && firstChanged !== -1) {
       setSection(firstChanged)
     }
     setValues(current => ({ ...current, ...patch }))
@@ -219,6 +242,30 @@ function BuiltinEditor({ system, card, saved }: {
 
   function updateValue(key: string, value: string) {
     setValues(current => ({ ...current, [key]: value }))
+  }
+
+  function chooseCareer(id: string) {
+    const preset = cocCharacterCreation.presets.find(item => item.id === id)
+    if (customOccupation) {
+      customCareerValues.current = { occupation: values.occupation, occupation_points: values.occupation_points,
+        occupation_skills: values.occupation_skills }
+    }
+    const restored = customCareerValues.current
+    setValues(current => ({ ...current, ...(preset ? preset.patch(current) : restored), [occupationPresetField]: id }))
+    setPrefill(null)
+  }
+
+  function allocateInterest(key: string, points: number) {
+    const previous = allocations[key] ?? 0
+    if (points === previous) return
+    const final = values[key] ? Number(values[key]) : cocInterestBase(key, values)
+    updateValue(key, String(Math.max(0, final - previous) + points))
+    setAllocations(current => {
+      const next = { ...current }
+      if (points > 0) next[key] = points
+      else delete next[key]
+      return next
+    })
   }
 
   async function saveCard(form: FormData) {
@@ -239,9 +286,23 @@ function BuiltinEditor({ system, card, saved }: {
         throw new Error('请为每项自定义技能填写不同的名称')
       }
       if (skills.some(skill => cocSkillTotal(skill) > 999)) throw new Error('单项自定义技能的全值不能超过 999%')
-      if (customInterest > 0 && (interestRemaining === undefined || interestRemaining < 0)) {
-        throw new Error('个人兴趣加点超过可用总额，请检查智力和兴趣加点')
+      if (budgetOverride && (!Number.isSafeInteger(interestTotal) || Number(interestTotal) < 0)) {
+        throw new Error('个人兴趣点总额须为非负整数')
       }
+      if ((personalInterest > 0 || budgetOverride && presetInterest > 0) && (interestRemaining === undefined || interestRemaining < 0)) {
+        throw new Error('个人兴趣加点超过可用总额，请检查总额和技能加点')
+      }
+      for (const [key, points] of Object.entries(allocations)) {
+        const skill = cocInterestSkills.find(field => field.key === key)
+        if (!skill || !data[key] || Number(data[key]) < points) {
+          throw new Error(`「${skill?.label ?? key}」的技能全值不能低于已分配的兴趣点`)
+        }
+      }
+      if (career) data.occupation_points = career.patch(data).occupation_points
+      if (careerId) data[occupationPresetField] = careerId
+      if (!budgetOverride) delete data[interestBudgetField]
+      if (Object.keys(allocations).length) data[interestAllocationsField] = JSON.stringify(allocations)
+      else delete data[interestAllocationsField]
       if (skills.length) data[customSkillsField] = JSON.stringify(skills)
       else delete data[customSkillsField]
     }
@@ -250,6 +311,9 @@ function BuiltinEditor({ system, card, saved }: {
     })
     saved(result)
   }
+
+  const creationHelper = <CharacterCreationTools key={coc ? careerId : system} creation={creationTools[system]}
+    template={template} values={helperValues} existing={Boolean(card)} onApply={applyPrefill} selectedCareerId={coc ? careerId : undefined} />
 
   return <>
     {previewing && card && <div className="personal-card-library">
@@ -261,35 +325,57 @@ function BuiltinEditor({ system, card, saved }: {
     </div>}
     <div hidden={previewing} className={coc ? 'personal-card-editor-layout' : undefined}>
       <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard}>
-        <h3>{template.title}</h3>
-        <p className="muted">当前生命、消耗与临时状态在团务的「场次状态」中记录。</p>
-        <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} defaultValue={card?.name} /></Field>
-        {coc && <SheetFields section={template.sections[0]} values={values} update={updateValue} occupationLabel="职业（可自定义）" />}
-        <CharacterCreationTools creation={creationTools[system]} template={template} values={helperValues} existing={Boolean(card)}
-          onApply={applyPrefill} />
+        <h3>{coc ? card ? '编辑调查员' : '新建调查员' : template.title}</h3>
+        {!coc && <p className="muted">当前生命、消耗与临时状态在团务的「场次状态」中记录。</p>}
+        {coc ? <div className="personal-card-coc-profile">
+          <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} defaultValue={card?.name} /></Field>
+          <Field label="时代"><input value={values.era} maxLength={4000} onChange={event => updateValue('era', event.target.value)} /></Field>
+          <Field label="年龄"><input type="number" min={15} step={1} value={values.age} onChange={event => updateValue('age', event.target.value)} /></Field>
+          <Field label="职业"><select aria-label="职业" value={careerId} onChange={event => chooseCareer(event.target.value)}>
+            <option value="" disabled>选择职业</option>
+            {cocCharacterCreation.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
+            <option value={customCareer}>自定义职业</option>
+          </select></Field>
+        </div> : <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} defaultValue={card?.name} /></Field>}
+        {career && <p className="muted personal-card-career-summary">
+          信用评级 {career.creditRatingRange?.join('–')} · 职业技能点 {career.patch(values).occupation_points || '—'}
+        </p>}
+        {!coc && creationHelper}
         {coc && <>
-          <div ref={cocAttributes} tabIndex={-1}>
-            <SheetFields section={template.sections[1]} values={values} update={updateValue} className="personal-card-attributes" />
+          <div ref={cocAttributes} tabIndex={-1} className="personal-card-attribute-overview">
+            <SheetFields section={{ ...template.sections[1], fields: [...template.sections[1].fields, ...template.sections[2].fields] }}
+              values={values} update={updateValue} className="personal-card-attributes" showDetails={false} />
+            <CocAttributeRadar values={values} />
           </div>
-          <section className="personal-card-panel" aria-label="个人兴趣点">
-            <h4>个人兴趣点</h4>
-            <p className="muted">总额为智力 × 2。在自定义技能的「兴趣加点」栏分配。</p>
-            <dl className="personal-card-metrics personal-card-interest" aria-live="polite">
-              <div><dt>可用总额</dt><dd>{interestTotal ?? '—'}</dd></div>
-              <div><dt>已分配</dt><dd>{interestSpent}</dd></div>
-              <div><dt>剩余</dt><dd>{interestRemaining === undefined ? '—' : interestRemaining < 0 ? `超出 ${-interestRemaining}` : interestRemaining}</dd></div>
-            </dl>
-            {presetInterest > 0 && <p className="muted">建卡助手已为内置技能预填 {presetInterest} 点。</p>}
-          </section>
-          <CocCustomSkillEditor drafts={drafts} update={setDrafts} />
-          <SheetFields section={template.sections[template.sections.length - 1]} values={values} update={updateValue} />
+          {customOccupation && <>
+            <div className="personal-card-fields personal-card-custom-career">
+              <Field label="职业名称"><input value={values.occupation} maxLength={4000}
+                onChange={event => updateValue('occupation', event.target.value)} /></Field>
+              <Field label="职业技能点"><input type="number" min={0} step={1} value={values.occupation_points}
+                onChange={event => updateValue('occupation_points', event.target.value)} /></Field>
+            </div>
+            <CocInterestEditor values={values} allocations={allocations} remaining={interestRemaining} updateValue={updateValue} allocate={allocateInterest} />
+          </>}
+          <div className="personal-card-coc-tools">
+            {creationHelper}
+            <details className="personal-card-creation" onInvalidCapture={event => { event.currentTarget.open = true }}>
+              <summary>其他调查员资料</summary>
+              <SheetFields section={{ title: '补充资料', fields: [...cocOtherProfile, ...cocCareerFields.filter(field => field.key === 'occupation_skills')] }}
+                values={values} update={updateValue} className="personal-card-optional-fields" />
+            </details>
+            <details className="personal-card-creation" onInvalidCapture={event => { event.currentTarget.open = true }}>
+              <summary>自定义技能{drafts.length > 0 && ` · ${drafts.length} 项`}</summary>
+              <CocCustomSkillEditor drafts={drafts} update={setDrafts} />
+            </details>
+          </div>
         </>}
-        {metrics.length > 0 && <dl className="personal-card-metrics" aria-label="自动计算的数值">
+        {metrics.length > 0 && <dl className={`personal-card-metrics${coc ? ' personal-card-coc-metrics' : ''}`} aria-label="自动计算的数值">
           {metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}
         </dl>}
         <div className="personal-card-section-navigation" ref={sectionNavigation}>
           <Field label="卡面分区"><select ref={sectionPicker} aria-label="卡面分区" aria-controls={sectionId}
             value={section} onChange={event => setSection(Number(event.target.value))}>
+            {coc && <option value={-1}>选择分区</option>}
             {selectableSections.map((page, index) => <option key={page.title} value={index}>{page.title}</option>)}
           </select></Field>
           {prefill && <>
@@ -305,10 +391,12 @@ function BuiltinEditor({ system, card, saved }: {
             </nav>
           </>}
         </div>
-        <SheetFields id={sectionId} key={currentSection.title} section={currentSection} values={values} update={updateValue} />
+        <div id={sectionId} hidden={!currentSection}>
+          {currentSection && <SheetFields key={currentSection.title} section={currentSection} values={values} update={updateValue} />}
+        </div>
       </ActionForm>
-      {coc && <div ref={shareArea}>
-        <CocShareControls id={card?.id} initialToken={card?.shareToken} onPreview={() => setPreviewing(true)} />
+      {coc && card && <div ref={shareArea}>
+        <CocShareControls id={card.id} initialToken={card.shareToken} onPreview={() => setPreviewing(true)} />
       </div>}
     </div>
   </>

@@ -2,7 +2,7 @@ import { Field } from './ui'
 import { cocSkillTotal, customSkillLimit, type CocCustomSkill } from './cocCustomSkills'
 
 const pointFields = [
-  ['base', '基础值（%）'], ['occupation', '职业加点'], ['interest', '兴趣加点'],
+  ['base', '基础值 %'], ['occupation', '职业加点'], ['interest', '兴趣加点'],
 ] as const
 
 type PointField = typeof pointFields[number][0]

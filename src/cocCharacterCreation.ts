@@ -90,7 +90,7 @@ function allocateSkills(occupation: Occupation, values: SheetValues, occupationP
     else patch[key] = String(value)
   }
   if (extraSkills.length) patch.additional_skills = extraSkills.join('\n')
-  return { patch, summary: `职业技能点 ${availableOccupation}（含信用评级 ${creditMinimum}） · 个人兴趣点 ${availableInterest}` }
+  return { patch, summary: `职业技能点 ${availableOccupation} · 信用评级 ${creditMinimum} · 个人兴趣点 ${availableInterest}` }
 }
 
 const attributeNames: Record<OccupationAttribute, string> = { app: '外貌', dex: '敏捷', pow: '意志', str: '力量' }
@@ -110,6 +110,7 @@ function occupationPreset(occupation: Occupation, attribute?: OccupationAttribut
   return {
     id: variant ? `${occupation.id}-${variant}` : occupation.id,
     label: qualifier ? `${occupation.label}（${qualifier}）` : occupation.label,
+    creditRatingRange: occupation.credit,
     allocateSkills: values => allocateSkills(occupation, values, points(values)),
     patch: values => {
       const total = points(values)

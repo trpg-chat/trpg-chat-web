@@ -12,6 +12,7 @@ export interface CareerPreset {
   label: string
   patch: (values: SheetValues) => SheetValues
   description?: (values: SheetValues) => string
+  creditRatingRange?: readonly [number, number]
   skills?: { key: string; label: string }[]
   skillCount?: number
   recommendedAbilities?: number[]

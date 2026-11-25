@@ -17,12 +17,13 @@ function rollDie(sides: number) {
   return sample[0] % sides + 1
 }
 
-export function CharacterCreationTools({ creation, template, values, onApply, existing }: {
+export function CharacterCreationTools({ creation, template, values, onApply, existing, selectedCareerId }: {
   creation: CharacterCreation
   template: CharacterTemplate
   values: SheetValues
   onApply: (patch: SheetValues) => void
   existing: boolean
+  selectedCareerId?: string
 }) {
   const [professionId, setProfessionId] = useState('')
   const [speciesId, setSpeciesId] = useState('')
@@ -38,7 +39,7 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   const [includeCombatBaseline, setIncludeCombatBaseline] = useState(!existing)
   const disclosure = useRef<HTMLDetailsElement>(null)
 
-  const profession = creation.presets.find(item => item.id === professionId)
+  const profession = creation.presets.find(item => item.id === (selectedCareerId ?? professionId))
   const species = creation.species?.find(item => item.id === speciesId)
   const background = creation.backgrounds?.find(item => item.id === backgroundId)
   const assignable = Boolean(creation.standardArray)
@@ -135,11 +136,11 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
   return <details ref={disclosure} className="personal-card-creation">
     <summary>建卡助手</summary>
     <div className="personal-card-creation-content">
-      <div className="personal-card-fields personal-card-creation-controls">
+      {selectedCareerId === undefined && <div className="personal-card-fields personal-card-creation-controls">
         <PresetField label={creation.careerLabel} choices={creation.presets} value={professionId} onChange={value => { setProfessionId(value); setSkills([]); setAutoAllocateSkills(false) }} />
         {creation.species && <PresetField label="选择物种" choices={creation.species} value={speciesId} onChange={setSpeciesId} />}
         {creation.backgrounds && <PresetField label="选择背景" choices={creation.backgrounds} value={backgroundId} onChange={chooseBackground} />}
-      </div>
+      </div>}
       {[profession, species, background].map(preset => {
         if (!preset) return null
         const description = preset.description?.(proposed)
