@@ -100,6 +100,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const seenRevision = useRef(revision)
   const tabList = useRef<HTMLDivElement>(null)
   const barrageLog = useRef<HTMLDivElement>(null)
+  const barrageInput = useRef<HTMLInputElement>(null)
   const followBarrage = useRef(true)
   const prefix = useId()
   const mapFile = state?.files.find(file => file.id === state.mapFileId && imageFile(file))
@@ -254,8 +255,9 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
         </article>)}
       </div>
       {canPost ? <form className="tabletop-barrage-form" onSubmit={event => void postBarrage(event)}>
-        <input value={draft} onChange={event => setDraft(event.target.value)} maxLength={maxBarrageLength} placeholder="发送弹幕" aria-label="弹幕内容" />
-        <button className="button primary" aria-label="发送弹幕" title="发送弹幕" disabled={!draft.trim() || pending}><Send size={16} /></button>
+        <input ref={barrageInput} value={draft} onChange={event => setDraft(event.target.value)} maxLength={maxBarrageLength} placeholder="发送弹幕" aria-label="弹幕内容" />
+        <button className="button primary" aria-label="发送弹幕" title="发送弹幕" disabled={!draft.trim() || pending}
+          onPointerDown={event => { if (document.activeElement === barrageInput.current) event.preventDefault() }}><Send size={16} /></button>
       </form> : <p className="muted">你可以观看弹幕。</p>}
     </>
     return <>
@@ -275,23 +277,29 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
     </>
   }
 
+  function renderRailSection(section: RailSection) {
+    const Icon = railIcons[section]
+    const count = section === 'MEMBERS' ? campaign?.campaign?.roster?.length : undefined
+    return <section className={`room-rail-section${section === 'BARRAGE' ? ' room-rail-barrage' : ''}`}>
+      <h2><button type="button" aria-expanded={expanded[section]} aria-controls={`${prefix}-rail-${section}`} onClick={() => setExpanded(current => ({ ...current, [section]: !current[section] }))}>
+        <Icon size={17} aria-hidden="true" /><span>{railLabels[section]}</span>{count !== undefined && <small aria-hidden="true">{count}</small>}<ChevronDown className="rail-chevron" size={16} aria-hidden="true" />
+      </button></h2>
+      <div className="room-rail-content" id={`${prefix}-rail-${section}`} hidden={!expanded[section]}>
+        {section !== 'MEMBERS' ? renderTool(section) : campaign?.campaign
+          ? <CampaignRoster state={campaign.campaign} fallback={publicRoom?.roster} onRemove={!publicRoom && campaign.campaign.canManage ? setRemovePlayer : undefined} />
+          : campaign?.error ? <ErrorText error={campaign.error} /> : <p className="muted" role="status">正在读取名单…</p>}
+      </div>
+    </section>
+  }
+
   const rail = <div className="room-rail-sections">
-    {error && <div className="room-rail-notice"><ErrorText error={error} /><button type="button" className="button subtle" onClick={() => void reload()}>重新读取</button></div>}
-    {actionError && <div className="room-rail-notice"><ErrorText error={actionError} /></div>}
-    {(['MAP', 'MEMBERS', 'BARRAGE'] as const).map(section => {
-      const Icon = railIcons[section]
-      const count = section === 'MEMBERS' ? campaign?.campaign?.roster?.length : undefined
-      return <section className="room-rail-section" key={section}>
-        <h2><button type="button" aria-expanded={expanded[section]} aria-controls={`${prefix}-rail-${section}`} onClick={() => setExpanded(current => ({ ...current, [section]: !current[section] }))}>
-          <Icon size={17} aria-hidden="true" /><span>{railLabels[section]}</span>{count !== undefined && <small aria-hidden="true">{count}</small>}<ChevronDown className="rail-chevron" size={16} aria-hidden="true" />
-        </button></h2>
-        <div className="room-rail-content" id={`${prefix}-rail-${section}`} hidden={!expanded[section]}>
-          {section !== 'MEMBERS' ? renderTool(section) : campaign?.campaign
-            ? <CampaignRoster state={campaign.campaign} fallback={publicRoom?.roster} onRemove={!publicRoom && campaign.campaign.canManage ? setRemovePlayer : undefined} />
-            : campaign?.error ? <ErrorText error={campaign.error} /> : <p className="muted" role="status">正在读取名单…</p>}
-        </div>
-      </section>
-    })}
+    <div className="room-rail-context">
+      {error && <div className="room-rail-notice"><ErrorText error={error} /><button type="button" className="button subtle" onClick={() => void reload()}>重新读取</button></div>}
+      {actionError && <div className="room-rail-notice"><ErrorText error={actionError} /></div>}
+      {renderRailSection('MAP')}
+      {renderRailSection('MEMBERS')}
+    </div>
+    {renderRailSection('BARRAGE')}
   </div>
 
   function content(panel: TabletopTab) {
