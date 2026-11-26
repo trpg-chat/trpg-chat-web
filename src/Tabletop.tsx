@@ -7,6 +7,7 @@ import { CampaignPanel, type CampaignInfo } from './Campaign'
 import { CampaignRoster, type RosterPerson } from './CampaignRoomInfo'
 import { PublicCampaignRoomPanel } from './PublicCampaignRoom'
 import type { PublicCampaignDetail } from './PublicCampaigns'
+import { FlyingBarrage } from './FlyingBarrage'
 
 const panelLabels = { CHAT: '主聊天', INFO: '跑团信息', APPLICATIONS: '入团申请', CAMPAIGN: '团务', FILES: '资料', ANNOUNCEMENTS: '公告', SIDE: '侧聊' }
 const panelIcons = { CHAT: MessagesSquare, INFO: BookOpen, APPLICATIONS: ClipboardList, CAMPAIGN: Settings2, FILES: FolderOpen, ANNOUNCEMENTS: FileText, SIDE: MessageSquare }
@@ -124,6 +125,8 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
     if (selected !== active && campaign?.campaign && state) onSelect(active)
   }, [active, selected, campaign?.campaign, state, onSelect])
   const latestBarrage = state?.barrage.at(-1)?.id
+  const barrageMessages = state?.panels.includes('BARRAGE') ? state.barrage : undefined
+  const drawerOpen = narrow && drawer
 
   const reload = useCallback(async () => {
     if (!lifetime.current || lifetime.current.signal.aborted) return
@@ -292,7 +295,10 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   </div>
 
   function content(panel: TabletopTab) {
-    if (panel === 'CHAT') return chat(active === 'CHAT' && (!narrow || !drawer))
+    if (panel === 'CHAT') return <>
+      {chat(active === 'CHAT' && !drawerOpen)}
+      <FlyingBarrage messages={barrageMessages} active={active === 'CHAT' && !drawerOpen} />
+    </>
     if (panel === 'FILES') return renderTool(panel)
     if (publicRoom && onUpdatePublic && (panel === 'INFO' || panel === 'APPLICATIONS' || panel === 'CAMPAIGN')) {
       return <PublicCampaignRoomPanel panel={panel} room={publicRoom} campaign={campaign} user={user} revision={revision}
@@ -322,7 +328,10 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
           </>}
         </section>)}
       </div>{!narrow && <aside className="room-rail" aria-label="跑团侧栏">{rail}</aside>}</div>
-      {narrow && drawer && <Modal className="room-rail-dialog" title="跑团侧栏" onClose={() => setDrawer(false)}>{rail}</Modal>}
+      {drawerOpen && <Modal className="room-rail-dialog" title="跑团侧栏" onClose={() => setDrawer(false)}>
+        <div className="room-rail-flight"><FlyingBarrage messages={barrageMessages} active /></div>
+        {rail}
+      </Modal>}
       {settings && canManage && state && <PanelSettings panels={tools} close={() => setSettings(false)} save={panels => api(path, 'PATCH', { panels }).then(reload)} />}
       {removePlayer && <Modal title="移除玩家" onClose={() => setRemovePlayer(null)}><ActionForm danger submitLabel="确认移除" onDone={() => setRemovePlayer(null)} onSubmit={async () => {
         await api(`/channels/${channel.id}/campaign/players/${removePlayer.id}`, 'PUT', { action: 'REMOVE' })
