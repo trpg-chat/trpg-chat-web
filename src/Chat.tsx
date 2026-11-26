@@ -42,7 +42,7 @@ function mergeMessages(items: Message[], incoming: Message[]) {
 type Connection = 'connecting' | 'online' | 'offline'
 
 export function Chat({
-  channel, user, canManage, canSend, ruleDice, campaign, openSideChat, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
+  channel, user, canManage, canSend, ruleDice, campaign, openSideChat, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen, visible = true,
 }: {
   channel: Channel
   user: User
@@ -59,6 +59,7 @@ export function Chat({
   updateReadPosition: (channelId: number, messageId: number) => void
   pinsOpen: boolean
   setPinsOpen: (open: boolean) => void
+  visible?: boolean
 }) {
   const id = channel.id
   const [messages, setMessages] = useState<Message[]>([])
@@ -276,7 +277,7 @@ export function Chat({
 
   useLayoutEffect(() => {
     const viewport = messageScroll.current
-    if (!viewport) return
+    if (!viewport || !visible) return
     const previous = scrollBeforePage.current
     if (previous) {
       viewport.scrollTop = viewport.scrollHeight - previous.height + previous.top
@@ -293,7 +294,7 @@ export function Chat({
       viewport.scrollTop = viewport.scrollHeight
     }
     setAtBottom(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 4)
-  }, [messages, jumpTarget, unreadReached])
+  }, [messages, jumpTarget, unreadReached, visible])
 
   useEffect(() => {
     const update = () => setActive(document.visibilityState === 'visible' && document.hasFocus())
@@ -309,7 +310,7 @@ export function Chat({
 
   const latest = messages.at(-1)?.id ?? 0
   useEffect(() => {
-    if (!synchronized || initial || !active || !atBottom || !unreadReached || latest <= confirmedRead.current) return
+    if (!visible || !synchronized || initial || !active || !atBottom || !unreadReached || latest <= confirmedRead.current) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     async function markRead() {
@@ -330,7 +331,7 @@ export function Chat({
       clearTimeout(timer)
       controller.abort()
     }
-  }, [active, atBottom, id, initial, latest, synchronized, unreadReached, updateReadPosition])
+  }, [active, atBottom, id, initial, latest, synchronized, unreadReached, updateReadPosition, visible])
 
   useEffect(() => {
     if (!highlight) return
@@ -340,21 +341,21 @@ export function Chat({
 
   useLayoutEffect(() => {
     const input = textarea.current
-    if (!input || CSS.supports('field-sizing: content')) return
+    if (!input || !visible || CSS.supports('field-sizing: content')) return
     input.style.height = 'auto'
     input.style.height = `${input.scrollHeight}px`
-  }, [canSend, draft])
+  }, [canSend, draft, visible])
 
   useEffect(() => {
     const viewport = messageScroll.current
-    if (!viewport) return
+    if (!viewport || !visible) return
     const resize = new ResizeObserver(() => {
       if (pinnedToBottom.current) viewport.scrollTop = viewport.scrollHeight
       setAtBottom(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 4)
     })
     resize.observe(viewport)
     return () => resize.disconnect()
-  }, [])
+  }, [visible])
 
   useEffect(() => {
     if (menu === null) return

@@ -48,7 +48,7 @@ function fileSize(size: number) {
   return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
-export function TabletopPanels({ channel, user, legacyManager, revision, campaign, refreshCampaign, selected, onSelect, closeButton, members, serverMembers, refreshServer, onEditCard }: {
+export function TabletopPanels({ channel, user, legacyManager, revision, campaign, refreshCampaign, selected, onSelect, closeButton, members, serverMembers, refreshServer, onEditCard, embedded = false }: {
   channel: Channel
   user: User
   legacyManager: boolean
@@ -62,6 +62,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   serverMembers: Member[]
   refreshServer: () => void
   onEditCard?: (id: number, trigger: HTMLButtonElement) => void
+  embedded?: boolean
 }) {
   const path = `/channels/${channel.id}/tabletop`
   const [state, setState] = useState<TabletopData | null>(null)
@@ -88,7 +89,9 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const canModerate = hasPermission(channel, 'MANAGE_BARRAGE', legacyManager)
   const mayRemoveFile = (file: TabletopFile) => canManage || file.uploaderId === user.id
   const tools = state?.panels ?? []
-  const tabs: TabletopTab[] = ['CAMPAIGN', 'ANNOUNCEMENTS', 'SIDE', ...tools, 'MEMBERS']
+  const tabs: TabletopTab[] = embedded
+    ? [...tools, 'ANNOUNCEMENTS', 'MEMBERS']
+    : ['CAMPAIGN', 'ANNOUNCEMENTS', 'SIDE', ...tools, 'MEMBERS']
   const active = selected && tabs.includes(selected) ? selected : tabs[0]
   const latestBarrage = state?.barrage.at(-1)?.id
 
@@ -179,7 +182,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   return (
     <>
       <header className="tabletop-panel-heading">
-        <h2>团务面板</h2>
+        <h2>{embedded ? '地图、资料与公告' : '团务面板'}</h2>
         <div className="topbar-actions">
           {canManage && state && <button type="button" className="icon-button" aria-label="配置面板" title="配置面板"
             onClick={() => setSettings(true)}><Settings2 size={17} /></button>}

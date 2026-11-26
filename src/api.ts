@@ -43,6 +43,7 @@ export interface Member {
 }
 
 export interface ServerDetails extends Server {
+  publicCampaignId?: number
   permissions?: string[]
   categories: Category[]
   channels: Channel[]
