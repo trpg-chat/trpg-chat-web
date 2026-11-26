@@ -1,12 +1,13 @@
-import { ArrowDown, ArrowUp, Download, Eye, FileText, FolderOpen, Map, Maximize2, MessageSquare, Send, Settings2, Trash2, Upload, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, BookOpen, ClipboardList, Download, Eye, FileText, FolderOpen, Map, Maximize2, MessageSquare, Send, Settings2, Trash2, Upload, Users } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { api, ApiError, apiUrl, describeError, formatTime, hasPermission, type Channel, type Member, type User } from './api'
 import { ActionForm, Avatar, ErrorText, Field, Modal } from './ui'
 import './Tabletop.css'
 import { CampaignPanel, type CampaignInfo } from './Campaign'
+import { CampaignRoster, type RosterPerson } from './CampaignRoomInfo'
 
-const panelLabels = { MAP: '地图', FILES: '资料', BARRAGE: '弹幕', MEMBERS: '成员', CAMPAIGN: '团务', ANNOUNCEMENTS: '公告', SIDE: '侧聊' }
-const panelIcons = { MAP: Map, FILES: FolderOpen, BARRAGE: MessageSquare, MEMBERS: Users, CAMPAIGN: Users, ANNOUNCEMENTS: FileText, SIDE: MessageSquare }
+const panelLabels = { MAP: '地图', FILES: '资料', BARRAGE: '弹幕', MEMBERS: '玩家与观众', CAMPAIGN: '团务', INFO: '跑团信息', APPLICATIONS: '入团申请', ANNOUNCEMENTS: '公告', SIDE: '侧聊' }
+const panelIcons = { MAP: Map, FILES: FolderOpen, BARRAGE: MessageSquare, MEMBERS: Users, CAMPAIGN: Settings2, INFO: BookOpen, APPLICATIONS: ClipboardList, ANNOUNCEMENTS: FileText, SIDE: MessageSquare }
 type Panel = 'MAP' | 'FILES' | 'BARRAGE'
 export type TabletopTab = keyof typeof panelLabels
 
@@ -48,7 +49,7 @@ function fileSize(size: number) {
   return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
-export function TabletopPanels({ channel, user, legacyManager, revision, campaign, refreshCampaign, selected, onSelect, closeButton, members, serverMembers, refreshServer, onEditCard, embedded = false }: {
+export function TabletopPanels({ channel, user, legacyManager, revision, campaign, refreshCampaign, selected, onSelect, closeButton, serverMembers, refreshServer, onEditCard, embedded = false }: {
   channel: Channel
   user: User
   legacyManager: boolean
@@ -58,7 +59,6 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   selected: TabletopTab | null
   onSelect: (tab: TabletopTab) => void
   closeButton: ReactNode
-  members: ReactNode
   serverMembers: Member[]
   refreshServer: () => void
   onEditCard?: (id: number, trigger: HTMLButtonElement) => void
@@ -74,6 +74,8 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const [upload, setUpload] = useState<'map' | 'files' | null>(null)
   const [draft, setDraft] = useState('')
   const [removeFile, setRemoveFile] = useState<TabletopFile | null>(null)
+  const [removePlayer, setRemovePlayer] = useState<RosterPerson | null>(null)
+  const [visited, setVisited] = useState<ReadonlySet<TabletopTab>>(() => new Set())
   const request = useRef<AbortController | null>(null)
   const lifetime = useRef<AbortController | null>(null)
   const refreshTimer = useRef<number | undefined>(undefined)
@@ -89,10 +91,15 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const canModerate = hasPermission(channel, 'MANAGE_BARRAGE', legacyManager)
   const mayRemoveFile = (file: TabletopFile) => canManage || file.uploaderId === user.id
   const tools = state?.panels ?? []
+  const pendingApplications = campaign?.campaign?.participants.filter(person => person.status === 'APPLIED').length ?? 0
   const tabs: TabletopTab[] = embedded
-    ? [...tools, 'ANNOUNCEMENTS', 'MEMBERS']
-    : ['CAMPAIGN', 'ANNOUNCEMENTS', 'SIDE', ...tools, 'MEMBERS']
+    ? [...tools, 'ANNOUNCEMENTS']
+    : ['CAMPAIGN', 'INFO', 'MEMBERS', ...(campaign?.campaign?.canManage || campaign?.campaign?.myRole === 'AUDIENCE' ? ['APPLICATIONS' as const] : []), 'ANNOUNCEMENTS', 'SIDE', ...tools]
   const active = selected && tabs.includes(selected) ? selected : tabs[0]
+  const loaded = state !== null
+  useEffect(() => {
+    if (loaded) setVisited(current => current.has(active) ? current : new Set([...current, active]))
+  }, [active, loaded])
   const latestBarrage = state?.barrage.at(-1)?.id
 
   const reload = useCallback(async () => {
@@ -200,13 +207,13 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
             const Icon = panelIcons[panel]
             return <button className="button" type="button" role="tab" key={panel} id={`${prefix}-tab-${panel}`}
               aria-selected={active === panel} tabIndex={active === panel ? 0 : -1} aria-controls={`${prefix}-panel-${panel}`}
-              onClick={() => onSelect(panel)} onKeyDown={keyTab}><Icon size={15} aria-hidden="true" />{panelLabels[panel]}</button>
+              onClick={() => onSelect(panel)} onKeyDown={keyTab}><Icon size={15} aria-hidden="true" />{panelLabels[panel]}{panel === 'APPLICATIONS' && campaign?.campaign?.canManage && pendingApplications > 0 && <span>{pendingApplications}</span>}</button>
           })}
         </div>
         {actionError && <div className="tabletop-panel-content"><ErrorText error={actionError} /></div>}
         {tabs.map(panel => <section key={panel} id={`${prefix}-panel-${panel}`} aria-labelledby={`${prefix}-tab-${panel}`}
           className={`tabletop-panel-content${panel === 'SIDE' ? ' tabletop-side-panel' : ''}`} role="tabpanel" hidden={active !== panel}>
-          {(panel === 'CAMPAIGN' || panel === 'ANNOUNCEMENTS' || panel === 'SIDE') && <CampaignPanel channelId={channel.id} panel={panel} revision={revision} info={campaign} refreshCampaign={refreshCampaign} serverMembers={serverMembers} refreshServer={refreshServer}
+          {(active === panel || visited.has(panel)) && (panel === 'CAMPAIGN' || panel === 'INFO' || panel === 'APPLICATIONS' || panel === 'ANNOUNCEMENTS' || panel === 'SIDE') && <CampaignPanel channelId={channel.id} channelName={channel.name} userId={user.id} panel={panel} revision={revision} info={campaign} refreshCampaign={refreshCampaign} serverMembers={serverMembers} refreshServer={refreshServer}
             onEditCard={onEditCard} />}
           {panel === 'MAP' && <>
             <div className="tabletop-section-heading">
@@ -245,7 +252,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
             </ul>
           </>}
           {panel === 'BARRAGE' && <>
-            <div className="tabletop-section-heading"><h3>观众弹幕</h3></div>
+            <div className="tabletop-section-heading"><h3>弹幕</h3></div>
             <p className="tabletop-audience-note"><Eye size={15} /> 弹幕独立于频道聊天</p>
             {!state.barrage.length && <p className="muted">还没有弹幕。</p>}
             <div className="tabletop-barrage" role="log" aria-label="弹幕消息" aria-live="polite" ref={barrageLog}
@@ -268,10 +275,15 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
               <button className="button primary" aria-label="发送弹幕" title="发送弹幕" disabled={!draft.trim() || pending}><Send size={16} /></button>
             </form> : <p className="muted">你可以观看弹幕。</p>}
           </>}
-          {panel === 'MEMBERS' && members}
+          {panel === 'MEMBERS' && (campaign?.campaign ? <CampaignRoster state={campaign.campaign} onRemove={campaign.campaign.canManage ? setRemovePlayer : undefined} />
+            : campaign?.error ? <ErrorText error={campaign.error} /> : <p className="muted" role="status">正在读取名单…</p>)}
         </section>)}
       </>}
       {settings && canManage && state && <PanelSettings panels={tools} close={() => setSettings(false)} save={panels => api(path, 'PATCH', { panels }).then(reload)} />}
+      {removePlayer && <Modal title="移除玩家" onClose={() => setRemovePlayer(null)}><ActionForm danger submitLabel="确认移除" onDone={() => setRemovePlayer(null)} onSubmit={async () => {
+        await api(`/channels/${channel.id}/campaign/players/${removePlayer.id}`, 'PUT', { action: 'REMOVE' })
+        refreshCampaign(); refreshServer()
+      }}><p>移除「{removePlayer.name}」的本团玩家身份？</p></ActionForm></Modal>}
       {mapOpen && mapFile && <Modal title={mapFile.name} onClose={() => setMapOpen(false)}>
         <img className="tabletop-expanded-map" src={filePath(mapFile)} alt={mapFile.name} />
       </Modal>}

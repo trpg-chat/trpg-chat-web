@@ -83,7 +83,7 @@
   display: grid;
   flex: 1;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) minmax(190px, 250px);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 14px;
   padding-block: 14px;
@@ -113,18 +113,7 @@
 .public-room-card dd, .public-room-card dt { margin: 0; font-size: 13px; }
 .public-room-card dd { white-space: pre-wrap; }
 .public-room-card dt { color: var(--muted-foreground); }
-.public-room-roster { margin: 0; padding: 0; list-style: none; }
-.public-room-roster > li {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  padding-block: 5px;
-  border-top: 1px solid var(--border);
-  font-size: 13px;
-}
-.public-room-roster small { flex: none; color: var(--muted-foreground); }
-.public-room-context { grid-column: 2; grid-row: 1; }
+.public-room-body > .public-room-stack { width: min(100%, 800px); margin-inline: auto; }
 .public-room-chat, .public-room-side {
   display: flex;
   flex-direction: column;
@@ -143,15 +132,6 @@
 .public-room-tools .tabletop-panel-content { padding-inline: 0; }
 .public-room-sessions .campaign-play-sessions { margin: 0; }
 .public-campaign-room:is([data-room-view="CHAT"], [data-room-view="SIDE"]) .public-room-body { grid-template-rows: minmax(0, 1fr); }
-.public-campaign-room:is([data-room-view="CHAT"], [data-room-view="SIDE"]) .public-room-context { max-height: 100%; overflow: auto; }
-@media (max-width: 1080px) {
-  .public-room-body { grid-template-columns: minmax(0, 1fr) 190px; }
-}
-@media (max-width: 930px) {
-  .public-room-body { grid-template-columns: minmax(0, 1fr); }
-  .public-room-context { grid-column: 1; grid-row: auto; }
-  .public-campaign-room:is([data-room-view="CHAT"], [data-room-view="SIDE"], [data-room-view="TOOLS"]) .public-room-context { display: none; }
-}
 @media (max-width: 560px) {
   .public-room-hero { display: grid; gap: 8px; }
   .public-room-header-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }

@@ -1,11 +1,33 @@
 import { ArrowUp, Dices, Ellipsis, Flag, Hash, MessageSquare, Pencil, Pin, PinOff, Reply, Send, Terminal, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import './RoomChat.css'
 import { api, ApiError, channelEvents, describeError, formatDay, formatTime, type Channel, type Message, type User } from './api'
 import type { CampaignInfo } from './Campaign'
 import type { Dialog } from './Manage'
 import { Avatar, ErrorText } from './ui'
 
 const pageSize = 50
+const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' })
+
+function RoomDay({ date }: { date: string }) {
+  const day = new Date(date)
+  return <div className="room-date"><time dateTime={date} aria-label={`${formatDay(date)} ${weekday.format(day)}`}>
+    <b>{day.getDate()}</b><span>{day.getFullYear()} / {String(day.getMonth() + 1).padStart(2, '0')}<small>{weekday.format(day)}</small></span>
+  </time></div>
+}
+
+function RoomRoll({ message }: { message: Message }) {
+  return <div className="room-roll"><div className="room-roll-main">
+    <div className="room-roll-total"><strong>{message.diceTotal}</strong><small>总点数</small></div>
+    <div className="room-roll-check"><b>{message.diceCheckName || message.diceRuleName || '掷骰'}</b>
+      {message.diceOutcome && <p>{message.diceOutcome}</p>}
+      {message.diceCheckName && message.diceRuleName && <small>{message.diceRuleName}</small>}
+    </div>{/^(?:coc\b|d100\b)/i.test(message.diceFormula ?? '')
+      ? <span className="room-roll-art" aria-hidden="true" />
+      : <Dices className="room-roll-symbol" size={32} strokeWidth={1.3} aria-hidden="true" />}
+  </div><div className="room-roll-details"><span>骰式 <code>{message.diceFormula}</code></span>
+    {message.diceRolls && <span>逐骰结果 <code>{message.diceRolls.replaceAll(',', '、')}</code></span>}</div></div>
+}
 
 function slashSuggestions(draft: string, ruleDice: boolean, ruleSystem?: string | null) {
   const query = draft.trimStart().toLowerCase()
@@ -51,7 +73,7 @@ export function Chat({
   ruleDice?: boolean
   campaign?: NonNullable<CampaignInfo>['campaign']
   openSideChat?: (trigger: HTMLButtonElement) => void
-  onTabletopChange?: () => void
+  onTabletopChange?: (campaignDetails: boolean) => void
   openDialog: (dialog: Dialog) => void
   changedMessage: Message | null
   reportStatus: (status: Connection) => void
@@ -194,7 +216,7 @@ export function Chat({
         attempts = 0
         reportStatus('online')
         setPinRevision(current => current + 1)
-        onTabletopChange?.()
+        onTabletopChange?.(true)
         requestSync()
       })
       source.addEventListener('message', event => {
@@ -202,7 +224,7 @@ export function Chat({
         try {
           const payload = JSON.parse(event.data)
           if (payload.type === 'pins' && payload.channelId === id) setPinRevision(current => current + 1)
-          if (payload.type === 'tabletop' && payload.channelId === id) onTabletopChange?.()
+          if (payload.type === 'tabletop' && payload.channelId === id) onTabletopChange?.(payload.campaignDetails === true)
           if (payload.type === 'message' && payload.message?.channelId === id) {
             const message = payload.message as Message
             if (earliestId.current !== null && message.id < earliestId.current) {
@@ -238,7 +260,7 @@ export function Chat({
         setMessages([])
         setPins([])
         refreshServer()
-        onTabletopChange?.()
+        onTabletopChange?.(true)
         reconnect()
       })
       source.addEventListener('reconnect', () => reconnect(true))
@@ -493,6 +515,9 @@ export function Chat({
   }
 
   const authorRoles = new Map<number, string>()
+  for (const person of campaign?.roster ?? []) {
+    if (person.role === 'PLAYER') authorRoles.set(person.id, '玩家')
+  }
   for (const person of campaign?.participants ?? []) {
     if (person.status === 'PLAYER') authorRoles.set(person.id, '玩家')
   }
@@ -529,7 +554,7 @@ export function Chat({
         pinnedToBottom.current = bottom
         setAtBottom(bottom)
       }}>
-        <div className="message-list" aria-label="频道消息">
+        <div className={`message-list${channel.kind === 'TABLETOP' ? ' room-record' : ''}`} aria-label="频道消息">
           {hasOlder && <button className="button subtle history" onClick={() => void loadOlder()} disabled={loadingOlder || jumping}><ArrowUp size={15} />{loadingOlder ? '加载中…' : '加载更早消息'}</button>}
           <ErrorText error={loadError} />
           {initial && <p className="muted loading-message">读取消息中…</p>}
@@ -544,13 +569,18 @@ export function Chat({
             const own = message.authorId === user.id
             const previous = messages[index - 1]
             const day = formatDay(message.createdAt)
+            const newDay = !previous || formatDay(previous.createdAt) !== day
+            const tabletop = channel.kind === 'TABLETOP'
+            const followup = tabletop && !newDay && previous.authorId === message.authorId && !previous.deleted && !message.deleted
+              && firstUnread.current !== message.id && Math.abs(Date.parse(message.createdAt) - Date.parse(previous.createdAt)) < 120000
             const original = message.replyToId ? byId.get(message.replyToId) : undefined
             return (
               <Fragment key={message.id}>
-                {(!previous || formatDay(previous.createdAt) !== day) && <div className="day-marker"><span>{day}</span></div>}
+                {newDay && (tabletop ? <RoomDay date={message.createdAt} /> : <div className="day-marker"><span>{day}</span></div>)}
                 {message.id === firstUnread.current && <div className="day-marker unread-marker"><span>未读消息</span></div>}
-                <article data-message-id={message.id} className={`message ${menu?.id === message.id ? 'menu-open' : ''} ${highlight === message.id ? 'message-highlight' : ''}`}>
-                  <Avatar name={message.authorName} url={message.avatarUrl} />
+                <article data-message-id={message.id} className={`message ${tabletop && campaign?.host?.id === message.authorId ? 'room-host' : ''} ${followup ? 'room-followup' : ''} ${menu?.id === message.id ? 'menu-open' : ''} ${highlight === message.id ? 'message-highlight' : ''}`}>
+                  {followup ? <time className="room-followup-time" dateTime={message.createdAt} aria-hidden="true">{formatTime(message.createdAt)}</time>
+                    : <Avatar name={message.authorName} url={message.avatarUrl} />}
                   <div className="message-content">
                     <div className="message-byline">
                       <strong>{message.authorName}</strong>
@@ -565,7 +595,7 @@ export function Chat({
                           ? `${original.authorName} · ${original.body}` : `查看 ${message.replyAuthorName ?? ''} 的原消息`}</span>
                       </button>
                     )}
-                    {!message.deleted && message.diceFormula ? (
+                    {!message.deleted && message.diceFormula ? tabletop ? <RoomRoll message={message} /> : (
                       <div className="dice-roll">
                         <div className="dice-roll-summary">
                           <span className="dice-roll-label"><Dices size={16} aria-hidden="true" /> {message.diceRuleName ?? '掷骰'}{message.diceCheckName ? ` · ${message.diceCheckName}` : ''}</span>
@@ -617,6 +647,8 @@ export function Chat({
           <button type="button" className="icon-button" aria-label="取消回复" onClick={() => setReplyTo(null)}><X size={16} /></button>
         </div>}
         <div className="composer-box">
+          {channel.kind === 'TABLETOP' && <button type="button" className="icon-button room-quick-roll" aria-label="快捷掷骰" title="快捷掷骰" disabled={!!draft.trim() && !draft.trim().startsWith('/roll')}
+            onClick={() => insertSuggestion(draft.trim() ? draft : '/roll ')}><Dices size={19} /></button>}
           {activeSuggestion && <div className="slash-menu" id={suggestionListId} role="listbox" aria-label="聊天指令">
             {suggestions.map((suggestion, index) => <div key={suggestion.value} id={`${suggestionListId}-${index}`}
               className="slash-option" role="option" aria-selected={index === suggestionIndex}

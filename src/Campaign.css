@@ -11,6 +11,23 @@
 .lobby-unread { display: inline-flex; align-items: center; gap: 4px; }
 .lobby-unread .unread-dot { margin: 0; }
 .campaign-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.room-information { min-width: 0; width: 100%; }
+.room-information .campaign-heading { flex-wrap: wrap; margin-bottom: 9px; }
+.room-information h3 { overflow-wrap: anywhere; font: 650 19px/1.45 var(--heading); }
+.room-information dl { margin: 0; }
+.room-information dl > div { display: grid; grid-template-columns: 5em minmax(0,1fr); gap: 6px; padding-block: 2px; }
+.room-information dt { color: var(--muted-foreground); }
+.room-information dd { margin: 0; overflow-wrap: anywhere; }
+.room-information section { margin-top: 14px; }
+.room-information section h4 { margin: 0 0 3px; }
+.room-information section p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.campaign-roster { display: grid; gap: 14px; font-size: 13px; }
+.campaign-roster h3 { margin: 0 0 6px; font-size: 14px; }
+.campaign-roster h3 small { color: var(--muted-foreground); }
+.campaign-roster ul { padding: 0; margin: 0; list-style: none; }
+.campaign-roster li { display: flex; align-items: center; gap: 8px; padding-block: 5px; border-top: 1px solid var(--border); }
+.campaign-roster li > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; flex: 1; }
+.campaign-roster li .avatar { width: 28px; height: 28px; }
 .campaign-section { display: grid; gap: 12px; font-size: 13px; }
 .campaign-section h3 { font-size: 14px; }
 .campaign-section p { white-space: pre-wrap; overflow-wrap: anywhere; }

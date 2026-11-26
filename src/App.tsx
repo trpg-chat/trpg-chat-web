@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, ClipboardList, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, PanelRight, Pencil, Pin, Plus, Settings, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, ClipboardList, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, Map as MapIcon, MessageCircle, MessagesSquare, PanelRight, Pencil, Pin, Plus, Settings, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
@@ -14,6 +14,7 @@ import { TabletopPanels, type TabletopTab } from './Tabletop'
 import { CampaignLobby } from './CampaignLobby'
 import { CampaignInvitations, CampaignPanel, useCampaign } from './Campaign'
 import { CampaignPlaySessions } from './CampaignPlaySessions'
+import { CampaignCharacterGovernance } from './CampaignCharacterGovernance'
 import { fetchPublicCampaign, PublicCampaignBoard, type PublicCampaignDetail } from './PublicCampaigns'
 import { PublicCampaignRoom, type PublicCampaignRoomTab } from './PublicCampaignRoom'
 import { playSystemNames } from './characterPlayState'
@@ -181,6 +182,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [changedMessage, setChangedMessage] = useState<Message | null>(null)
   const [tabletopRevision, setTabletopRevision] = useState(0)
+  const [publicRoomRevision, setPublicRoomRevision] = useState(0)
   const [serverRevision, setServerRevision] = useState(0)
   const [connection, setConnection] = useState<'connecting' | 'online' | 'offline'>('connecting')
   const selection = useRef(serverId)
@@ -394,7 +396,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
       } else setPublicRoomError(describeError(cause))
     })
     return () => request.abort()
-  }, [standalone, serverRevision, selectServer])
+  }, [standalone, serverRevision, publicRoomRevision, selectServer])
 
   const updateReadPosition = useCallback((channelId: number, lastReadMessageId: number) => {
     setDetails(current => current && {
@@ -483,7 +485,11 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
   const isTabletop = channel?.kind === 'TABLETOP'
   const panelLabel = isTabletop ? '团务面板' : '成员列表'
   const refreshTabletop = useCallback(() => setTabletopRevision(current => current + 1), [])
-  const campaign = useCampaign(channel?.kind === 'TABLETOP' ? channel.id : null, tabletopRevision)
+  const onTabletopEvent = useCallback((campaignDetails: boolean) => {
+    refreshTabletop()
+    if (campaignDetails && standalone) setPublicRoomRevision(current => current + 1)
+  }, [refreshTabletop, standalone])
+  const campaign = useCampaign(channel?.kind === 'TABLETOP' ? channel.id : null, tabletopRevision, serverRevision)
   const campaignRule = campaign?.campaign?.ruleSystem
   const pinsOpen = Boolean(channel && channel.id === pinChannelId)
   const categories = [...(details?.categories ?? [])].sort(sortPosition)
@@ -608,14 +614,30 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
     if (tab === 'MANAGE') refreshSelectedServer()
   }
 
-  const chat = channel && <Chat key={channel.id} channel={channel} user={user}
+  function openChatTool(trigger: HTMLButtonElement, tab: TabletopTab) {
+    if (!standalone) { openPanel(trigger, tab); return }
+    if (!channel) return
+    setPanelTab({ channelId: channel.id, tab })
+    selectPublicRoomTab('TOOLS')
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-room-tab="TOOLS"]')?.focus())
+  }
+  const enabledTools = campaign?.campaign?.toolPanels ?? []
+  const chat = channel && <>
+    {isTabletop && (!standalone || enabledTools.some(tool => tool === 'MAP' || tool === 'BARRAGE')) && <nav className="room-chat-tools" aria-label="聊天工具">
+      {enabledTools.includes('MAP') && <button type="button" onClick={event => openChatTool(event.currentTarget, 'MAP')}><MapIcon size={16} />地图</button>}
+      {enabledTools.includes('BARRAGE') && <button type="button" onClick={event => openChatTool(event.currentTarget, 'BARRAGE')}><MessagesSquare size={16} />弹幕</button>}
+      {!standalone && <><button type="button" onClick={event => openChatTool(event.currentTarget, 'INFO')}><BookOpen size={16} />跑团信息</button>
+        <button type="button" onClick={event => openChatTool(event.currentTarget, 'MEMBERS')}><Users size={16} />玩家与观众</button>
+        {(campaign?.campaign?.canManage || campaign?.campaign?.myRole === 'AUDIENCE') && <button type="button" onClick={event => openChatTool(event.currentTarget, 'APPLICATIONS')}><ClipboardList size={16} />入团申请</button>}</>}
+    </nav>}
+    <Chat key={channel.id} channel={channel} user={user}
     canManage={hasPermission(channel, 'MANAGE_MESSAGES', legacyManager)} ruleDice={details?.ruleDice}
-    canSend={hasPermission(channel, 'SEND_MESSAGES', true)} onTabletopChange={isTabletop ? refreshTabletop : undefined}
+    canSend={hasPermission(channel, 'SEND_MESSAGES', true)} onTabletopChange={isTabletop ? onTabletopEvent : undefined}
     openDialog={showDialog} changedMessage={changedMessage} reportStatus={setConnection}
     refreshServer={refreshSelectedServer} updateReadPosition={updateReadPosition} campaign={campaign?.campaign}
     visible={!characterPage && (!standalone || publicRoomTab === 'CHAT')}
     openSideChat={standalone ? () => setPublicRoomTab('SIDE') : isTabletop ? trigger => openPanel(trigger, 'SIDE') : undefined}
-    pinsOpen={pinsOpen} setPinsOpen={open => setPinChannelId(open ? channel.id : null)} />
+    pinsOpen={pinsOpen} setPinsOpen={open => setPinChannelId(open ? channel.id : null)} /></>
 
   return (<>
     {characterPage && <main className="character-page">
@@ -777,19 +799,20 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
           : serverLoading ? <p className="muted status-text">正在读取服务器…</p>
           : standalone && channel && details ? (
             publicRoom?.id === standalone ? <PublicCampaignRoom key={standalone} campaign={publicRoom}
-              info={campaign} tab={publicRoomTab} onSelect={selectPublicRoomTab} onUpdate={setPublicRoom}
+              info={campaign} tab={publicRoomTab} onSelect={selectPublicRoomTab} onUpdate={detail => { setPublicRoom(detail); refreshTabletop(); refreshSelectedServer() }}
               onCampaignChanged={() => { refreshTabletop(); refreshSelectedServer() }} chat={chat}
-              side={<CampaignPanel channelId={channel.id} panel="SIDE" revision={tabletopRevision} info={campaign}
+              side={<CampaignPanel channelId={channel.id} channelName={channel.name} userId={user.id} panel="SIDE" revision={tabletopRevision} info={campaign}
                 refreshCampaign={refreshTabletop} serverMembers={details.members} refreshServer={refreshSelectedServer} />}
               tools={<TabletopPanels channel={channel} user={user} legacyManager={legacyManager} revision={tabletopRevision}
-                campaign={campaign} refreshCampaign={refreshTabletop} embedded closeButton={null} members={memberList}
+                campaign={campaign} refreshCampaign={refreshTabletop} embedded closeButton={null}
                 selected={panelTab?.channelId === channel.id ? panelTab.tab : null}
                 onSelect={tab => setPanelTab({ channelId: channel.id, tab })}
                 serverMembers={details.members} refreshServer={refreshSelectedServer} />}
-              sessions={campaign?.campaign?.playSessionsEnabled && campaign.campaign.myRole !== 'AUDIENCE' &&
-                <CampaignPlaySessions channelId={channel.id} started={campaign.campaign.started} ruleSystem={campaignRule}
+              sessions={campaign?.campaign && campaign.campaign.myRole !== 'AUDIENCE' && (campaign.campaign.playSessionsEnabled || campaign.campaign.characterBindingsEnabled) && <>
+                {campaign.campaign.characterBindingsEnabled && <CampaignCharacterGovernance key={channel.id} channelId={channel.id} userId={user.id} revision={tabletopRevision} ruleSystem={campaignRule} onChanged={refreshTabletop} />}
+                {campaign.campaign.playSessionsEnabled && <CampaignPlaySessions channelId={channel.id} userId={user.id} started={campaign.campaign.started} ruleSystem={campaignRule}
                   canManage={campaign.campaign.canManage} revision={tabletopRevision}
-                  onEditCard={user.personalCharacters ? (id, trigger) => openCharacterPage(trigger, id) : undefined} />} />
+                  onEditCard={user.personalCharacters ? (id, trigger) => openCharacterPage(trigger, id) : undefined} />}</>} />
               : publicRoomError ? <div className="workspace-error"><ErrorText error={publicRoomError} />
                 <button className="button subtle" onClick={refreshSelectedServer}>重试</button></div>
                 : <p className="muted status-text" role="status">正在读取跑团…</p>
@@ -811,7 +834,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
       {details && !standalone && membersOpen && <aside id="workspace-members" className={`members-panel ${isTabletop ? 'tabletop-panel' : ''}`} aria-label={panelLabel} role={memberDrawer ? 'dialog' : undefined} aria-modal={memberDrawer || undefined} inert={navDrawer}>
         {isTabletop && channel ? <TabletopPanels key={channel.id} channel={channel} user={user} legacyManager={legacyManager}
           revision={tabletopRevision} campaign={campaign} refreshCampaign={refreshTabletop} selected={panelTab?.channelId === channel.id ? panelTab.tab : null}
-          onSelect={tab => setPanelTab({ channelId: channel.id, tab })} closeButton={closePanelButton} members={memberList} serverMembers={details.members} refreshServer={refreshSelectedServer}
+          onSelect={tab => setPanelTab({ channelId: channel.id, tab })} closeButton={closePanelButton} serverMembers={details.members} refreshServer={refreshSelectedServer}
           onEditCard={user.personalCharacters ? (id, trigger) => openCharacterPage(trigger, id) : undefined} /> : <>
           <div className="members-heading"><h2>成员 <span>{details.members.length}</span></h2>{closePanelButton}</div>
           {memberList}

@@ -182,7 +182,7 @@
 .public-campaign-retry { margin-top: 9px; }
 .public-campaign-listing {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(185px, 235px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-items: start;
   margin-top: 14px;

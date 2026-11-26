@@ -1,20 +1,21 @@
-import { ClipboardList, Compass, MessageCircle, MessagesSquare, Wrench } from 'lucide-react'
+import { BookOpen, ClipboardList, MessageCircle, MessagesSquare, Users, Wrench } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api } from './api'
 import type { CampaignInfo } from './Campaign'
 import { playSystemNames } from './characterPlayState'
-import { PublicCampaignManagement, type PublicCampaignDetail } from './PublicCampaigns'
+import { PublicCampaignInformation, PublicCampaignManagement, type PublicCampaignDetail } from './PublicCampaigns'
+import { CampaignRoster } from './CampaignRoomInfo'
 import { ActionForm, ErrorText, Modal } from './ui'
 import './PublicCampaignRoom.css'
 
 const roomTabs = {
-  OVERVIEW: { label: '总览', icon: Compass },
+  OVERVIEW: { label: '跑团信息', icon: BookOpen },
   CHAT: { label: '主聊天', icon: MessageCircle },
   SIDE: { label: '筹备侧聊', icon: MessagesSquare },
   TOOLS: { label: '跑团工具', icon: Wrench },
-  MANAGE: { label: '团务', icon: ClipboardList },
+  MEMBERS: { label: '玩家与观众', icon: Users },
+  MANAGE: { label: '申请与团务', icon: ClipboardList },
 }
-const formats = { ONE_SHOT: '单次团', SHORT: '短团', LONG: '长团' }
 const roles = { HOST: '主持人', ADMIN: '管理员', PLAYER: '玩家', AUDIENCE: '观众' }
 
 export type PublicCampaignRoomTab = keyof typeof roomTabs
@@ -43,14 +44,13 @@ export function PublicCampaignRoom({ campaign, info, tab, onSelect, onUpdate, on
   const state = info?.campaign
   const started = state?.started ?? campaign.started
   const tabs: PublicCampaignRoomTab[] = campaign.canManage
-    ? ['OVERVIEW', 'CHAT', 'SIDE', 'TOOLS', 'MANAGE']
-    : ['OVERVIEW', 'CHAT', 'SIDE', 'TOOLS']
+    ? ['OVERVIEW', 'CHAT', 'SIDE', 'TOOLS', 'MEMBERS', 'MANAGE']
+    : ['OVERVIEW', 'CHAT', 'SIDE', 'TOOLS', 'MEMBERS']
   const active = tabs.includes(tab) ? tab : 'OVERVIEW'
   useEffect(() => {
     setVisited(current => current.has(active) ? current : new Set([...current, active]))
   }, [active])
   const latest = state?.announcements[0]
-  const roster = campaign.roster ?? []
   const mode = campaign.visibility === 'PRIVATE' ? '私密团' : '公开团'
   const roomRole = state?.myRole ?? (campaign.canManage ? 'HOST' : campaign.applicationStatus === 'APPROVED' ? 'PLAYER' : 'AUDIENCE')
 
@@ -101,7 +101,6 @@ export function PublicCampaignRoom({ campaign, info, tab, onSelect, onUpdate, on
       <div className="public-room-header-actions">
         <div className="public-room-actions">
           {campaign.canManage ? <>
-            <button type="button" className="button subtle" onClick={() => selectAndFocus('MANAGE')}>招募设置</button>
             {started ? <button type="button" className="button primary" onClick={openSessions}>查看场次</button>
               : <button type="button" className="button primary" onClick={() => setConfirmStarted(true)}>开始跑团</button>}
           </> : <button type="button" className="button primary" onClick={() => selectAndFocus(started ? 'CHAT' : 'SIDE')}>
@@ -117,12 +116,13 @@ export function PublicCampaignRoom({ campaign, info, tab, onSelect, onUpdate, on
         const { label, icon: Icon } = roomTabs[id]
         return <button key={id} type="button" className="button" role="tab" data-room-tab={id} id={`${prefix}-tab-${id}`}
           aria-controls={`${prefix}-panel-${id}`} aria-selected={id === active} tabIndex={id === active ? 0 : -1}
-          onClick={() => onSelect(id)} onKeyDown={navigateTabs}><Icon size={16} aria-hidden="true" />{label}</button>
+          onClick={() => onSelect(id)} onKeyDown={navigateTabs}><Icon size={16} aria-hidden="true" />{label}{id === 'MANAGE' && !!campaign.applications?.some(item => item.status === 'PENDING') && <small>{campaign.applications.filter(item => item.status === 'PENDING').length}</small>}</button>
       })}
     </div>
     <div className="public-room-body">
       <section className="public-room-stack" role="tabpanel" id={`${prefix}-panel-OVERVIEW`}
         aria-labelledby={`${prefix}-tab-OVERVIEW`} tabIndex={0} hidden={active !== 'OVERVIEW'}>
+        <section className="public-room-card"><PublicCampaignInformation campaign={campaign} onUpdate={onUpdate} /></section>
         <section className="public-room-card public-room-announcement">
           <h2>最新公告</h2>
           {info?.error ? <ErrorText error={info.error} /> : !state ? <p className="muted" role="status">正在读取团内公告…</p> : latest ? <>
@@ -140,9 +140,6 @@ export function PublicCampaignRoom({ campaign, info, tab, onSelect, onUpdate, on
             {started && roomRole !== 'AUDIENCE' && sessions && <button className="button subtle" type="button" onClick={openSessions}>场次与角色状态</button>}
           </div>
         </section>
-        {campaign.description && <section className="public-room-card">
-          <h2>模组简介</h2><p className="public-room-copy">{campaign.description}</p>
-        </section>}
       </section>
       <section className="public-room-chat" role="tabpanel" id={`${prefix}-panel-CHAT`}
         aria-labelledby={`${prefix}-tab-CHAT`} hidden={active !== 'CHAT'}>{chat}</section>
@@ -164,22 +161,10 @@ export function PublicCampaignRoom({ campaign, info, tab, onSelect, onUpdate, on
           <div className="public-room-actions"><button type="button" className="button subtle" onClick={() => setConfirmStarted(false)}>暂停跑团</button></div>
         </section>}
       </section>}
-      <aside className="public-room-context public-room-stack" aria-label="跑团摘要">
-        <section className="public-room-card">
-          <h2>跑团信息</h2>
-          <dl>
-            <div><dt>开团时间</dt><dd>{campaign.schedule}</dd></div>
-            <div><dt>游戏形式</dt><dd>{formats[campaign.format]}{campaign.beginnerFriendly && ' · 欢迎新手'}</dd></div>
-            <div><dt>报名方式</dt><dd>{campaign.requireCharacter ? '提交人物卡后审核' : '报名后审核'}</dd></div>
-            <div><dt>招募状态</dt><dd>{!campaign.recruiting ? '已截止' : campaign.playerCount >= campaign.capacity ? '已满员' : '招募中'}</dd></div>
-            <div><dt>房间旁观</dt><dd>{campaign.audienceAllowed ? '开放' : '关闭'}</dd></div>
-          </dl>
-        </section>
-        {roster.length > 0 && <section className="public-room-card">
-          <h2>团员</h2>
-          <ul className="public-room-roster">{roster.map(member => <li key={member.id}><span>{member.name}</span><small>{roles[member.role]}</small></li>)}</ul>
-        </section>}
-      </aside>
+      <section className="public-room-stack" role="tabpanel" id={`${prefix}-panel-MEMBERS`} aria-labelledby={`${prefix}-tab-MEMBERS`} hidden={active !== 'MEMBERS'}>
+        {state ? <div className="public-room-card"><CampaignRoster state={state} fallback={campaign.roster} /></div>
+          : info?.error ? <ErrorText error={info.error} /> : <p className="muted" role="status">正在读取名单…</p>}
+      </section>
     </div>
     {confirmStarted !== null && <Modal title={confirmStarted ? '开始跑团' : '暂停跑团'} onClose={() => setConfirmStarted(null)}>
       <ActionForm submitLabel={confirmStarted ? '开始跑团' : '暂停跑团'} onSubmit={changeStarted} onDone={() => setConfirmStarted(null)}>

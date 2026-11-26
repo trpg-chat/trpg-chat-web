@@ -1,0 +1,55 @@
+.campaign-character-governance,
+.governance-card,
+.governance-form,
+.governance-edit,
+.governance-history {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.campaign-character-governance h4 { margin: 0; font-size: 15px; }
+.governance-card {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.governance-tabs,
+.governance-heading,
+.governance-lock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.governance-tabs { border-bottom: 1px solid var(--border); }
+.governance-tabs button {
+  padding: 7px 5px;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font-weight: 650;
+}
+.governance-tabs button[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); }
+.governance-heading, .governance-lock { justify-content: space-between; }
+.governance-status {
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.governance-card dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 5px 12px;
+  margin: 0;
+}
+.governance-card dt { font-size: 13px; color: var(--muted-foreground); }
+.governance-card dd { margin: 0; white-space: pre-wrap; }
+.governance-lock { border-top: 1px solid var(--border); padding-top: 10px; }
+.governance-lock strong { font-size: 14px; }
+.governance-lock .button[aria-checked="true"] { color: var(--primary-foreground); background: var(--primary); }
+.governance-lock button:disabled { opacity: 1; }

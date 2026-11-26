@@ -7,6 +7,7 @@ import { dndCharacterSheet } from './dndCharacterSheet'
 import type { PersonalCard } from './PersonalCharacters'
 import { CocCharacterReader } from './SharedCocCharacter'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
+import { RoomInformation, campaignFormats } from './CampaignRoomInfo'
 import './PublicCampaigns.css'
 
 type Format = 'ONE_SHOT' | 'SHORT' | 'LONG'
@@ -14,7 +15,7 @@ type Visibility = 'PUBLIC' | 'PRIVATE'
 type ApplicationStatus = 'PENDING' | 'REVISION' | 'APPROVED' | 'REJECTED'
 type Decision = 'APPROVE' | 'REJECT' | 'REVISE'
 
-const formatNames: Record<Format, string> = { ONE_SHOT: '单次团', SHORT: '短团', LONG: '长团' }
+const formatNames: Record<Format, string> = campaignFormats
 const applicationStatusNames: Record<ApplicationStatus, string> = {
   PENDING: '待审核', REVISION: '需修改', APPROVED: '已通过', REJECTED: '已拒绝',
 }
@@ -391,24 +392,9 @@ function CampaignListing({ id, onBack, onEnter, onOpenCharacters }: {
             {myStatus === 'PENDING' && <p className="muted">通过审核后，即可进入跑团房间。</p>}
             {(myStatus === 'PENDING' || myStatus === 'REVISION') && <button type="button" className="button subtle" onClick={() => setWithdrawing(true)}>撤回报名</button>}
           </section>}
-          <section className="public-campaign-surface"><h3>模组简介</h3><p className="public-campaign-prewrap">{campaign.description}</p></section>
-          <section className="public-campaign-surface"><h3>报名须知</h3>
-            <p>{campaign.requireCharacter
-              ? `从「我的角色卡」选择一张${ruleName(campaign.ruleSystem)}人物卡，提交给主持审核。`
-              : '提交报名后，由主持人审核并确认名额。'}</p>
-            <p className="muted">{campaign.beginnerFriendly ? '本团欢迎新手。' : '本团建议有跑团经验。'}</p>
-          </section>
+          <section className="public-campaign-surface"><PublicCampaignInformation campaign={campaign} onUpdate={setCampaign} /></section>
           {campaign.canManage && <PublicCampaignManagement campaign={campaign} onUpdate={setCampaign} />}
         </div>
-        <aside className="public-campaign-surface" aria-label="跑团信息">
-          <h3>跑团信息</h3>
-          <dl className="public-campaign-information">
-            <div><dt>规则</dt><dd>{ruleName(campaign.ruleSystem)}</dd></div>
-            <div><dt>团型</dt><dd>{formatNames[campaign.format]}</dd></div>
-            <div><dt>玩家名额</dt><dd><Capacity campaign={campaign} /></dd></div>
-            <div><dt>房间旁观</dt><dd>{campaign.audienceAllowed ? '开放' : '关闭'}</dd></div>
-          </dl>
-        </aside>
       </div>
       {applying && <Modal title={myStatus === 'REVISION' ? '重新提交报名' : '申请加入'} className="public-campaign-modal" onClose={() => setApplying(false)}>
         <ApplicationForm campaign={campaign} onDone={() => setApplying(false)}
@@ -481,7 +467,25 @@ function ApplicationForm({ campaign, onDone, onUpdate, onOpenCharacters }: {
   </ActionForm>
 }
 
-type ManagementDialog = 'settings' | 'invite' | 'close' | { userId: number; revision: number }
+export function PublicCampaignInformation({ campaign, onUpdate }: { campaign: PublicCampaignDetail; onUpdate: (detail: PublicCampaignDetail) => void }) {
+  const [editing, setEditing] = useState(false)
+  return <>
+    <RoomInformation title="跑团信息" description={campaign.description}
+      fields={[[ '主持', campaign.hostName ], [ '规则', ruleName(campaign.ruleSystem) ], [ '团型', formatNames[campaign.format] ],
+        [ '开团时间', campaign.schedule ], [ '玩家名额', <Capacity campaign={campaign} /> ], [ '招募状态', recruitmentStatus(campaign) ],
+        [ '公开范围', visibilityNames[campaign.visibility] ], [ '房间旁观', campaign.audienceAllowed ? '开放' : '关闭' ],
+        [ '新手要求', campaign.beginnerFriendly ? '欢迎新手' : '建议有跑团经验' ], [ '报名方式', campaign.requireCharacter ? '提交人物卡后审核' : '报名后审核' ]]}
+      instructions={campaign.requireCharacter ? `从「我的角色卡」选择一张${ruleName(campaign.ruleSystem)}人物卡，提交给主持审核。` : '提交报名后，由主持人审核并确认名额。'}
+      edit={campaign.canManage && <button type="button" className="button subtle" onClick={() => setEditing(true)}>编辑跑团信息</button>} />
+    {editing && campaign.canManage && <Modal title="编辑跑团信息" className="public-campaign-modal" onClose={() => setEditing(false)}>
+      <RecruitmentForm initial={campaign} onDone={() => setEditing(false)} onSubmit={async fields => {
+        onUpdate(await api<PublicCampaignDetail>(campaignPath(campaign.id), 'PATCH', fields))
+      }} />
+    </Modal>}
+  </>
+}
+
+type ManagementDialog = 'invite' | 'close' | { userId: number; revision: number }
 
 export function PublicCampaignManagement({ campaign, onUpdate }: {
   campaign: PublicCampaignDetail
@@ -538,21 +542,12 @@ export function PublicCampaignManagement({ campaign, onUpdate }: {
     </section>
     <section className="public-campaign-surface">
       <div className="public-campaign-heading"><h3>招募管理</h3><StatusTag>{recruitmentStatus(campaign)}</StatusTag></div>
-      <dl className="public-campaign-information">
-        <div><dt>公开范围</dt><dd>{visibilityNames[campaign.visibility]}</dd></div>
-        <div><dt>报名方式</dt><dd>{campaign.requireCharacter ? '提交人物卡后审核' : '报名后审核'}</dd></div>
-        <div><dt>房间旁观</dt><dd>{campaign.audienceAllowed ? '开放' : '关闭'}</dd></div>
-      </dl>
       <div className="public-campaign-actions">
-        <button type="button" className="button subtle" onClick={() => open('settings')}>招募设置</button>
         <button type="button" className="button subtle" onClick={() => open('invite')}>邀请玩家</button>
         {campaign.recruiting ? <button type="button" className="button subtle" onClick={() => open('close')}>结束招募</button>
           : <button type="button" className="button subtle" disabled={pending} onClick={() => void reopen()}>重新开放招募</button>}
       </div>
     </section>
-    {dialog === 'settings' && <Modal title="招募设置" className="public-campaign-modal" onClose={() => setDialog(null)}>
-      <RecruitmentForm initial={campaign} onDone={() => setDialog(null)} onSubmit={fields => saveRecruitment(fields, '招募设置已保存。')} />
-    </Modal>}
     {dialog === 'invite' && <Modal title="邀请玩家" onClose={() => setDialog(null)}>
       <ActionForm submitLabel="发送邀请" onDone={() => setDialog(null)} onSubmit={async form => {
         onUpdate(await api<PublicCampaignDetail>(`${campaignPath(campaign.id)}/invitations`, 'POST', { name: formValue(form, 'name') }))
