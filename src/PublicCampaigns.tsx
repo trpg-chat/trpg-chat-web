@@ -16,7 +16,7 @@ type ApplicationStatus = 'PENDING' | 'REVISION' | 'APPROVED' | 'REJECTED'
 type Decision = 'APPROVE' | 'REJECT' | 'REVISE'
 
 const formatNames: Record<Format, string> = campaignFormats
-const applicationStatusNames: Record<ApplicationStatus, string> = {
+export const applicationStatusNames: Record<ApplicationStatus, string> = {
   PENDING: '待审核', REVISION: '需修改', APPROVED: '已通过', REJECTED: '已拒绝',
 }
 const visibilityNames: Record<Visibility, string> = { PUBLIC: '公开团', PRIVATE: '私密团' }
@@ -413,7 +413,7 @@ function CampaignListing({ id, onBack, onEnter, onOpenCharacters }: {
   </div></div>
 }
 
-function ApplicationForm({ campaign, onDone, onUpdate, onOpenCharacters }: {
+export function ApplicationForm({ campaign, onDone, onUpdate, onOpenCharacters }: {
   campaign: PublicCampaignDetail
   onDone: () => void
   onUpdate: (detail: PublicCampaignDetail) => void
@@ -487,9 +487,10 @@ export function PublicCampaignInformation({ campaign, onUpdate }: { campaign: Pu
 
 type ManagementDialog = 'invite' | 'close' | { userId: number; revision: number }
 
-export function PublicCampaignManagement({ campaign, onUpdate }: {
+export function PublicCampaignManagement({ campaign, onUpdate, section = 'all' }: {
   campaign: PublicCampaignDetail
   onUpdate: (detail: PublicCampaignDetail) => void
+  section?: 'all' | 'applications' | 'recruitment'
 }) {
   const [dialog, setDialog] = useState<ManagementDialog | null>(null)
   const [notice, setNotice] = useState('')
@@ -528,7 +529,7 @@ export function PublicCampaignManagement({ campaign, onUpdate }: {
   return <div className="public-campaign-stack">
     {notice && <p className="public-campaign-feedback" role="status">{notice}</p>}
     <ErrorText error={error} />
-    <section className="public-campaign-surface">
+    {section !== 'recruitment' && <section className="public-campaign-surface">
       <div className="public-campaign-heading"><h3>报名审核</h3>{awaitingReview > 0 && <StatusTag waiting>{awaitingReview} 条待审核</StatusTag>}</div>
       {applications.length === 0 && <p className="muted">暂无报名。</p>}
       {applications.map(application => <div className="public-campaign-review-row" key={application.userId}>
@@ -539,15 +540,15 @@ export function PublicCampaignManagement({ campaign, onUpdate }: {
         </div>
         <button type="button" className="button subtle" onClick={() => open({ userId: application.userId, revision: application.revision })}>查看申请</button>
       </div>)}
-    </section>
-    <section className="public-campaign-surface">
+    </section>}
+    {section !== 'applications' && <section className="public-campaign-surface">
       <div className="public-campaign-heading"><h3>招募管理</h3><StatusTag>{recruitmentStatus(campaign)}</StatusTag></div>
       <div className="public-campaign-actions">
         <button type="button" className="button subtle" onClick={() => open('invite')}>邀请玩家</button>
         {campaign.recruiting ? <button type="button" className="button subtle" onClick={() => open('close')}>结束招募</button>
           : <button type="button" className="button subtle" disabled={pending} onClick={() => void reopen()}>重新开放招募</button>}
       </div>
-    </section>
+    </section>}
     {dialog === 'invite' && <Modal title="邀请玩家" onClose={() => setDialog(null)}>
       <ActionForm submitLabel="发送邀请" onDone={() => setDialog(null)} onSubmit={async form => {
         onUpdate(await api<PublicCampaignDetail>(`${campaignPath(campaign.id)}/invitations`, 'POST', { name: formValue(form, 'name') }))

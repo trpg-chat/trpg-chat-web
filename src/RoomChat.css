@@ -1,14 +1,3 @@
-.room-chat-tools {
-  display: flex; flex: none; align-items: stretch; gap: 4px; min-height: 44px; overflow-x: auto;
-  padding-inline: clamp(10px, 2.6vw, 36px); border-bottom: 1px solid var(--border);
-  background: var(--muted); scrollbar-width: thin;
-}
-.room-chat-tools button {
-  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px;
-  min-height: 44px; padding: 0 9px; border: 0; background: transparent; color: var(--muted-foreground); font-weight: 600; font-size: 13px;
-}
-.room-chat-tools button:hover, .room-chat-tools button:focus-visible { background: var(--accent); color: var(--primary); }
-.room-chat-tools button:focus-visible { outline-offset: -2px; }
 .room-record .room-date { display: flex; align-items: center; gap: 12px; margin-block: 2px 12px; color: #584735; }
 .room-date::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .room-date time { display: flex; align-items: center; gap: 9px; }
@@ -66,8 +55,6 @@
 }
 .composer .room-quick-roll { color: var(--dice-ink); flex: none; align-self: center; }
 @media (max-width: 780px) {
-  .room-chat-tools { padding-inline: 5px; gap: 0; }
-  .room-chat-tools button { padding-inline: 7px; gap: 4px; font-size: 12px; }
   .message-list.room-record .message { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding-block: 8px 10px; }
   .message-list.room-record .message > .avatar { width: 30px; height: 30px; }
   .message-list.room-record .message-byline { min-height: 22px; padding-right: 36px; }
@@ -76,4 +63,3 @@
   .room-record .unread-marker::before { flex-basis: 30px; }
   .room-record .message-reference { min-height: 44px; }
 }
-@media (max-width: 360px) { .room-chat-tools button { padding-inline: 6px; }.room-chat-tools button svg { display: none; } }
