@@ -1,12 +1,19 @@
-import { ArrowDown, ArrowUp, Download, Eye, FileText, FolderOpen, Map, Maximize2, MessageSquare, Send, Settings2, Trash2, Upload, Users } from 'lucide-react'
+import { BookOpen, ChevronDown, ClipboardList, Download, FileText, FolderOpen, Map, Maximize2, MessageSquare, MessagesSquare, PanelRight, Send, Settings2, Trash2, Upload, Users } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { api, ApiError, apiUrl, describeError, formatTime, hasPermission, type Channel, type Member, type User } from './api'
 import { ActionForm, Avatar, ErrorText, Field, Modal } from './ui'
 import './Tabletop.css'
 import { CampaignPanel, type CampaignInfo } from './Campaign'
+import { CampaignRoster, type RosterPerson } from './CampaignRoomInfo'
+import { PublicCampaignRoomPanel } from './PublicCampaignRoom'
+import type { PublicCampaignDetail } from './PublicCampaigns'
+import { FlyingBarrage } from './FlyingBarrage'
 
-const panelLabels = { MAP: '地图', FILES: '资料', BARRAGE: '弹幕', MEMBERS: '成员', CAMPAIGN: '团务', ANNOUNCEMENTS: '公告', SIDE: '侧聊' }
-const panelIcons = { MAP: Map, FILES: FolderOpen, BARRAGE: MessageSquare, MEMBERS: Users, CAMPAIGN: Users, ANNOUNCEMENTS: FileText, SIDE: MessageSquare }
+const panelLabels = { CHAT: '主聊天', INFO: '跑团信息', APPLICATIONS: '入团申请', CAMPAIGN: '团务', FILES: '资料', ANNOUNCEMENTS: '公告', SIDE: '侧聊' }
+const panelIcons = { CHAT: MessagesSquare, INFO: BookOpen, APPLICATIONS: ClipboardList, CAMPAIGN: Settings2, FILES: FolderOpen, ANNOUNCEMENTS: FileText, SIDE: MessageSquare }
+const railLabels = { MAP: '地图', MEMBERS: '人员', BARRAGE: '弹幕' }
+const railIcons = { MAP: Map, MEMBERS: Users, BARRAGE: MessagesSquare }
+type RailSection = keyof typeof railLabels
 type Panel = 'MAP' | 'FILES' | 'BARRAGE'
 export type TabletopTab = keyof typeof panelLabels
 
@@ -48,19 +55,22 @@ function fileSize(size: number) {
   return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
-export function TabletopPanels({ channel, user, legacyManager, revision, campaign, refreshCampaign, selected, onSelect, closeButton, members, serverMembers, refreshServer }: {
+export function TabletopPanels({ channel, user, legacyManager, revision, campaign, refreshCampaign, selected, onSelect, chat, serverMembers, refreshServer, onEditCard, publicRoom, onUpdatePublic, onOpenCharacters }: {
   channel: Channel
   user: User
   legacyManager: boolean
   revision: number
   campaign: CampaignInfo
   refreshCampaign: () => void
-  selected: TabletopTab | null
+  selected: TabletopTab
   onSelect: (tab: TabletopTab) => void
-  closeButton: ReactNode
-  members: ReactNode
+  chat: (visible: boolean) => ReactNode
   serverMembers: Member[]
   refreshServer: () => void
+  onEditCard?: (id: number, trigger: HTMLButtonElement) => void
+  publicRoom?: PublicCampaignDetail
+  onUpdatePublic?: (detail: PublicCampaignDetail) => void
+  onOpenCharacters?: (trigger: HTMLButtonElement) => void
 }) {
   const path = `/channels/${channel.id}/tabletop`
   const [state, setState] = useState<TabletopData | null>(null)
@@ -72,12 +82,25 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const [upload, setUpload] = useState<'map' | 'files' | null>(null)
   const [draft, setDraft] = useState('')
   const [removeFile, setRemoveFile] = useState<TabletopFile | null>(null)
+  const [removePlayer, setRemovePlayer] = useState<RosterPerson | null>(null)
+  const [visited, setVisited] = useState<ReadonlySet<TabletopTab>>(() => new Set())
+  const [expanded, setExpanded] = useState<Record<RailSection, boolean>>({ MAP: true, MEMBERS: true, BARRAGE: true })
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 1100px)').matches)
+  const [drawer, setDrawer] = useState(false)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1100px)')
+    const resize = () => { setNarrow(media.matches); if (!media.matches) setDrawer(false) }
+    media.addEventListener('change', resize)
+    resize()
+    return () => media.removeEventListener('change', resize)
+  }, [])
   const request = useRef<AbortController | null>(null)
   const lifetime = useRef<AbortController | null>(null)
   const refreshTimer = useRef<number | undefined>(undefined)
   const seenRevision = useRef(revision)
   const tabList = useRef<HTMLDivElement>(null)
   const barrageLog = useRef<HTMLDivElement>(null)
+  const barrageInput = useRef<HTMLInputElement>(null)
   const followBarrage = useRef(true)
   const prefix = useId()
   const mapFile = state?.files.find(file => file.id === state.mapFileId && imageFile(file))
@@ -87,9 +110,24 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const canModerate = hasPermission(channel, 'MANAGE_BARRAGE', legacyManager)
   const mayRemoveFile = (file: TabletopFile) => canManage || file.uploaderId === user.id
   const tools = state?.panels ?? []
-  const tabs: TabletopTab[] = ['CAMPAIGN', 'ANNOUNCEMENTS', 'SIDE', ...tools, 'MEMBERS']
+  const enabled = state?.panels ?? campaign?.campaign?.toolPanels ?? []
+  const pendingApplications = publicRoom ? publicRoom.applications?.filter(item => item.status === 'PENDING').length ?? 0 : campaign?.campaign?.participants.filter(person => person.status === 'APPLIED').length ?? 0
+  const applications = publicRoom
+    ? publicRoom.canManage || (campaign?.campaign?.myRole === 'AUDIENCE' && (!!publicRoom.applicationStatus || publicRoom.recruiting && publicRoom.playerCount < publicRoom.capacity))
+    : campaign?.campaign?.canManage || campaign?.campaign?.myRole === 'AUDIENCE'
+  const tabs: TabletopTab[] = ['CHAT', 'INFO']
+  if (applications) tabs.push('APPLICATIONS')
+  tabs.push('CAMPAIGN')
+  if (enabled.includes('FILES')) tabs.push('FILES')
+  tabs.push('ANNOUNCEMENTS', 'SIDE')
   const active = selected && tabs.includes(selected) ? selected : tabs[0]
+  useEffect(() => {
+    setVisited(current => current.has(active) ? current : new Set([...current, active]))
+    if (selected !== active && campaign?.campaign && state) onSelect(active)
+  }, [active, selected, campaign?.campaign, state, onSelect])
   const latestBarrage = state?.barrage.at(-1)?.id
+  const barrageMessages = state?.panels.includes('BARRAGE') ? state.barrage : undefined
+  const drawerOpen = narrow && drawer
 
   const reload = useCallback(async () => {
     if (!lifetime.current || lifetime.current.signal.aborted) return
@@ -133,8 +171,8 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
 
   useLayoutEffect(() => {
     const log = barrageLog.current
-    if (log && active === 'BARRAGE' && followBarrage.current) log.scrollTop = log.scrollHeight
-  }, [active, latestBarrage])
+    if (log && expanded.BARRAGE && (!narrow || drawer) && followBarrage.current) log.scrollTop = log.scrollHeight
+  }, [expanded.BARRAGE, latestBarrage, narrow, drawer])
 
   function filePath(file: TabletopFile) {
     return apiUrl(`${path}/files/${file.id}`)
@@ -175,98 +213,138 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
     if (await act('POST', `${path}/barrage`, { body })) setDraft(current => current === draft ? '' : current)
   }
 
+  function renderTool(panel: Panel) {
+    if (!state) return <p className="muted" role="status">{error ? '暂时无法读取频道工具。' : '正在读取频道工具…'}</p>
+    if (!state.panels.includes(panel)) return <p className="muted">本频道未启用{panel === 'FILES' ? '资料' : railLabels[panel]}。</p>
+    if (panel === 'MAP') return <>
+      {mapFile && <div className="tabletop-section-heading">
+        <div><h3>{mapFile.name}</h3><p>当前场景</p></div>
+        <button type="button" className="icon-button" aria-label="放大地图" title="放大地图" onClick={() => setMapOpen(true)}><Maximize2 size={16} /></button>
+      </div>}
+      {mapFile ? <button type="button" className="tabletop-map" aria-label={`放大地图 ${mapFile.name}`} onClick={() => setMapOpen(true)}>
+        <img src={filePath(mapFile)} alt={mapFile.name} />
+      </button> : <p className="muted">当前未设置地图。</p>}
+      {canManage && <div className="tabletop-map-controls">
+        <Field label="当前地图">
+          <select value={state.mapFileId ?? ''} disabled={pending} onChange={event => {
+            const identifier = Number(event.target.value)
+            void act('PATCH', path, { mapFileId: identifier || null })
+          }}>
+            <option value="">未设置</option>
+            {state.files.filter(imageFile).map(file => <option key={file.id} value={file.id}>{file.name}</option>)}
+          </select>
+        </Field>
+        {canUpload && <button type="button" className="button subtle" onClick={() => setUpload('map')}><Upload size={16} /> 上传地图</button>}
+      </div>}
+    </>
+    if (panel === 'BARRAGE') return <>
+      {!state.barrage.length && <p className="muted">还没有弹幕。</p>}
+      <div className="tabletop-barrage" role="log" aria-label="弹幕消息" aria-live="polite" ref={barrageLog}
+        onScroll={event => {
+          const log = event.currentTarget
+          if (log.clientHeight) followBarrage.current = log.scrollHeight - log.scrollTop - log.clientHeight < 4
+        }}>
+        {state.barrage.map(message => <article className="message" key={message.id}>
+          <Avatar name={message.authorName} />
+          <div className="message-content">
+            <div className="message-byline"><strong>{message.authorName}</strong><time dateTime={message.createdAt}>{formatTime(message.createdAt)}</time></div>
+            <p>{message.body}</p>
+          </div>
+          {(canModerate || message.authorId === user.id) && <button type="button" className="icon-button" aria-label={`删除 ${message.authorName} 的弹幕`} title="删除"
+            disabled={pending} onClick={() => void act('DELETE', `${path}/barrage/${message.id}`)}><Trash2 size={15} /></button>}
+        </article>)}
+      </div>
+      {canPost ? <form className="tabletop-barrage-form" onSubmit={event => void postBarrage(event)}>
+        <input ref={barrageInput} value={draft} onChange={event => setDraft(event.target.value)} maxLength={maxBarrageLength} placeholder="发送弹幕" aria-label="弹幕内容" />
+        <button className="button primary" aria-label="发送弹幕" title="发送弹幕" disabled={!draft.trim() || pending}
+          onPointerDown={event => { if (document.activeElement === barrageInput.current) event.preventDefault() }}><Send size={16} /></button>
+      </form> : <p className="muted">你可以观看弹幕。</p>}
+    </>
+    return <>
+      <div className="tabletop-section-heading">
+        <h3>频道资料</h3>
+        {canUpload && <button type="button" className="button subtle" onClick={() => setUpload('files')}><Upload size={16} /> 上传文件</button>}
+      </div>
+      {!state.files.length && <p className="muted">还没有上传的资料。</p>}
+      <ul className="tabletop-files">
+        {state.files.map(file => <li key={file.id}>
+          <span className="feature-icon"><FileText size={17} /></span>
+          <div><strong>{file.name}</strong><p>{file.uploaderName} · {fileSize(file.size)}</p></div>
+          <a className="icon-button" href={`${filePath(file)}?download=true`} aria-label={`下载 ${file.name}`} title="下载"><Download size={17} /></a>
+          {mayRemoveFile(file) && <button type="button" className="icon-button" aria-label={`删除 ${file.name}`} title="删除" onClick={() => setRemoveFile(file)}><Trash2 size={16} /></button>}
+        </li>)}
+      </ul>
+    </>
+  }
+
+  function renderRailSection(section: RailSection) {
+    const Icon = railIcons[section]
+    const count = section === 'MEMBERS' ? campaign?.campaign?.roster?.length : undefined
+    return <section className={`room-rail-section${section === 'BARRAGE' ? ' room-rail-barrage' : ''}`}>
+      <h2><button type="button" aria-expanded={expanded[section]} aria-controls={`${prefix}-rail-${section}`} onClick={() => setExpanded(current => ({ ...current, [section]: !current[section] }))}>
+        <Icon size={17} aria-hidden="true" /><span>{railLabels[section]}</span>{count !== undefined && <small aria-hidden="true">{count}</small>}<ChevronDown className="rail-chevron" size={16} aria-hidden="true" />
+      </button></h2>
+      <div className="room-rail-content" id={`${prefix}-rail-${section}`} hidden={!expanded[section]}>
+        {section !== 'MEMBERS' ? renderTool(section) : campaign?.campaign
+          ? <CampaignRoster state={campaign.campaign} fallback={publicRoom?.roster} onRemove={!publicRoom && campaign.campaign.canManage ? setRemovePlayer : undefined} />
+          : campaign?.error ? <ErrorText error={campaign.error} /> : <p className="muted" role="status">正在读取名单…</p>}
+      </div>
+    </section>
+  }
+
+  const rail = <div className="room-rail-sections">
+    <div className="room-rail-context">
+      {error && <div className="room-rail-notice"><ErrorText error={error} /><button type="button" className="button subtle" onClick={() => void reload()}>重新读取</button></div>}
+      {actionError && <div className="room-rail-notice"><ErrorText error={actionError} /></div>}
+      {renderRailSection('MAP')}
+      {renderRailSection('MEMBERS')}
+    </div>
+    {renderRailSection('BARRAGE')}
+  </div>
+
+  function content(panel: TabletopTab) {
+    if (panel === 'CHAT') return <>
+      {chat(active === 'CHAT' && !drawerOpen)}
+      <FlyingBarrage messages={barrageMessages} active={active === 'CHAT' && !drawerOpen} />
+    </>
+    if (panel === 'FILES') return renderTool(panel)
+    if (publicRoom && onUpdatePublic && (panel === 'INFO' || panel === 'APPLICATIONS' || panel === 'CAMPAIGN')) {
+      return <PublicCampaignRoomPanel panel={panel} room={publicRoom} campaign={campaign} user={user} revision={revision}
+        refreshCampaign={refreshCampaign} refreshServer={refreshServer} onUpdate={onUpdatePublic} onEditCard={onEditCard} onOpenCharacters={onOpenCharacters} />
+    }
+    return <CampaignPanel channelId={channel.id} channelName={channel.name} userId={user.id} panel={panel} revision={revision} info={campaign}
+      refreshCampaign={refreshCampaign} serverMembers={serverMembers} refreshServer={refreshServer} onEditCard={onEditCard} />
+  }
+
   return (
     <>
-      <header className="tabletop-panel-heading">
-        <h2>团务面板</h2>
-        <div className="topbar-actions">
-          {canManage && state && <button type="button" className="icon-button" aria-label="配置面板" title="配置面板"
-            onClick={() => setSettings(true)}><Settings2 size={17} /></button>}
-          {closeButton}
-        </div>
-      </header>
-      {error && <div className="tabletop-panel-content">
-        <ErrorText error={error} />
-        <button type="button" className="button subtle" onClick={() => void reload()}>重新读取</button>
-      </div>}
-      {!state && !error && <p className="muted tabletop-panel-content" role="status">正在读取频道面板…</p>}
-      {state && <>
-        <div className="tabletop-tabs" role="tablist" aria-label="频道功能" ref={tabList}>
-          {tabs.map(panel => {
-            const Icon = panelIcons[panel]
-            return <button className="button" type="button" role="tab" key={panel} id={`${prefix}-tab-${panel}`}
-              aria-selected={active === panel} tabIndex={active === panel ? 0 : -1} aria-controls={`${prefix}-panel-${panel}`}
-              onClick={() => onSelect(panel)} onKeyDown={keyTab}><Icon size={15} aria-hidden="true" />{panelLabels[panel]}</button>
-          })}
-        </div>
-        {actionError && <div className="tabletop-panel-content"><ErrorText error={actionError} /></div>}
+      <div className="room-navigation"><div className="room-page-tabs" role="tablist" aria-label="跑团页面" ref={tabList}>
+        {tabs.map(panel => {
+          const Icon = panelIcons[panel]
+          return <button type="button" role="tab" key={panel} id={`${prefix}-tab-${panel}`} aria-selected={active === panel}
+            tabIndex={active === panel ? 0 : -1} aria-controls={`${prefix}-panel-${panel}`} onClick={() => onSelect(panel)} onKeyDown={keyTab}>
+            <Icon size={15} aria-hidden="true" />{panelLabels[panel]}{panel === 'APPLICATIONS' && pendingApplications > 0 && <small>{pendingApplications}</small>}
+          </button>
+        })}
+      </div>{narrow && <button className="rail-open" type="button" aria-label="打开跑团侧栏" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}><PanelRight size={17} /><span>侧栏</span></button>}</div>
+      <div className="room-layout"><div className="room-pages">
         {tabs.map(panel => <section key={panel} id={`${prefix}-panel-${panel}`} aria-labelledby={`${prefix}-tab-${panel}`}
-          className={`tabletop-panel-content${panel === 'SIDE' ? ' tabletop-side-panel' : ''}`} role="tabpanel" hidden={active !== panel}>
-          {(panel === 'CAMPAIGN' || panel === 'ANNOUNCEMENTS' || panel === 'SIDE') && <CampaignPanel channelId={channel.id} panel={panel} revision={revision} info={campaign} refreshCampaign={refreshCampaign} serverMembers={serverMembers} refreshServer={refreshServer} />}
-          {panel === 'MAP' && <>
-            <div className="tabletop-section-heading">
-              <div><h3>{mapFile?.name ?? '地图'}</h3>{mapFile && <p>当前场景</p>}</div>
-              {mapFile && <button type="button" className="icon-button" aria-label="放大地图" title="放大地图" onClick={() => setMapOpen(true)}><Maximize2 size={16} /></button>}
-            </div>
-            {mapFile ? <button type="button" className="tabletop-map" aria-label={`放大地图 ${mapFile.name}`} onClick={() => setMapOpen(true)}>
-              <img src={filePath(mapFile)} alt={mapFile.name} />
-            </button> : <p className="muted">当前未设置地图。</p>}
-            {canManage && <div className="tabletop-map-controls">
-              <Field label="当前地图">
-                <select value={state.mapFileId ?? ''} disabled={pending} onChange={event => {
-                  const identifier = Number(event.target.value)
-                  void act('PATCH', path, { mapFileId: identifier || null })
-                }}>
-                  <option value="">未设置</option>
-                  {state.files.filter(imageFile).map(file => <option key={file.id} value={file.id}>{file.name}</option>)}
-                </select>
-              </Field>
-              {canUpload && <button type="button" className="button subtle" onClick={() => setUpload('map')}><Upload size={16} /> 上传地图</button>}
-            </div>}
+          className={`room-page room-page-${panel.toLowerCase()}`} role="tabpanel" hidden={active !== panel}>
+          {(active === panel || visited.has(panel) || panel === 'CHAT') && <>
+            {panel === 'CAMPAIGN' && canManage && state && <div className="room-tool-settings"><button className="button subtle" type="button" onClick={() => setSettings(true)}><Settings2 size={15} />配置频道工具</button></div>}
+            {content(panel)}
           </>}
-          {panel === 'FILES' && <>
-            <div className="tabletop-section-heading">
-              <h3>频道资料</h3>
-              {canUpload && <button type="button" className="button subtle" onClick={() => setUpload('files')}><Upload size={16} /> 上传文件</button>}
-            </div>
-            {!state.files.length && <p className="muted">还没有上传的资料。</p>}
-            <ul className="tabletop-files">
-              {state.files.map(file => <li key={file.id}>
-                <span className="feature-icon"><FileText size={17} /></span>
-                <div><strong>{file.name}</strong><p>{file.uploaderName} · {fileSize(file.size)}</p></div>
-                <a className="icon-button" href={`${filePath(file)}?download=true`} aria-label={`下载 ${file.name}`} title="下载"><Download size={17} /></a>
-                {mayRemoveFile(file) && <button type="button" className="icon-button" aria-label={`删除 ${file.name}`} title="删除" onClick={() => setRemoveFile(file)}><Trash2 size={16} /></button>}
-              </li>)}
-            </ul>
-          </>}
-          {panel === 'BARRAGE' && <>
-            <div className="tabletop-section-heading"><h3>观众弹幕</h3></div>
-            <p className="tabletop-audience-note"><Eye size={15} /> 弹幕独立于频道聊天</p>
-            {!state.barrage.length && <p className="muted">还没有弹幕。</p>}
-            <div className="tabletop-barrage" role="log" aria-label="弹幕消息" aria-live="polite" ref={barrageLog}
-              onScroll={event => {
-                const log = event.currentTarget
-                if (log.clientHeight) followBarrage.current = log.scrollHeight - log.scrollTop - log.clientHeight < 4
-              }}>
-              {state.barrage.map(message => <article className="message" key={message.id}>
-                <Avatar name={message.authorName} />
-                <div className="message-content">
-                  <div className="message-byline"><strong>{message.authorName}</strong><time dateTime={message.createdAt}>{formatTime(message.createdAt)}</time></div>
-                  <p>{message.body}</p>
-                </div>
-                {(canModerate || message.authorId === user.id) && <button type="button" className="icon-button" aria-label={`删除 ${message.authorName} 的弹幕`} title="删除"
-                  disabled={pending} onClick={() => void act('DELETE', `${path}/barrage/${message.id}`)}><Trash2 size={15} /></button>}
-              </article>)}
-            </div>
-            {canPost ? <form className="tabletop-barrage-form" onSubmit={event => void postBarrage(event)}>
-              <input value={draft} onChange={event => setDraft(event.target.value)} maxLength={maxBarrageLength} placeholder="发送弹幕" aria-label="弹幕内容" />
-              <button className="button primary" aria-label="发送弹幕" title="发送弹幕" disabled={!draft.trim() || pending}><Send size={16} /></button>
-            </form> : <p className="muted">你可以观看弹幕。</p>}
-          </>}
-          {panel === 'MEMBERS' && members}
         </section>)}
-      </>}
+      </div>{!narrow && <aside className="room-rail" aria-label="跑团侧栏">{rail}</aside>}</div>
+      {drawerOpen && <Modal className="room-rail-dialog" title="跑团侧栏" onClose={() => setDrawer(false)}>
+        <div className="room-rail-flight"><FlyingBarrage messages={barrageMessages} active /></div>
+        {rail}
+      </Modal>}
       {settings && canManage && state && <PanelSettings panels={tools} close={() => setSettings(false)} save={panels => api(path, 'PATCH', { panels }).then(reload)} />}
+      {removePlayer && <Modal title="移除玩家" onClose={() => setRemovePlayer(null)}><ActionForm danger submitLabel="确认移除" onDone={() => setRemovePlayer(null)} onSubmit={async () => {
+        await api(`/channels/${channel.id}/campaign/players/${removePlayer.id}`, 'PUT', { action: 'REMOVE' })
+        refreshCampaign(); refreshServer()
+      }}><p>移除「{removePlayer.name}」的本团玩家身份？</p></ActionForm></Modal>}
       {mapOpen && mapFile && <Modal title={mapFile.name} onClose={() => setMapOpen(false)}>
         <img className="tabletop-expanded-map" src={filePath(mapFile)} alt={mapFile.name} />
       </Modal>}
@@ -304,31 +382,14 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
 }
 
 function PanelSettings({ panels, close, save }: { panels: Panel[]; close: () => void; save: (panels: Panel[]) => Promise<void> }) {
-  const [order, setOrder] = useState<Panel[]>(panels)
-  const unused = (['MAP', 'FILES', 'BARRAGE'] as const).filter(panel => !order.includes(panel))
-
-  function move(from: number, to: number) {
-    const next = [...order]
-    const [item] = next.splice(from, 1)
-    next.splice(to, 0, item)
-    setOrder(next)
-  }
-
-  return <Modal title="配置频道面板" onClose={close}>
-    <ActionForm onDone={close} onSubmit={() => save(order)}>
-      <p className="muted">排在首位的面板会默认打开。</p>
-      {[...order, ...unused].map(panel => {
-        const index = order.indexOf(panel)
-        return <div className="tabletop-panel-setting" key={panel}>
-          <label className="checkbox-field"><input type="checkbox" checked={index >= 0} onChange={event => {
-            setOrder(event.target.checked ? [...order, panel] : order.filter(item => item !== panel))
-          }} />{panelLabels[panel]}</label>
-          {index >= 0 && <div className="topbar-actions">
-            <button type="button" className="icon-button" aria-label={`上移${panelLabels[panel]}`} disabled={index === 0} onClick={() => move(index, index - 1)}><ArrowUp size={16} /></button>
-            <button type="button" className="icon-button" aria-label={`下移${panelLabels[panel]}`} disabled={index === order.length - 1} onClick={() => move(index, index + 1)}><ArrowDown size={16} /></button>
-          </div>}
-        </div>
-      })}
+  const [enabled, setEnabled] = useState<Panel[]>(panels)
+  return <Modal title="配置频道工具" onClose={close}>
+    <ActionForm onDone={close} onSubmit={() => save(enabled)}>
+      {(['MAP', 'FILES', 'BARRAGE'] as const).map(panel => <label className="checkbox-field" key={panel}>
+        <input type="checkbox" checked={enabled.includes(panel)} onChange={event =>
+          setEnabled(event.target.checked ? [...enabled, panel] : enabled.filter(item => item !== panel))} />
+        {panel === 'FILES' ? '资料' : railLabels[panel]}
+      </label>)}
     </ActionForm>
   </Modal>
 }

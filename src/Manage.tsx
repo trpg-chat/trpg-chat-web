@@ -2,6 +2,7 @@ import { api, joinInvite, roleNames, type Category, type Channel, type Member, t
 import { ActionForm, Field, formValue, Modal } from './ui'
 import { InviteSettings, ServerSettingsDialog } from './ServerSettings'
 import { saveServer, ServerFields } from './ServerFields'
+import { UserSettings } from './UserSettings'
 
 export type Dialog =
   | { type: 'server'; server?: ServerDetails }
@@ -10,23 +11,26 @@ export type Dialog =
   | { type: 'channel'; server: ServerDetails; channel?: Channel; categoryId?: number }
   | { type: 'invites'; server: ServerDetails }
   | { type: 'join'; error?: string }
-  | { type: 'profile' }
+  | { type: 'user-settings' }
   | { type: 'member'; server: ServerDetails; member: Member }
   | { type: 'message'; action: 'edit' | 'report'; message: Message }
   | { type: 'confirm'; title: string; description: string; path: string; serverId?: number; onSuccess?: () => void }
 
 export function ManageDialog({
-  dialog, close, user, invite, fetchServer, refreshList, selectServer, selectChannel, setUser, clearInvite, onMessage, notify,
+  dialog, close, user, compact, invite, fetchServer, refreshList, selectServer, selectChannel, setUser,
+  passwordChanged, clearInvite, onMessage, notify,
 }: {
   dialog: Dialog
   close: () => void
   user: User
+  compact: boolean
   invite: string | null
   fetchServer: (id: number) => Promise<void>
   refreshList: () => Promise<void>
   selectServer: (id: number) => void
   selectChannel: (id: number) => void
   setUser: (user: User) => void
+  passwordChanged: () => void
   clearInvite: () => void
   onMessage: (message: Message) => void
   notify: (message: string) => void
@@ -133,17 +137,8 @@ export function ManageDialog({
     )
   }
 
-  if (dialog.type === 'profile') {
-    return (
-      <Modal title="个人资料" onClose={close}>
-        <ActionForm onDone={close} onSubmit={async data => {
-          setUser(await api<User>('/auth/profile', 'PATCH', { name: formValue(data, 'name'), avatarUrl: formValue(data, 'avatarUrl') || null }))
-        }}>
-          <Field label="昵称"><input name="name" required maxLength={40} defaultValue={user.name} /></Field>
-          <Field label="头像 URL（可选）"><input name="avatarUrl" type="url" maxLength={1000} defaultValue={user.avatarUrl ?? ''} placeholder="https://…" /></Field>
-        </ActionForm>
-      </Modal>
-    )
+  if (dialog.type === 'user-settings') {
+    return <UserSettings user={user} compact={compact} close={close} updateUser={setUser} passwordChanged={passwordChanged} />
   }
 
   if (dialog.type === 'member') {

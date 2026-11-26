@@ -1,0 +1,222 @@
+.workspace[hidden] { display: none; }
+.character-page {
+  min-height: 100dvh;
+  padding: clamp(16px, 4vw, 40px) max(16px, env(safe-area-inset-right))
+    max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.character-page-content { display: grid; gap: 24px; max-width: 960px; margin-inline: auto; }
+.character-page-heading { display: grid; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+.character-page-heading .button { justify-self: start; }
+.character-page-heading h1 { font: 700 clamp(25px, 4vw, 36px)/1.25 var(--heading); }
+.character-page-heading h1:focus { outline: none; }
+.personal-card-library { display: grid; gap: 12px; }
+.personal-card-library :is(h3, p, strong, dd) { overflow-wrap: anywhere; }
+.personal-card-back { justify-self: start; }
+.personal-card-template-options { display: flex; flex-wrap: wrap; gap: 10px; }
+.personal-card-list { display: grid; list-style: none; gap: 8px; margin: 0; padding: 0; }
+.personal-card-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.personal-card-list li > :first-child { min-width: 0; }
+.personal-card-list .button { flex: none; }
+.personal-card-library h3 { font-size: 16px; }
+.personal-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+  background: var(--muted);
+  gap: 8px 16px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 6px;
+}
+.personal-card-metrics dt { color: var(--muted-foreground); font-size: 13px; }
+.personal-card-metrics dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; font-weight: 650; }
+.personal-card-fields {
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+.personal-card-fields > div { min-width: 0; }
+.personal-card-fields legend { margin-bottom: 8px; font-weight: 650; }
+.personal-card-long-field { grid-column: 1 / -1; }
+.personal-card-field-detail { margin-top: 3px; font-size: 13px; }
+.personal-card-section-navigation { display: grid; gap: 8px; scroll-margin-block-start: 12px; }
+.personal-card-prefill-sections { display: flex; flex-wrap: wrap; gap: 6px; }
+.personal-card-prefill-sections button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--primary); }
+.personal-card-creation {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.personal-card-creation > summary { cursor: pointer; font-weight: 650; }
+.personal-card-creation-content { display: grid; gap: 12px; margin-top: 10px; }
+.personal-card-creation-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.personal-card-creation-actions button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--primary); }
+.personal-card-creation-group { display: grid; gap: 8px; border: 0; margin: 0; min-width: 0; padding: 0; }
+.personal-card-creation-group > legend { font-weight: 650; margin-bottom: 6px; }
+.personal-card-skill-choices { display: flex; flex-wrap: wrap; gap: 12px; }
+.personal-card-creation h4 { margin: 0; font-size: 14px; }
+.personal-card-creation-preview { margin: 5px 0 0; padding: 0; list-style: none; }
+.personal-card-creation-preview li {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.personal-card-legacy-values { display: grid; gap: 8px; margin: 0; }
+.personal-card-legacy-values > div { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; }
+.personal-card-legacy-values dt { color: var(--muted-foreground); }
+.personal-card-legacy-values dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.personal-card-editor-layout:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.personal-card-editor-layout > * { min-width: 0; }
+.personal-card-editor-layout .stacked-form { gap: 8px; }
+.personal-card-save-actions { display: grid; justify-items: start; gap: 8px; }
+.personal-card-save-actions > .button { min-height: 40px; }
+.character-page:has(.personal-card-editor-layout:not([hidden])) { padding-block-start: 18px; }
+.character-page-content:has(.personal-card-editor-layout:not([hidden])) { gap: 14px; }
+.character-page-content:has(.personal-card-editor-layout:not([hidden])) > .character-page-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-bottom: 9px;
+}
+.character-page-content:has(.personal-card-editor-layout:not([hidden])) > .character-page-heading h1 { font-size: 24px; }
+.personal-card-coc-profile, .personal-card-interest-editor {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.personal-card-coc-profile .field, .personal-card-interest-editor .field,
+.personal-card-custom-career .field, .personal-card-attributes .field { gap: 3px; }
+.personal-card-editor-layout :is(.personal-card-coc-profile, .personal-card-interest-editor,
+  .personal-card-custom-career, .personal-card-attributes, .personal-card-section-navigation)
+  :is(input[type], input:not([type]), select) { min-height: 34px; padding-block: 5px; }
+.personal-card-custom-career { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.personal-card-attribute-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 174px;
+  align-items: center;
+  gap: 16px;
+}
+.personal-card-radar { display: block; width: 100%; max-width: 174px; margin-inline: auto; }
+.personal-card-radar-grid { fill: none; stroke: var(--border); }
+.personal-card-radar-shape { fill: color-mix(in srgb, var(--primary) 22%, transparent); stroke: var(--primary); stroke-width: 2; }
+.personal-card-radar-labels { fill: var(--foreground); font-size: 12px; text-anchor: middle; }
+.personal-card-interest-balance { display: grid; align-content: start; gap: 3px; font-size: 13px; font-weight: 650; }
+.personal-card-interest-balance output { display: grid; align-content: center; min-height: 34px; font-variant-numeric: tabular-nums; }
+.personal-card-over-budget { color: var(--danger); }
+.personal-card-optional-fields, .personal-card-interest-extra, .personal-card-editor-layout details > .personal-card-panel { margin-top: 8px; }
+.personal-card-career-summary { font-size: 13px; }
+.personal-card-coc-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 8px; }
+.personal-card-coc-tools > details[open] { grid-column: 1 / -1; }
+.personal-card-interest-more { padding: 0; border: 0; }
+.personal-card-coc-metrics { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 5px 8px; }
+.personal-card-coc-metrics > div { display: flex; align-items: baseline; gap: 5px; }
+.personal-card-coc-metrics dd { margin: 0; }
+.personal-card-panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+}
+.personal-card-panel :is(h2, h4) { margin: 0; font-size: 16px; }
+.personal-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.personal-card-skill-heading > .field { flex: 1 1 160px; }
+.personal-card-skill-heading { align-items: end; }
+.personal-card-skill-heading .checkbox-field { min-height: 40px; }
+.personal-card-custom-skill { display: grid; gap: 8px; margin: 0; padding: 10px; min-width: 0; border: 1px solid var(--border); border-radius: 6px; }
+.personal-card-custom-skill legend { padding-inline: 4px; }
+.personal-card-skill-points { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.personal-card-attributes { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.personal-card-skill-points .personal-card-metrics { grid-template-columns: minmax(0, 1fr); align-content: center; }
+.personal-card-share-status { padding: 8px 10px; background: var(--muted); border-radius: 6px; font-weight: 650; }
+.personal-card-reader-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px 16px; margin: 0; }
+.personal-card-reader-fields > div { min-width: 0; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.personal-card-reader-fields dt { color: var(--muted-foreground); }
+.personal-card-reader-fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.personal-card-library .character-page-heading :is(h1, p) { overflow-wrap: anywhere; }
+a.personal-card-back { text-decoration: none; }
+
+@media (max-width: 640px) {
+  html:has(.personal-card-editor-layout:not([hidden])) { scroll-padding-block-end: calc(62px + env(safe-area-inset-bottom)); }
+  .character-page:has(.personal-card-editor-layout:not([hidden])) {
+    padding-block-start: max(8px, env(safe-area-inset-top));
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  }
+  .character-page-content:has(.personal-card-editor-layout:not([hidden])) { gap: 6px; }
+  .character-page-content:has(.personal-card-editor-layout:not([hidden])) > .character-page-heading { padding-bottom: 4px; }
+  .character-page-content:has(.personal-card-editor-layout:not([hidden])) > .character-page-heading h1 { font-size: 18px; }
+  .personal-card-library:has(> .personal-card-editor-layout:not([hidden])) { gap: 5px; }
+  .personal-card-editor-layout .stacked-form { gap: 6px; }
+  .personal-card-coc-profile { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .personal-card-save-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    justify-items: end;
+    padding-block: 6px max(6px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--background);
+  }
+  .personal-card-save-actions > .button { min-height: 44px; }
+  .personal-card-save-actions > *:first-child:not(.button) { justify-self: stretch; }
+  .personal-card-attributes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 450px) {
+  .personal-card-skill-points { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .character-page-content:has(.personal-card-editor-layout:not([hidden])) {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+  }
+  .character-page-content:has(.personal-card-editor-layout:not([hidden])) > .character-page-heading { padding: 0; border: 0; }
+  .character-page-content:has(.personal-card-editor-layout:not([hidden])) > .character-page-heading h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .personal-card-library:has(> .personal-card-editor-layout:not([hidden])) { display: contents; }
+  .personal-card-editor-layout { grid-column: 1 / -1; }
+  .personal-card-editor-layout .stacked-form { gap: 4px; }
+  .personal-card-attribute-overview { grid-template-columns: minmax(0, 1fr) clamp(108px, 34vw, 144px); gap: 5px; }
+  .personal-card-radar-labels { font-size: 16px; }
+  .personal-card-editor-layout :is(.personal-card-coc-profile, .personal-card-attributes, .personal-card-custom-career,
+    .personal-card-interest-editor) { gap: 4px 5px; }
+  .personal-card-editor-layout :is(.personal-card-coc-profile, .personal-card-attributes, .personal-card-custom-career,
+    .personal-card-interest-editor) :is(input[type], input:not([type]), select) { padding-inline: 5px; font-size: 16px; }
+  .personal-card-editor-layout :is(.personal-card-coc-profile, .personal-card-attributes, .personal-card-custom-career,
+    .personal-card-interest-editor) .field, .personal-card-interest-balance { gap: 1px; font-size: 12px; line-height: 1.25; }
+  .personal-card-editor-layout :is(.personal-card-attributes, .personal-card-interest-editor) legend {
+    margin-bottom: 2px;
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  .personal-card-coc-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .personal-card-coc-tools > details { padding: 5px 7px; }
+  .personal-card-coc-tools > details > summary { font-size: 13px; }
+}

@@ -1,0 +1,65 @@
+.room-record .room-date { display: flex; align-items: center; gap: 12px; margin-block: 2px 12px; color: #584735; }
+.room-date::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.room-date time { display: flex; align-items: center; gap: 9px; }
+.room-date b { font: 500 37px/1 Georgia, serif; letter-spacing: -.06em; }
+.room-date time > span { font: 500 11px/1.4 var(--number); }
+.room-date small { display: block; font: 500 11px/1.45 system-ui, sans-serif; }
+.message-list.room-record .message {
+  position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 11px;
+  align-items: start; margin: 0; padding: 11px 0 13px; border-radius: 4px;
+}
+.message-list.room-record .message > .avatar { grid-area: auto; width: 38px; height: 38px; font-size: 14px; }
+.message-list.room-record .message-content { grid-column: 2; display: block; }
+.message-list.room-record .message-byline { min-height: 21px; padding-right: 30px; align-items: baseline; gap: 3px 7px; }
+.room-record .message-byline strong { font-size: 14px; }
+.room-record .message-byline time { font-size: 11.5px; }
+.room-record .message-byline time::before { content: ''; margin-right: 7px; border-left: 1px solid var(--border); }
+.room-record .author-role { color: var(--muted-foreground); }
+.room-record .room-host .author-role { padding: 0 5px; border-radius: 3px; background: #f2e3d5; color: var(--primary); }
+.room-record .message-content > p { margin-top: 5px; line-height: 1.76; }
+.room-record .room-host .message-content > p:not(.message-removed) {
+  border-left: 2px solid #b98a6d; padding: 3px 10px; background: linear-gradient(90deg,#f5ecde,transparent);
+}
+.message-list.room-record .message-actions { position: absolute; grid-area: auto; top: 4px; right: -3px; }
+.message-list.room-record .room-followup { padding-top: 0; }
+.room-record .room-followup .message-byline {
+  position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; padding: 0;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.room-record .room-followup .message-content { padding-right: 29px; }
+.room-followup-time { padding-top: 6px; text-align: center; color: var(--muted-foreground); font: 500 10px/1.4 var(--number); }
+.room-record .message-reference { margin-top: 6px; padding: 5px 8px; border-radius: 0 3px 3px 0; color: var(--muted-foreground); }
+.room-record .unread-marker::before { display: block; flex: 0 0 38px; }
+.room-record .unread-marker::before, .room-record .unread-marker::after { background: #c59a85; }
+.room-roll {
+  width: min(100%, 490px); margin-top: 5px; border: 1px solid #cdb69a; border-radius: 6px;
+  overflow: hidden; container-type: inline-size; color: var(--dice-ink); background: var(--dice-panel);
+}
+.room-roll-main { display: grid; grid-template-columns: auto minmax(0, 1fr) 75px; align-items: center; gap: 14px; padding: 13px 15px; }
+.room-roll-total { display: grid; align-content: center; justify-items: center; min-width: 50px; padding-right: 12px; border-right: 1px solid #cdb69a; }
+.room-roll-total strong { max-width: 4.8em; overflow-wrap: anywhere; font: 500 43px/1 Georgia, serif; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.room-roll small { font-size: 11px; }
+.room-roll-check { overflow-wrap: anywhere; font-size: 14px; }
+.room-record .room-roll-check p { margin: 3px 0; color: var(--dice-ink); font-size: 13px; line-height: 1.5; }
+.room-roll-art { height: 51px; background: center / contain no-repeat url('./assets/percentile-dice.png'); opacity: .85; }
+.room-roll-symbol { justify-self: center; color: var(--dice-ink); opacity: .6; }
+.room-roll-details {
+  display: flex; flex-wrap: wrap; gap: 3px 14px; padding: 6px 12px; border-top: 1px dashed #cbb496;
+  background: #efddc766; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere;
+}
+.room-roll-details code { font-family: var(--number); }
+@container (max-width: 340px) {
+  .room-roll-main { grid-template-columns: auto minmax(0,1fr); gap: 10px; padding: 10px; }
+  .room-roll-art, .room-roll-symbol { display: none; }
+  .room-roll-total strong { font-size: 36px; }
+}
+.composer .room-quick-roll { color: var(--dice-ink); flex: none; align-self: center; }
+@media (max-width: 780px) {
+  .message-list.room-record .message { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding-block: 8px 10px; }
+  .message-list.room-record .message > .avatar { width: 30px; height: 30px; }
+  .message-list.room-record .message-byline { min-height: 22px; padding-right: 36px; }
+  .room-record .message-actions { top: -3px; }
+  .room-record .room-followup .message-content { padding-right: 33px; }
+  .room-record .unread-marker::before { flex-basis: 30px; }
+  .room-record .message-reference { min-height: 44px; }
+}

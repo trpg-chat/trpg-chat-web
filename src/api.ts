@@ -6,6 +6,7 @@ export interface User {
   name: string
   avatarUrl: string | null
   platformAdmin: boolean
+  personalCharacters?: boolean
 }
 
 export interface Server {
@@ -42,10 +43,12 @@ export interface Member {
 }
 
 export interface ServerDetails extends Server {
+  publicCampaignId?: number
   permissions?: string[]
   categories: Category[]
   channels: Channel[]
   campaignLobbies?: { lobbyId: number; channelId: number }[]
+  ruleDice?: boolean
   members: Member[]
 }
 
@@ -70,6 +73,9 @@ export interface Message {
   diceFormula?: string | null
   diceRolls?: string | null
   diceTotal?: number | null
+  diceRuleName?: string | null
+  diceCheckName?: string | null
+  diceOutcome?: string | null
 }
 
 export class ApiError extends Error {

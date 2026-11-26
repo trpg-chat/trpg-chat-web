@@ -30,11 +30,12 @@ export function ErrorText({ error }: { error: string }) {
 }
 
 export function Modal({
-  title, onClose, children,
+  title, onClose, children, className = '',
 }: {
   title: string
   onClose: () => void
   children: ReactNode
+  className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
 
@@ -45,7 +46,7 @@ export function Modal({
   }, [])
 
   return (
-    <dialog ref={ref} className="modal" aria-label={title} onCancel={event => { event.preventDefault(); onClose() }}>
+    <dialog ref={ref} className={className ? `modal ${className}` : 'modal'} aria-label={title} onCancel={event => { event.preventDefault(); onClose() }}>
       <div className="modal-heading">
         <h2>{title}</h2>
         <button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button>
@@ -56,7 +57,8 @@ export function Modal({
 }
 
 export function ActionForm({
-  children, onSubmit, onDone, submitLabel = '保存', danger = false, initialError = '',
+  children, onSubmit, onDone, submitLabel = '保存', danger = false, initialError = '', submitDisabled = false,
+  actionsClassName,
 }: {
   children: ReactNode
   onSubmit: (form: FormData) => Promise<void>
@@ -64,12 +66,15 @@ export function ActionForm({
   submitLabel?: string
   danger?: boolean
   initialError?: string
+  submitDisabled?: boolean
+  actionsClassName?: string
 }) {
   const [error, setError] = useState(initialError)
   const [pending, setPending] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (pending || submitDisabled) return
     const data = new FormData(event.currentTarget)
     setError('')
     setPending(true)
@@ -83,13 +88,17 @@ export function ActionForm({
     }
   }
 
+  const actions = <>
+    <ErrorText error={error} />
+    <button className={`button ${danger ? 'danger' : 'primary'}`} disabled={pending || submitDisabled}>
+      {pending ? '处理中…' : submitLabel}
+    </button>
+  </>
+
   return (
     <form className="stacked-form" onSubmit={submit}>
       {children}
-      <ErrorText error={error} />
-      <button className={`button ${danger ? 'danger' : 'primary'}`} disabled={pending}>
-        {pending ? '处理中…' : submitLabel}
-      </button>
+      {actionsClassName ? <div className={actionsClassName}>{actions}</div> : actions}
     </form>
   )
 }

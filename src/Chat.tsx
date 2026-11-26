@@ -1,34 +1,53 @@
 import { ArrowUp, Dices, Ellipsis, Flag, Hash, MessageSquare, Pencil, Pin, PinOff, Reply, Send, Terminal, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import './RoomChat.css'
 import { api, ApiError, channelEvents, describeError, formatDay, formatTime, type Channel, type Message, type User } from './api'
 import type { CampaignInfo } from './Campaign'
 import type { Dialog } from './Manage'
 import { Avatar, ErrorText } from './ui'
 
 const pageSize = 50
+const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' })
 
-const slashCommands = [
-  {
-    name: '/roll',
-    description: '掷骰，例如 /roll d20 或 /roll 2d6+3',
-    examples: [
-      { label: '/roll d20', value: '/roll d20', description: '掷一个 20 面骰' },
-      { label: '/roll 2d6+3', value: '/roll 2d6+3', description: '掷两个 6 面骰，再加 3' },
-    ],
-  },
-]
+function RoomDay({ date }: { date: string }) {
+  const day = new Date(date)
+  return <div className="room-date"><time dateTime={date} aria-label={`${formatDay(date)} ${weekday.format(day)}`}>
+    <b>{day.getDate()}</b><span>{day.getFullYear()} / {String(day.getMonth() + 1).padStart(2, '0')}<small>{weekday.format(day)}</small></span>
+  </time></div>
+}
 
-function slashSuggestions(draft: string) {
+function RoomRoll({ message }: { message: Message }) {
+  return <div className="room-roll"><div className="room-roll-main">
+    <div className="room-roll-total"><strong>{message.diceTotal}</strong><small>总点数</small></div>
+    <div className="room-roll-check"><b>{message.diceCheckName || message.diceRuleName || '掷骰'}</b>
+      {message.diceOutcome && <p>{message.diceOutcome}</p>}
+      {message.diceCheckName && message.diceRuleName && <small>{message.diceRuleName}</small>}
+    </div>{/^(?:coc\b|d100\b)/i.test(message.diceFormula ?? '')
+      ? <span className="room-roll-art" aria-hidden="true" />
+      : <Dices className="room-roll-symbol" size={32} strokeWidth={1.3} aria-hidden="true" />}
+  </div><div className="room-roll-details"><span>骰式 <code>{message.diceFormula}</code></span>
+    {message.diceRolls && <span>逐骰结果 <code>{message.diceRolls.replaceAll(',', '、')}</code></span>}</div></div>
+}
+
+function slashSuggestions(draft: string, ruleDice: boolean, ruleSystem?: string | null) {
   const query = draft.trimStart().toLowerCase()
-  if (/^\/\S*$/.test(query)) {
-    return slashCommands.filter(command => command.name.startsWith(query)).map(command => ({
-      label: command.name, value: `${command.name} `, description: command.description,
-    }))
+  if (/^\/\S*$/.test(query) && '/roll'.startsWith(query)) {
+    return [{ label: '/roll', value: '/roll ', description: '发送骰式或检定指令' }]
   }
-  if (/^\/\S+[ \t]+$/.test(query)) {
-    return slashCommands.find(command => command.name === query.trimEnd())?.examples ?? []
+  if (!/^\/roll[ \t]+$/.test(query)) return []
+  const examples = [
+    { label: '/roll d20', value: '/roll d20', description: '掷一个 20 面骰' },
+    { label: '/roll 2d6+3', value: '/roll 2d6+3', description: '掷两个 6 面骰，再加 3' },
+  ]
+  if (ruleDice) {
+    examples.push(
+      { label: '/roll coc 60 hard 1', value: '/roll coc 60 hard 1', description: 'CoC 困难检定，技能 60，一颗奖励骰' },
+      { label: '/roll dnd check 15 3 adv', value: '/roll dnd check 15 3 adv', description: 'D&D 难度 15，调整值 +3，优势' },
+    )
   }
-  return []
+  if (ruleSystem === 'COC7') examples.unshift({ label: '/roll 幸运', value: '/roll 幸运', description: '读取当前角色在本场保存的幸运值' })
+  if (ruleSystem === 'DND2024') examples.unshift({ label: '/roll 察觉', value: '/roll 察觉', description: '读取当前角色的察觉加值' })
+  return examples
 }
 
 function mergeMessages(items: Message[], incoming: Message[]) {
@@ -45,15 +64,16 @@ function mergeMessages(items: Message[], incoming: Message[]) {
 type Connection = 'connecting' | 'online' | 'offline'
 
 export function Chat({
-  channel, user, canManage, canSend, campaign, openSideChat, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen,
+  channel, user, canManage, canSend, ruleDice, campaign, openSideChat, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen, visible = true,
 }: {
   channel: Channel
   user: User
   canManage: boolean
   canSend: boolean
+  ruleDice?: boolean
   campaign?: NonNullable<CampaignInfo>['campaign']
   openSideChat?: (trigger: HTMLButtonElement) => void
-  onTabletopChange?: () => void
+  onTabletopChange?: (campaignDetails: boolean) => void
   openDialog: (dialog: Dialog) => void
   changedMessage: Message | null
   reportStatus: (status: Connection) => void
@@ -61,6 +81,7 @@ export function Chat({
   updateReadPosition: (channelId: number, messageId: number) => void
   pinsOpen: boolean
   setPinsOpen: (open: boolean) => void
+  visible?: boolean
 }) {
   const id = channel.id
   const [messages, setMessages] = useState<Message[]>([])
@@ -96,7 +117,7 @@ export function Chat({
   const scrollBeforePage = useRef<{ height: number; top: number } | null>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const lifecycle = useRef<AbortController | null>(null)
-  const suggestions = composerFocused && !suggestionsDismissed ? slashSuggestions(draft) : []
+  const suggestions = composerFocused && !suggestionsDismissed ? slashSuggestions(draft, Boolean(ruleDice), campaign?.ruleSystem) : []
   const activeSuggestion = suggestions[suggestionIndex]
 
   useEffect(() => {
@@ -195,7 +216,7 @@ export function Chat({
         attempts = 0
         reportStatus('online')
         setPinRevision(current => current + 1)
-        onTabletopChange?.()
+        onTabletopChange?.(true)
         requestSync()
       })
       source.addEventListener('message', event => {
@@ -203,7 +224,7 @@ export function Chat({
         try {
           const payload = JSON.parse(event.data)
           if (payload.type === 'pins' && payload.channelId === id) setPinRevision(current => current + 1)
-          if (payload.type === 'tabletop' && payload.channelId === id) onTabletopChange?.()
+          if (payload.type === 'tabletop' && payload.channelId === id) onTabletopChange?.(payload.campaignDetails === true)
           if (payload.type === 'message' && payload.message?.channelId === id) {
             const message = payload.message as Message
             if (earliestId.current !== null && message.id < earliestId.current) {
@@ -239,7 +260,7 @@ export function Chat({
         setMessages([])
         setPins([])
         refreshServer()
-        onTabletopChange?.()
+        onTabletopChange?.(true)
         reconnect()
       })
       source.addEventListener('reconnect', () => reconnect(true))
@@ -278,7 +299,7 @@ export function Chat({
 
   useLayoutEffect(() => {
     const viewport = messageScroll.current
-    if (!viewport) return
+    if (!viewport || !visible) return
     const previous = scrollBeforePage.current
     if (previous) {
       viewport.scrollTop = viewport.scrollHeight - previous.height + previous.top
@@ -295,7 +316,7 @@ export function Chat({
       viewport.scrollTop = viewport.scrollHeight
     }
     setAtBottom(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 4)
-  }, [messages, jumpTarget, unreadReached])
+  }, [messages, jumpTarget, unreadReached, visible])
 
   useEffect(() => {
     const update = () => setActive(document.visibilityState === 'visible' && document.hasFocus())
@@ -311,7 +332,7 @@ export function Chat({
 
   const latest = messages.at(-1)?.id ?? 0
   useEffect(() => {
-    if (!synchronized || initial || !active || !atBottom || !unreadReached || latest <= confirmedRead.current) return
+    if (!visible || !synchronized || initial || !active || !atBottom || !unreadReached || latest <= confirmedRead.current) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     async function markRead() {
@@ -332,7 +353,7 @@ export function Chat({
       clearTimeout(timer)
       controller.abort()
     }
-  }, [active, atBottom, id, initial, latest, synchronized, unreadReached, updateReadPosition])
+  }, [active, atBottom, id, initial, latest, synchronized, unreadReached, updateReadPosition, visible])
 
   useEffect(() => {
     if (!highlight) return
@@ -342,21 +363,21 @@ export function Chat({
 
   useLayoutEffect(() => {
     const input = textarea.current
-    if (!input || CSS.supports('field-sizing: content')) return
+    if (!input || !visible || CSS.supports('field-sizing: content')) return
     input.style.height = 'auto'
     input.style.height = `${input.scrollHeight}px`
-  }, [canSend, draft])
+  }, [canSend, draft, visible])
 
   useEffect(() => {
     const viewport = messageScroll.current
-    if (!viewport) return
+    if (!viewport || !visible) return
     const resize = new ResizeObserver(() => {
       if (pinnedToBottom.current) viewport.scrollTop = viewport.scrollHeight
       setAtBottom(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 4)
     })
     resize.observe(viewport)
     return () => resize.disconnect()
-  }, [])
+  }, [visible])
 
   useEffect(() => {
     if (menu === null) return
@@ -431,6 +452,12 @@ export function Chat({
     }
   }
 
+  async function postMessage(body: string) {
+    const message = await api<Message>(`/channels/${id}/messages`, 'POST', { body, replyToId: replyTo?.id })
+    pinnedToBottom.current = true
+    setMessages(items => mergeMessages(items, [message]))
+  }
+
   async function send(event?: FormEvent) {
     event?.preventDefault()
     const body = draft.trim()
@@ -438,9 +465,7 @@ export function Chat({
     setSendError('')
     setSending(true)
     try {
-      const message = await api<Message>(`/channels/${id}/messages`, 'POST', { body, replyToId: replyTo?.id })
-      pinnedToBottom.current = true
-      setMessages(items => mergeMessages(items, [message]))
+      await postMessage(body)
       setDraft(current => current === draft ? '' : current)
       setReplyTo(current => current?.id === replyTo?.id ? null : current)
       textarea.current?.focus()
@@ -490,6 +515,9 @@ export function Chat({
   }
 
   const authorRoles = new Map<number, string>()
+  for (const person of campaign?.roster ?? []) {
+    if (person.role === 'PLAYER') authorRoles.set(person.id, '玩家')
+  }
   for (const person of campaign?.participants ?? []) {
     if (person.status === 'PLAYER') authorRoles.set(person.id, '玩家')
   }
@@ -526,7 +554,7 @@ export function Chat({
         pinnedToBottom.current = bottom
         setAtBottom(bottom)
       }}>
-        <div className="message-list" aria-label="频道消息">
+        <div className={`message-list${channel.kind === 'TABLETOP' ? ' room-record' : ''}`} aria-label="频道消息">
           {hasOlder && <button className="button subtle history" onClick={() => void loadOlder()} disabled={loadingOlder || jumping}><ArrowUp size={15} />{loadingOlder ? '加载中…' : '加载更早消息'}</button>}
           <ErrorText error={loadError} />
           {initial && <p className="muted loading-message">读取消息中…</p>}
@@ -541,13 +569,18 @@ export function Chat({
             const own = message.authorId === user.id
             const previous = messages[index - 1]
             const day = formatDay(message.createdAt)
+            const newDay = !previous || formatDay(previous.createdAt) !== day
+            const tabletop = channel.kind === 'TABLETOP'
+            const followup = tabletop && !newDay && previous.authorId === message.authorId && !previous.deleted && !message.deleted
+              && firstUnread.current !== message.id && Math.abs(Date.parse(message.createdAt) - Date.parse(previous.createdAt)) < 120000
             const original = message.replyToId ? byId.get(message.replyToId) : undefined
             return (
               <Fragment key={message.id}>
-                {(!previous || formatDay(previous.createdAt) !== day) && <div className="day-marker"><span>{day}</span></div>}
+                {newDay && (tabletop ? <RoomDay date={message.createdAt} /> : <div className="day-marker"><span>{day}</span></div>)}
                 {message.id === firstUnread.current && <div className="day-marker unread-marker"><span>未读消息</span></div>}
-                <article data-message-id={message.id} className={`message ${menu?.id === message.id ? 'menu-open' : ''} ${highlight === message.id ? 'message-highlight' : ''}`}>
-                  <Avatar name={message.authorName} url={message.avatarUrl} />
+                <article data-message-id={message.id} className={`message ${tabletop && campaign?.host?.id === message.authorId ? 'room-host' : ''} ${followup ? 'room-followup' : ''} ${menu?.id === message.id ? 'menu-open' : ''} ${highlight === message.id ? 'message-highlight' : ''}`}>
+                  {followup ? <time className="room-followup-time" dateTime={message.createdAt} aria-hidden="true">{formatTime(message.createdAt)}</time>
+                    : <Avatar name={message.authorName} url={message.avatarUrl} />}
                   <div className="message-content">
                     <div className="message-byline">
                       <strong>{message.authorName}</strong>
@@ -562,13 +595,14 @@ export function Chat({
                           ? `${original.authorName} · ${original.body}` : `查看 ${message.replyAuthorName ?? ''} 的原消息`}</span>
                       </button>
                     )}
-                    {!message.deleted && message.diceFormula ? (
+                    {!message.deleted && message.diceFormula ? tabletop ? <RoomRoll message={message} /> : (
                       <div className="dice-roll">
                         <div className="dice-roll-summary">
-                          <span className="dice-roll-label"><Dices size={16} aria-hidden="true" /> 掷骰</span>
+                          <span className="dice-roll-label"><Dices size={16} aria-hidden="true" /> {message.diceRuleName ?? '掷骰'}{message.diceCheckName ? ` · ${message.diceCheckName}` : ''}</span>
                           <code>{message.diceFormula}</code>
                           <strong>{message.diceTotal}</strong>
                         </div>
+                        {message.diceOutcome && <p className="dice-outcome">{message.diceOutcome}</p>}
                         <small>逐骰结果 {message.diceRolls?.replaceAll(',', '、')}</small>
                       </div>
                     ) : <p className={message.deleted ? 'message-removed' : ''}>
@@ -613,6 +647,8 @@ export function Chat({
           <button type="button" className="icon-button" aria-label="取消回复" onClick={() => setReplyTo(null)}><X size={16} /></button>
         </div>}
         <div className="composer-box">
+          {channel.kind === 'TABLETOP' && <button type="button" className="icon-button room-quick-roll" aria-label="快捷掷骰" title="快捷掷骰" disabled={!!draft.trim() && !draft.trim().startsWith('/roll')}
+            onClick={() => insertSuggestion(draft.trim() ? draft : '/roll ')}><Dices size={19} /></button>}
           {activeSuggestion && <div className="slash-menu" id={suggestionListId} role="listbox" aria-label="聊天指令">
             {suggestions.map((suggestion, index) => <div key={suggestion.value} id={`${suggestionListId}-${index}`}
               className="slash-option" role="option" aria-selected={index === suggestionIndex}
@@ -622,8 +658,6 @@ export function Chat({
               <span><code>{suggestion.label}</code><small>{suggestion.description}</small></span>
             </div>)}
           </div>}
-          {!draft && <button className="icon-button command-shortcut" type="button" aria-label="掷骰指令" title="掷骰指令"
-            onClick={() => insertSuggestion('/roll ')}><Dices size={20} /></button>}
           <textarea ref={textarea} aria-label="消息" placeholder={`发送消息到 #${channel.name}`} rows={1} value={draft} maxLength={4000} enterKeyHint="enter"
             aria-autocomplete="list" aria-controls={activeSuggestion ? suggestionListId : undefined}
             aria-activedescendant={activeSuggestion ? `${suggestionListId}-${suggestionIndex}` : undefined}
@@ -633,7 +667,7 @@ export function Chat({
           <button className="button send" aria-label="发送消息" title="发送消息" disabled={sending || !draft.trim()}
             onPointerDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}><Send size={17} /><span>发送</span></button>
         </div>
-        <p className="composer-hint"><kbd>Enter</kbd> 发送 <span>·</span> <kbd>Shift + Enter</kbd> 换行</p>
+        <p className="composer-hint"><kbd>/roll</kbd> 查看指令 <span>·</span> <kbd>Enter</kbd> 发送 <span>·</span> <kbd>Shift + Enter</kbd> 换行</p>
       </form> : <div className="composer channel-read-only">
         <p role="status">{openSideChat ? '主聊天只读，筹备讨论与场外交流可使用侧聊。' : '你可以阅读此频道的消息。'}</p>
         {openSideChat && <button className="button subtle" onClick={event => openSideChat(event.currentTarget)}><MessageSquare size={16} />打开侧聊</button>}

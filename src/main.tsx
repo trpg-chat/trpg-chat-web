@@ -1,9 +1,22 @@
+import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { Guide } from './Guide'
 import './styles.css'
 
-const isGuide = /^\/help\/?$/.test(window.location.pathname)
+const Wiki = lazy(() => import('./wiki/Wiki'))
+const path = window.location.pathname
+const isGuide = /^\/help\/?$/.test(path)
+const wikiRoute = /^\/wiki(?:\/(dnd|coc))?\/?$/.exec(path)
+
+if (wikiRoute) document.title = '规则 Wiki · TRPG Chat'
 if (isGuide) document.title = '使用说明 · TRPG Chat'
 
-createRoot(document.getElementById('root')!).render(isGuide ? <Guide /> : <App />)
+const root = createRoot(document.getElementById('root')!)
+if (wikiRoute) {
+  root.render(<Suspense fallback={<main className="boot-screen" role="status">正在加载规则 Wiki…</main>}>
+    <Wiki handbook={wikiRoute[1]} />
+  </Suspense>)
+} else {
+  root.render(isGuide ? <Guide /> : <App />)
+}
