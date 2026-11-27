@@ -81,6 +81,22 @@ export function findCocOccupation(id: string | undefined, library: readonly CocO
   return library.find(occupation => occupation.sourceRow === legacyRows[legacy])
 }
 
+function normalizeOccupationSearch(value: string): string {
+  return value.normalize('NFKC').toLocaleLowerCase().replace(/×/g, '*')
+}
+
+export function searchCocOccupations(library: readonly CocOccupationTemplate[], query: string): readonly CocOccupationTemplate[] {
+  const normalized = normalizeOccupationSearch(query).trim()
+  if (!normalized) return library
+
+  const compact = normalized.replace(/\s+/g, '')
+  const terms = normalized.replace(/\s*([*+(),])\s*/g, '$1').split(/\s+/)
+  return library.filter(({ name, variant, terms: formulaLabel, formula }) => {
+    const searchable = normalizeOccupationSearch(`${name} ${variant ?? ''} ${formulaLabel} ${formula}`).replace(/\s+/g, '')
+    return searchable.includes(compact) || terms.every(term => searchable.includes(term))
+  })
+}
+
 function attribute(values: SheetValues, key: string): number | undefined {
   const raw = values[key]?.trim()
   if (!raw) return undefined

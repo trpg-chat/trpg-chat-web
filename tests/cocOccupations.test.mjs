@@ -11,7 +11,7 @@ const backendCatalog = await readFile(new URL('../../../backend/src/main/resourc
   })
 const { calculateCocOccupationPoints: points, findCocOccupation: lookupOccupation, cocOccupationFormulaField: recipe,
   customCocOccupationPoints, hasIncompleteCocOccupationFormula, getCocOccupationChoiceGroups,
-  getCocOccupationSkillStatus, getCocOccupationSpecialtyHint, cocOccupationLabelsMatch } = library
+  getCocOccupationSkillStatus, getCocOccupationSpecialtyHint, cocOccupationLabelsMatch, searchCocOccupations } = library
 const sample = [
   { id: 'cy23-row-4', sourceRow: 4, marks: { 侦察: '★' }, groups: [0, 0, 0, 0, 2] },
   { id: 'cy23-row-6', sourceRow: 6, marks: { 取悦: '☯', '技艺①': '★表演' }, groups: [0, 0, 2, 0, 0] },
@@ -52,6 +52,23 @@ test('every source formula computes exact totals, including MAX alternatives', (
   assert.equal(points({ formula: 'EDU*2+MAX(DEX*2,APP*2)' }, { ...values, app: '' }), undefined)
   assert.equal(points({ formula: 'EDU*4;alert(1)' }, values), undefined)
   assert.equal(points({ formula: 'EDU*4' }, { edu: '-1' }), undefined)
+})
+
+test('occupation search matches name and edition keywords and normalizes fullwidth formulas', () => {
+  const occupations = [
+    { name: '艺术家', variant: '基础职业', terms: '教育×2＋外貌或意志×2', formula: 'EDU*2+MAX(APP*2,POW*2)' },
+    { name: '艺术家', variant: '克苏鲁煤气灯', terms: '教育×2＋外貌或敏捷×2', formula: 'EDU*2+MAX(APP*2,DEX*2)' },
+    { name: '会计师', terms: '教育×4', formula: 'EDU*4' },
+  ]
+  assert.deepEqual(searchCocOccupations(occupations, ' 艺术家 '), occupations.slice(0, 2))
+  assert.deepEqual(searchCocOccupations(occupations, '艺 术 家'), occupations.slice(0, 2))
+  assert.deepEqual(searchCocOccupations(occupations, '艺术家 煤气灯'), [occupations[1]])
+  assert.deepEqual(searchCocOccupations(occupations, '煤气灯 艺术家'), [occupations[1]])
+  assert.deepEqual(searchCocOccupations(occupations, 'ｅｄｕ × ４'), [occupations[2]])
+  assert.deepEqual(searchCocOccupations(occupations, '教育 × 4'), [occupations[2]])
+  assert.deepEqual(searchCocOccupations(occupations, 'EDU * 2 + MAX ( APP * 2, DEX * 2 )'), [occupations[1]])
+  assert.deepEqual(searchCocOccupations(occupations, 'EDU * 2 + MAX ( APP * 2, STR * 2 )'), [])
+  assert.deepEqual(searchCocOccupations(occupations, ''), occupations)
 })
 
 test('previous saved preset references resolve to original-era equivalents', () => {

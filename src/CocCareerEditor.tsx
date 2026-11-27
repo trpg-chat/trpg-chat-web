@@ -4,7 +4,7 @@ import { interestBudgetField, occupationPresetField } from './cocCustomSkills'
 import type { CocOccupationCatalog } from './cocOccupationCache'
 import {
   cocOccupationFormulaAttributes, cocOccupationFormulaField,
-  findCocOccupation, hasIncompleteCocOccupationFormula, readCocOccupationFormula,
+  findCocOccupation, hasIncompleteCocOccupationFormula, readCocOccupationFormula, searchCocOccupations,
   type CocOccupationFormulaTerm, type CocOccupationTemplate,
 } from './cocOccupationLibrary'
 import { Field } from './ui'
@@ -23,10 +23,6 @@ function optionLabel(occupation: CocOccupationTemplate) {
   return `${occupation.name}${occupation.variant ? ` · ${occupation.variant}` : ''} · ${occupation.terms}`
 }
 
-function normalizeSearch(value: string) {
-  return value.toLocaleLowerCase().replace(/\s+/g, '').replace(/[×＊]/g, '*').replace(/＋/g, '+')
-}
-
 function presetExpression(occupation: CocOccupationTemplate, values: SheetValues) {
   return occupation.formula.replace(/EDU|STR|CON|SIZ|DEX|APP|INT|POW/g, key => {
     const attribute = cocOccupationFormulaAttributes.find(item => item.key === key.toLowerCase())
@@ -41,9 +37,8 @@ export function CocCareerEditor({ values, update, occupation, budget, interestBu
   const current = occupation ?? findCocOccupation(savedPreset, catalog.occupations)
   const unavailablePreset = Boolean(savedPreset && savedPreset !== 'custom' && !current)
   const custom = savedPreset === 'custom' || !savedPreset && Boolean(values.occupation?.trim() || values.occupation_points?.trim())
-  const query = normalizeSearch(search.trim())
-  const matches = catalog.occupations.filter(item =>
-    normalizeSearch(`${item.name} ${item.variant ?? ''} ${item.terms} ${item.formula}`).includes(query))
+  const query = search.trim()
+  const matches = searchCocOccupations(catalog.occupations, query)
   const options = current && !matches.includes(current) ? [current, ...matches] : matches
   const terms = readCocOccupationFormula(values[cocOccupationFormulaField])
   const usesLegacyBudget = values[cocOccupationFormulaField] === undefined && Boolean(values.occupation_points?.trim())
