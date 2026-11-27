@@ -12,7 +12,7 @@ import { calculateCocDerivedValues, cocCharacterSheet } from './cocCharacterShee
 import { cocSkillTotal, customSkillsField, interestBudgetField, occupationPresetField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
 import { useCocOccupations } from './cocOccupationCache'
 import { calculateCocOccupationPoints, customCocOccupationPoints, findCocOccupation, hasIncompleteCocOccupationFormula } from './cocOccupationLibrary'
-import { cocSkillRows, readCocSkillPoints, writeCocSkillPoints } from './cocSkillPoints'
+import { cocSkillPointLimit, cocSkillRows, getCocSkillTotalLimit, readCocSkillPoints, writeCocSkillPoints } from './cocSkillPoints'
 import type { PersonalCard } from './PersonalCharacters'
 import { ActionForm, Field, formValue } from './ui'
 import './CocCardEditor.css'
@@ -127,16 +127,16 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
       setTab(1)
       throw new Error('个人兴趣加点超过可用总额，请检查属性、总额和技能表')
     }
-    const invalidTotal = cocSkillRows.find(row => Number(rendered[row.key]) > (row.key === 'cthulhu_mythos' ? 99 : 999)
+    const invalidTotal = cocSkillRows.find(row => Number(rendered[row.key]) > getCocSkillTotalLimit(row.key)
       && rendered[row.key] !== card?.data[row.key])
     if (invalidTotal) {
       setTab(1)
       throw new Error(`「${invalidTotal.label}」全值超出范围`)
     }
-    if (draftSkills.some(skill => !skill.name || cocSkillTotal(skill) > 999)
+    if (draftSkills.some(skill => !skill.name || cocSkillTotal(skill) > cocSkillPointLimit)
       || new Set(draftSkills.map(skill => skill.name.toLowerCase())).size !== draftSkills.length) {
       setTab(1)
-      throw new Error('自定义技能需要不同的名称，且全值不得超过 999%')
+      throw new Error(`自定义技能需要不同的名称，且全值不得超过 ${cocSkillPointLimit}%`)
     }
     const credit = Number(rendered.credit_rating || 0)
     if (occupation && credit > 0 && (credit < occupation.credit[0] || credit > occupation.credit[1])

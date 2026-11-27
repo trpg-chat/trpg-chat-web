@@ -50,7 +50,10 @@
 .coc-builder-metrics dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
 .coc-builder-budgets { display: flex; gap: 6px; flex-wrap: wrap; font-size: 13px; }
 .coc-builder-budgets small { padding-inline-start: 6px; color: var(--builder-subtle); }
-.coc-builder-budgets [data-over="true"], .coc-builder-budgets [data-over="true"] small { color: #a31f24; }
+.coc-builder-budgets [data-over="true"], .coc-builder-budgets [data-over="true"] small,
+.coc-skill-limit[data-over="true"] { color: #a31f24; }
+p.coc-skill-limit { margin: 0; font-size: 13px; }
+span.coc-skill-limit { display: block; color: var(--builder-subtle); font-size: 0.85em; font-weight: 400; }
 .coc-skill-choices { min-width: 0; border: 1px solid var(--builder-line); border-radius: 6px; padding: 6px 9px; }
 .coc-skill-choices summary { color: var(--builder-red); cursor: pointer; }
 .coc-skill-choice-group { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; min-width: 0; border: 0; }

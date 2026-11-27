@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CocCustomSkillEditor, type CocSkillDraft } from './CocCustomSkillEditor'
 import { CocLongTextField } from './CocCardDetails'
 import { cocOccupationLabelsMatch, getCocOccupationChoiceGroups, getCocOccupationSkillStatus, getCocOccupationSpecialtyHint, type CocOccupationTemplate } from './cocOccupationLibrary'
-import { cocSkillRows, getCocSkillBase, readCocSkillPoints } from './cocSkillPoints'
+import { cocSkillPointLimit, cocSkillRows, getCocSkillBase, getCocSkillTotalLimit, readCocSkillPoints } from './cocSkillPoints'
 import type { SheetValues } from './characterSheetTypes'
 
 type Points = ReturnType<typeof readCocSkillPoints>
@@ -68,7 +68,7 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
 
   function updatePoint(key: string, column: 'bases' | 'interest' | 'occupation' | 'growth', input: HTMLInputElement) {
     const amount = input.value === '' ? 0 : input.valueAsNumber
-    if (!Number.isSafeInteger(amount) || amount < 0 || amount > 999) return
+    if (!Number.isSafeInteger(amount) || amount < 0 || amount > cocSkillPointLimit) return
     if (column === 'bases' || column === 'interest') {
       const next = { ...points[column] }
       if (input.value === '' || column === 'interest' && amount === 0) delete next[key]
@@ -89,12 +89,13 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
     </div>
     <div className="coc-builder-budgets" aria-live="polite">
       <span data-over={budget !== undefined && jobSpent > budget}>职业点 <strong>{jobSpent} / {budget ?? '—'}</strong>
-        {budget !== undefined && <small>{jobSpent > budget ? `超出 ${jobSpent - budget}` : `剩余 ${budget - jobSpent}`}</small>}
+        <small>{budget === undefined ? '总额未确定' : jobSpent > budget ? `超出 ${jobSpent - budget}` : `剩余 ${budget - jobSpent}`}</small>
       </span>
       <span data-over={interestBudget !== undefined && interestSpent > interestBudget}>兴趣点 <strong>{interestSpent} / {interestBudget ?? '—'}</strong>
-        {interestBudget !== undefined && <small>{interestSpent > interestBudget ? `超出 ${interestSpent - interestBudget}` : `剩余 ${interestBudget - interestSpent}`}</small>}
+        <small>{interestBudget === undefined ? '总额未确定' : interestSpent > interestBudget ? `超出 ${interestSpent - interestBudget}` : `剩余 ${interestBudget - interestSpent}`}</small>
       </span>
     </div>
+    <p className="coc-skill-limit muted">单项技能全值上限为 {cocSkillPointLimit}%，克苏鲁神话为 {getCocSkillTotalLimit('cthulhu_mythos')}%。</p>
     {(groups.length > 0 || values.coc_occupation_preset === 'custom') && <details className="coc-skill-choices">
       <summary>{occupation ? '配置职业选修技能' : '配置本职技能'}</summary>
       {groups.map(group => {
@@ -132,14 +133,17 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
           const interest = points.interest[row.key] ?? 0
           const base = points.bases[row.key] ?? getCocSkillBase(row, values)
           const total = (base ?? 0) + job + interest + growth
+          const creditRange = row.key === 'credit_rating' ? occupation?.credit : undefined
+          const limit = creditRange?.[1] ?? getCocSkillTotalLimit(row.key)
           const career = careerKeys.has(row.key)
           const hint = occupation && getCocOccupationSpecialtyHint(occupation, row.workbookLabel)
           function input(label: string, value: number | undefined, column: 'bases' | 'interest' | 'occupation' | 'growth', editable = true) {
-            return editable ? <input aria-label={`${row.label}${label}`} type="number" min={0} max={999} inputMode="numeric" value={value ?? ''}
+            return editable ? <input aria-label={`${row.label}${label}`} type="number" min={0} max={cocSkillPointLimit} inputMode="numeric" value={value ?? ''}
               onChange={event => updatePoint(row.key, column, event.currentTarget)} /> : <span className="coc-skill-na">{value || '—'}</span>
           }
           return <tr key={row.key}>
             <th scope="row"><span>{row.label}</span>{career ? <small>本职</small> : job > 0 && <small>需调整</small>}
+              {creditRange && <span className="coc-skill-limit">可留 0，职业范围 {creditRange.join('–')}%</span>}
               {row.specialty && <input className="coc-skill-specialty" aria-label={`${row.label}专长`} maxLength={80} placeholder={hint || '填写专长'}
                 value={values[row.specialty] ?? ''} onChange={event => updateValue(row.specialty!, event.target.value)} />}
             </th>
@@ -147,7 +151,9 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
             <td>{input('职业点', job || undefined, 'occupation', career || job > 0)}</td>
             <td>{input('兴趣点', interest || undefined, 'interest', row.key !== 'credit_rating' && row.key !== 'cthulhu_mythos')}</td>
             <td>{input('成长点', growth || undefined, 'growth', row.key !== 'credit_rating' || growth > 0)}</td>
-            <td className="coc-skill-total">{total}</td><td>{Math.floor(total / 2)}</td><td>{Math.floor(total / 5)}</td>
+            <td className="coc-skill-total">{total}
+              {total > limit && <span className="coc-skill-limit" data-over="true">上限 {limit}%</span>}
+            </td><td>{Math.floor(total / 2)}</td><td>{Math.floor(total / 5)}</td>
           </tr>
         })}</tbody>
       </table>

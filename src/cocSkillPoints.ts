@@ -39,6 +39,12 @@ export const cocSkillRows: readonly CocSkillRow[] = [
 
 export const cocSkillPartsField = 'coc_skill_parts'
 export const cocSkillBasesField = 'coc_skill_bases'
+export const cocSkillPointLimit = 999
+
+export function getCocSkillTotalLimit(key: string) {
+  return key === 'cthulhu_mythos' ? 99 : cocSkillPointLimit
+}
+
 const interestField = 'coc_interest_allocations'
 const skillKeys = new Set(cocSkillRows.map(skill => skill.key))
 export interface CocSkillPoints {
@@ -50,7 +56,7 @@ export interface CocSkillPoints {
 }
 
 function nonnegative(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 999
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= cocSkillPointLimit
 }
 function entered(value?: string): number | undefined {
   if (!value?.trim()) return undefined
@@ -141,10 +147,10 @@ export function writeCocSkillPoints(values: SheetValues, state: CocSkillPoints, 
     const [occupation, growth] = state.parts[key] ?? [0, 0]
     const base = state.bases[key] ?? getCocSkillBase(skill, values)
     const personal = state.interest[key] ?? 0
-    if (validate && ![base, occupation, growth, personal].every(nonnegative)) throw new Error(`「${skill.label}」的技能点须为 0–999 的整数`)
+    if (validate && ![base, occupation, growth, personal].every(nonnegative)) throw new Error(`「${skill.label}」的技能点须为 0–${cocSkillPointLimit} 的整数`)
     if (validate && (key === 'credit_rating' || key === 'cthulhu_mythos') && personal) throw new Error(`「${skill.label}」不能分配兴趣点`)
     const total = base + occupation + growth + personal
-    if (validate && total > 999) throw new Error(`「${skill.label}」的技能全值不能超过 999%`)
+    if (validate && total > cocSkillPointLimit) throw new Error(`「${skill.label}」的技能全值不能超过 ${cocSkillPointLimit}%`)
     if (occupation || growth) parts[key] = [occupation, growth]
     if (state.bases[key] !== undefined) bases[key] = base
     if (personal) interest[key] = personal
