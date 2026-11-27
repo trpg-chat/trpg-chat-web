@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, ClipboardList, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, Pencil, Pin, Plus, Settings, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, ClipboardList, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, MessageSquareText, Pencil, Pin, Plus, Settings, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
@@ -699,6 +699,9 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
           </div>
           <div className="sidebar-guide">
             <a className="nav-home" href="/help/"><BookOpen size={17} aria-hidden="true" />使用说明</a>
+            <button className="nav-home" type="button" onClick={() => showDialog({ type: 'feedback' })}>
+              <MessageSquareText size={17} aria-hidden="true" />问题反馈
+            </button>
           </div>
           <footer className="account-bar">
             <button className="account" aria-label="编辑个人资料" onClick={() => showDialog({ type: 'user-settings' })}>

@@ -3,6 +3,7 @@ import { ActionForm, Field, formValue, Modal } from './ui'
 import { InviteSettings, ServerSettingsDialog } from './ServerSettings'
 import { saveServer, ServerFields } from './ServerFields'
 import { UserSettings } from './UserSettings'
+import { FeedbackDialog } from './FeedbackDialog'
 
 export type Dialog =
   | { type: 'server'; server?: ServerDetails }
@@ -12,6 +13,7 @@ export type Dialog =
   | { type: 'invites'; server: ServerDetails }
   | { type: 'join'; error?: string }
   | { type: 'user-settings' }
+  | { type: 'feedback' }
   | { type: 'member'; server: ServerDetails; member: Member }
   | { type: 'message'; action: 'edit' | 'report'; message: Message }
   | { type: 'confirm'; title: string; description: string; path: string; serverId?: number; onSuccess?: () => void }
@@ -139,6 +141,10 @@ export function ManageDialog({
 
   if (dialog.type === 'user-settings') {
     return <UserSettings user={user} compact={compact} close={close} updateUser={setUser} passwordChanged={passwordChanged} />
+  }
+
+  if (dialog.type === 'feedback') {
+    return <FeedbackDialog close={close} />
   }
 
   if (dialog.type === 'member') {
