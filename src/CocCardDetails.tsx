@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SheetValues } from './characterSheetTypes'
-import { calculateCocDerivedValues } from './cocCharacterSheet'
+import { calculateCocDerivedValues, cocPortraitMaxLength } from './cocCharacterSheet'
 import './CocCardDetails.css'
 
 type ChangeValue = (key: string, value: string) => void
@@ -48,7 +48,6 @@ export function CocLongTextField({ label, value, onChange, maxLength = 4000, pla
 }
 
 export const cocPortraitField = 'portrait'
-export const cocPortraitMaxLength = 60000
 
 /** Produces a small persisted raster, never a temporary object URL or the original file. */
 async function resizePortrait(file: File, maxLength: number): Promise<string> {

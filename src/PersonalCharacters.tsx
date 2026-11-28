@@ -5,6 +5,7 @@ import { cocCharacterSheet } from './cocCharacterSheet'
 import { dndCharacterSheet } from './dndCharacterSheet'
 import { dndCharacterCreation } from './dndCharacterCreation'
 import { CharacterCreationTools } from './CharacterCreationTools'
+import { CharacterCardImport, downloadCocCharacter } from './CharacterCardTransfer'
 import { CocCardEditor } from './CocCardEditor'
 import { CocTutorialButton } from './CocCharacterTutorial'
 import { ActionForm, ErrorText, Field, formValue } from './ui'
@@ -28,6 +29,7 @@ export interface PersonalCard {
 type View =
   | { kind: 'library' }
   | { kind: 'choose' }
+  | { kind: 'import' }
   | { kind: 'builtin'; system: BuiltinSystem; card?: PersonalCard }
   | { kind: 'custom'; card: PersonalCard }
 
@@ -40,6 +42,7 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [exportError, setExportError] = useState('')
   const linkedCard = useRef(initialCharacterId)
 
   useEffect(() => {
@@ -66,18 +69,29 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
     return () => request.abort()
   }, [revision])
 
-  function saved(card: PersonalCard) {
+  function saved(card: PersonalCard, imported = false) {
     setCards(current => [card, ...(current ?? []).filter(item => item.id !== card.id)])
-    setView({ kind: 'library' })
-    setNotice(`已保存「${card.name}」`)
+    setView(current => !imported || current.kind === 'import' ? { kind: 'library' } : current)
+    setNotice(`${imported ? '已导入' : '已保存'}「${card.name}」`)
+    if (imported) setRevision(current => current + 1)
     onSaved()
   }
 
   function open(card: PersonalCard) {
     setNotice('')
+    setExportError('')
     setView(card.system === 'CUSTOM'
       ? { kind: 'custom', card }
       : { kind: 'builtin', system: card.system, card })
+  }
+
+  async function exportCard(card: PersonalCard) {
+    setExportError('')
+    try {
+      await downloadCocCharacter(card)
+    } catch (cause) {
+      setExportError(`无法导出「${card.name}」。${describeError(cause)}请编辑并保存人物卡后重试。`)
+    }
   }
 
   return (
@@ -88,23 +102,30 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
         <p className="muted">角色卡默认仅自己可见。CoC 角色卡可通过链接分享。</p>
         {notice && <p role="status">{notice}</p>}
         <ErrorText error={error} />
+        <ErrorText error={exportError} />
         {error && <button type="button" className="button subtle" onClick={() => setRevision(current => current + 1)}>重试</button>}
         {!cards && !error && <p className="muted" role="status">正在读取角色卡…</p>}
         {cards && <>
           <div className="personal-card-template-options">
             <button type="button" className="button primary" onClick={() => { setNotice(''); setView({ kind: 'choose' }) }}>创建角色卡</button>
+            <button type="button" className="button subtle" onClick={() => { setNotice(''); setView({ kind: 'import' }) }}>导入 CoC 人物卡</button>
             <CocTutorialButton />
           </div>
           {!cards.length && <p className="muted">还没有角色卡。</p>}
           {cards.length > 0 && <ul className="personal-card-list">
             {cards.map(card => <li key={card.id}>
               <div><strong>{card.name}</strong><p className="muted">{card.system === 'CUSTOM' ? `${card.ruleName || '自定义规则'} · 历史自定义卡 · 只读` : templates[card.system].title}{card.shareToken && ' · 已分享'}</p></div>
-              <button type="button" className="button subtle" aria-label={`${card.system === 'CUSTOM' ? '查看' : '编辑'}角色卡 ${card.name}`}
-                onClick={() => open(card)}>{card.system === 'CUSTOM' ? '查看' : '编辑'}</button>
+              <div className="personal-card-actions">
+                <button type="button" className="button subtle" aria-label={`${card.system === 'CUSTOM' ? '查看' : '编辑'}角色卡 ${card.name}`}
+                  onClick={() => open(card)}>{card.system === 'CUSTOM' ? '查看' : '编辑'}</button>
+                {card.system === 'COC7' && <button type="button" className="button subtle" aria-label={`导出角色卡 ${card.name}`}
+                  onClick={() => void exportCard(card)}>导出</button>}
+              </div>
             </li>)}
           </ul>}
         </>}
       </>}
+      {view.kind === 'import' && <CharacterCardImport onImported={card => saved(card, true)} />}
       {view.kind === 'choose' && <section className="personal-card-library" aria-label="角色卡模板">
         <h3>选择规则模板</h3>
         <div className="personal-card-template-options">
