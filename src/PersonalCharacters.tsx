@@ -146,8 +146,14 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
 
   return (
     <div className="personal-card-library">
-      {view.kind !== 'library' && <button type="button" ref={back} className="button subtle personal-card-back"
-        onClick={() => returnToLibrary(true)}>返回角色卡列表</button>}
+      {view.kind !== 'library' && <div className="personal-card-navigation">
+        <button type="button" ref={back} className="button subtle personal-card-back"
+          onClick={() => returnToLibrary(true)}>返回角色卡列表</button>
+        {draft?.system === 'COC7' && <button type="button" className="button subtle" aria-haspopup="dialog" onClick={event => {
+          transferTrigger.current = event.currentTarget
+          setTransfer({ kind: 'import' })
+        }}><FileJson size={16} aria-hidden="true" />从文件导入</button>}
+      </div>}
       {view.kind === 'library' && <>
         {notice && <p role="status">{notice}</p>}
         {availableDrafts.length > 0 && <section className="card-local-drafts" aria-label="本机草稿">
@@ -168,7 +174,7 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
               <Plus size={16} aria-hidden="true" />创建角色卡
             </button>
           </div>
-          {!cards.length && <p className="card-shelf-empty muted">还没有角色卡。可以创建角色，也可以从文件导入 CoC 调查员。</p>}
+          {!cards.length && <p className="card-shelf-empty muted">还没有角色卡。新建 CoC 调查员时也可以从文件导入。</p>}
           {cards.length > 0 && <ul className="personal-card-list">
             {cards.map(card => <li key={card.id}>
               <div className="card-shelf-identity"><ContactRound aria-hidden="true" size={22} />
@@ -214,10 +220,6 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
             aria-label={templates[system].title} onClick={() => startDraft(system)}>
             <ContactRound size={22} aria-hidden="true" /><strong>{templates[system].title}</strong><small>{availableDrafts.some(item => item.system === system) ? '继续填写本机草稿' : '从空白模板填写'}</small>
           </button>)}
-          <button type="button" className="card-create-option" aria-label="从文件创建 CoC 人物卡" aria-haspopup="dialog" onClick={event => {
-            transferTrigger.current = event.currentTarget
-            setTransfer({ kind: 'import' })
-          }}><FileJson size={22} aria-hidden="true" /><strong>从文件创建 CoC 人物卡</strong><small>导入营火人物卡 JSON 文件</small></button>
         </div>
       </section>}
       {view.kind === 'inspect' && <CocCharacterReader card={view.card} headingRef={stepTitle} actions={

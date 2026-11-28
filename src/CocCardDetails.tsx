@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SheetValues } from './characterSheetTypes'
 import type { DrawerDraftControl } from './CharacterCardDraft'
+import { CocTutorialButton } from './CocCharacterTutorial'
 import { calculateCocDerivedValues, cocPortraitMaxLength } from './cocCharacterSheet'
 import { cocLibraryKinds, cocRecordDefinitions as recordDefinitions, cocRecordField, type CocDetailRecord,
   type CocLibraryEntry, type CocLibraryKind, type CocRecordField, type CocRecordKind } from './cocCardRecords'
@@ -251,7 +252,7 @@ export function CocCardDetails({ values, updateValue, drawerDraft }: {
   const derived = calculateCocDerivedValues(values)
   const finance = financeFields(values)
   return <section className="coc-card-details" aria-label="装备、资产与经历">
-    <h3>装备与资产</h3>
+    <div className="coc-builder-title"><h3>装备与资产</h3><CocTutorialButton topic="details" /></div>
     <dl className="coc-detail-facts"><div><dt>信用评级</dt><dd>{values.credit_rating || '0'}%</dd></div><div><dt>生活水平</dt><dd>{finance.living ?? '—'}</dd></div>
       <div><dt>伤害加值</dt><dd>{derived.damageBonus ?? '—'}</dd></div><div><dt>体格</dt><dd>{derived.build ?? '—'}</dd></div><div><dt>闪避</dt><dd>{values.dodge || (derived.dodgeBase ?? '—')}%</dd></div></dl>
     <dl className="coc-detail-facts"><div><dt>参考现金</dt><dd>{finance.referenceCash ?? '—'}</dd></div>

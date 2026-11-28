@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CocEditableChoice } from './CocEditableChoice'
 import { CocCustomSkillEditor, type CocSkillDraft } from './CocCustomSkillEditor'
 import { CocLongTextField } from './CocCardDetails'
+import { CocTutorialButton } from './CocCharacterTutorial'
 import type { DrawerDraftControl } from './CharacterCardDraft'
 import { cocOccupationLabelsMatch, getCocOccupationChoiceGroups, getCocOccupationSkillStatus, getCocOccupationSpecialtyHint, type CocOccupationTemplate } from './cocOccupationLibrary'
 import { cocSkillPointLimit, cocSkillRows, getCocSkillBase, getCocSkillTotalLimit, readCocSkillPoints } from './cocSkillPoints'
@@ -40,7 +41,7 @@ export function isCocCareerSkill(row: Skill, occupation: CocOccupationTemplate |
     Boolean(occupation && skillStatus(row, occupation) === 'fixed')
 }
 
-export function CocSkillTable({ values, occupation, points, setPoints, updateValue, drafts, setDrafts, jobSpent, budget, interestSpent, interestBudget, choiceText, onDraftText, drawerDraft }: {
+export function CocSkillTable({ values, occupation, points, setPoints, updateValue, drafts, setDrafts, jobSpent, budget, interestSpent, interestBudget, historicalBudget, choiceText, onDraftText, drawerDraft }: {
   values: SheetValues
   occupation?: CocOccupationTemplate
   points: Points
@@ -52,6 +53,7 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
   budget?: number
   interestSpent: number
   interestBudget?: number
+  historicalBudget?: 'kept' | 'changed'
   choiceText?: SheetValues
   onDraftText?: (field: string, text?: string) => void
   drawerDraft?: DrawerDraftControl
@@ -88,7 +90,7 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
 
   return <section className="coc-builder-panel" aria-label="技能表">
     <div className="coc-builder-title">
-      <h3>技能表</h3>
+      <div className="coc-builder-title-actions"><h3>技能表</h3><CocTutorialButton topic="skills" /></div>
       <label className="coc-skill-search"><span className="sr-only">搜索技能</span>
         <input type="search" placeholder="搜索技能或专长" value={filter}
           onKeyDown={event => {
@@ -105,6 +107,9 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
         <small>{interestBudget === undefined ? '总额未确定' : interestSpent > interestBudget ? `超出 ${interestSpent - interestBudget}` : `剩余 ${interestBudget - interestSpent}`}</small>
       </span>
     </div>
+    {historicalBudget && <p className="coc-skill-limit muted" role="status">
+      {historicalBudget === 'kept' ? '兴趣点保留旧卡总额。更改智力或兴趣点分配后会按 INT × 2 重算。' : '兴趣点已按当前智力 INT × 2 重算。'}
+    </p>}
     <p className="coc-skill-limit muted">单项技能全值上限为 {cocSkillPointLimit}%，克苏鲁神话为 {getCocSkillTotalLimit('cthulhu_mythos')}%。</p>
     {(groups.length > 0 || values.coc_occupation_preset === 'custom') && <details className="coc-skill-choices">
       <summary>{occupation ? '配置职业选修技能' : '配置本职技能'}</summary>

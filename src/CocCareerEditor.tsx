@@ -8,6 +8,7 @@ import {
   type CocOccupationFormulaTerm, type CocOccupationTemplate,
 } from './cocOccupationLibrary'
 import { CocEditableChoice } from './CocEditableChoice'
+import { CocTutorialButton } from './CocCharacterTutorial'
 import './CocCareerEditor.css'
 
 export interface CocCareerEditorProps {
@@ -15,8 +16,6 @@ export interface CocCareerEditorProps {
   update: (patch: SheetValues) => void
   occupation?: CocOccupationTemplate
   budget?: number
-  interestBudget?: number
-  historicalBudget?: 'kept' | 'changed'
   catalog: CocOccupationCatalog
   draftText?: string
   onDraftText?: (text?: string) => void
@@ -33,7 +32,7 @@ function presetExpression(occupation: CocOccupationTemplate, values: SheetValues
   }).replace(/MAX\(/g, '取最大值（').replace(/\)/g, '）').replace(/\*/g, ' × ').replace(/\+/g, ' ＋ ').replace(/,/g, '，')
 }
 
-export function CocCareerEditor({ values, update, occupation, budget, interestBudget, historicalBudget, catalog, draftText, onDraftText }: CocCareerEditorProps) {
+export function CocCareerEditor({ values, update, occupation, budget, catalog, draftText, onDraftText }: CocCareerEditorProps) {
   const customDraft = useRef<SheetValues | null>(null)
   const savedPreset = values[occupationPresetField]?.trim() ?? ''
   const current = occupation ?? findCocOccupation(savedPreset, catalog.occupations)
@@ -88,7 +87,8 @@ export function CocCareerEditor({ values, update, occupation, budget, interestBu
     writeTerms(displayedTerms.map((term, position) => position === index ? { ...term, ...patch } : term))
   }
 
-  return <section className="coc-career-editor" aria-label="职业与技能点">
+  return <section className="coc-career-editor" aria-label="职业资料">
+    <div className="coc-builder-title"><h3>职业资料</h3><CocTutorialButton topic="career" /></div>
     <div className="field"><span>职业模板</span>
       <CocEditableChoice label="职业模板" placeholder="选择职业，或输入自定义名称" maxLength={200}
         draftText={draftText} onDraftText={onDraftText}
@@ -133,11 +133,8 @@ export function CocCareerEditor({ values, update, occupation, budget, interestBu
       {current.description && <details><summary>职业介绍{current.variant ? ` · ${current.variant}` : ''}</summary><p>{current.description}</p></details>}
     </div> : unavailablePreset ? <div className="coc-career-template"><strong>{values.occupation || '已保存职业'}</strong><p>{values.occupation_skills}</p></div> : null}
 
-    <div className="coc-career-budgets">
-      <div><span>职业技能点总额</span><output>{budget ?? '—'}</output></div>
-      <div><span>个人兴趣点总额</span><output aria-label="个人兴趣点总额">{interestBudget ?? '—'}</output>
-        <small className="coc-career-muted">{historicalBudget === 'kept' ? '保留旧卡总额；更改智力或兴趣点分配后使用 INT × 2。'
-          : historicalBudget === 'changed' ? '已按当前智力 INT × 2 重算。' : '智力 INT × 2'}</small></div>
+    <div className="coc-career-budget">
+      <span>职业技能点总额</span><output>{budget ?? '—'}</output>
     </div>
     {unavailablePreset && !catalog.error && <p className="coc-career-muted" role="status">职业资料恢复后将自动显示公式。</p>}
     {formulaIncomplete && <p className="coc-career-muted" role="status">请补全公式中的属性和非负整数倍率。</p>}

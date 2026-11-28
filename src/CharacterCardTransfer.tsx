@@ -74,7 +74,7 @@ export function CharacterCardExport({ card, onClose, onEdit }: TransferActions &
         <FileJson size={22} aria-hidden="true" />
         <div><strong>{name}</strong><p className="muted">营火人物卡 JSON{file && ' · ' + fileSize(file.size)}</p></div>
       </div>
-      <p className="muted">在「创建角色卡」中可用这个文件创建新卡。文件包含已保存的卡面，场次状态和分享链接留在原处。</p>
+      <p className="muted">新建 CoC 调查员时，在编辑器上方点「从文件导入」，可用这个文件创建新卡。文件包含已保存的卡面，场次状态和分享链接留在原处。</p>
       <ErrorText error={error} />
     </div>
     <footer className="transfer-footer">

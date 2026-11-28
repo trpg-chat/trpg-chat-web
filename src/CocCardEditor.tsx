@@ -214,7 +214,6 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
       <CocCharacterReader card={card} />
     </div>}
     <div className="personal-card-editor-layout coc-builder" hidden={previewing}>
-      <CocTutorialButton />
       {autosave.notice}
       <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard} actionsClassName="personal-card-save-actions">
         <div className="coc-builder-tabs" role="tablist" aria-label="卡面分区">
@@ -240,7 +239,7 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
         }}>
           <div className="coc-builder-tab-panel" id={`${id}-0`} data-coc-tab={0} data-active={tab === 0}>
             <section className="coc-builder-panel" aria-label="基础信息">
-              <h3>基础信息</h3>
+              <div className="coc-builder-title"><h3>基础信息</h3><CocTutorialButton topic="profile" /></div>
               <div className="coc-builder-profile">
                 <CocPortraitField value={values.portrait ?? ''} onChange={value => updateValue('portrait', value)} />
                 <div className="coc-builder-profile-fields">
@@ -248,8 +247,7 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
                   {['era', 'age', 'pronouns', 'birthplace', 'residence'].map(key => profile.fields.find(item => item.key === key)!).map(field)}
                 </div>
               </div>
-              <CocCareerEditor values={values} update={update} occupation={occupation} budget={budget} interestBudget={interestBudget}
-                historicalBudget={hasHistoricalBudget ? (keepInterestOverride ? 'kept' : 'changed') : undefined} catalog={catalog}
+              <CocCareerEditor values={values} update={update} occupation={occupation} budget={budget} catalog={catalog}
                 draftText={choiceText.occupation} onDraftText={draft && (text => updateChoiceText('occupation', text))} />
               {(isCustom || occupation || values.occupation_notes) && <CocLongTextField label="职业备注" draftKey="career-notes" drawerDraft={drawerDraft}
                 value={values[isCustom ? 'occupation_skills' : 'occupation_notes'] ?? ''}
@@ -257,7 +255,10 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
             </section>
             <section className="coc-builder-panel" aria-label="基础属性">
               <div className="coc-builder-title"><h3>基础属性</h3>
-                <button type="button" className="button subtle" onClick={rollAttributes}>掷骰生成属性</button>
+                <div className="coc-builder-title-actions">
+                  <CocTutorialButton topic="attributes" />
+                  <button type="button" className="button subtle" onClick={rollAttributes}>掷骰生成属性</button>
+                </div>
               </div>
               {rolled && <span className="sr-only" role="status">八项基础属性和起始幸运已生成</span>}
               <div className="coc-builder-attributes">
@@ -272,6 +273,7 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
           <div className="coc-builder-tab-panel" id={`${id}-1`} data-coc-tab={1} data-active={tab === 1}>
             <CocSkillTable values={values} occupation={occupation} points={points} setPoints={setPoints} updateValue={updateValue}
               drafts={drafts} setDrafts={setDrafts} jobSpent={jobSpent} budget={budget} interestSpent={interestSpent} interestBudget={interestBudget}
+              historicalBudget={hasHistoricalBudget ? (keepInterestOverride ? 'kept' : 'changed') : undefined}
               choiceText={choiceText} onDraftText={draft && updateChoiceText} drawerDraft={drawerDraft} />
           </div>
           <div className="coc-builder-tab-panel coc-builder-panel" id={`${id}-2`} data-coc-tab={2} data-active={tab === 2}>

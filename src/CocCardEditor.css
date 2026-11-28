@@ -31,7 +31,8 @@
 .coc-builder-panels, .coc-builder-tab-panel { display: grid; gap: 12px; min-width: 0; }
 .coc-builder-panel { display: grid; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--builder-line); border-radius: 12px; background: var(--builder-paper); }
 .coc-builder-panel h3 { margin: 0; color: var(--builder-ink); font-size: 17px; }
-.coc-builder-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.coc-builder-title, .coc-builder-title-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.coc-builder-title { justify-content: space-between; }
 .coc-builder-title .button { font-size: 13px; padding: 4px 9px; min-height: 30px; }
 .coc-builder .personal-card-save-actions { position: sticky; bottom: 0; z-index: 3; justify-items: end; padding-block: 6px; }
 .coc-builder .personal-card-save-actions .form-error { background: var(--builder-paper); border: 1px solid var(--builder-line); padding: 5px 8px; border-radius: 6px; }
