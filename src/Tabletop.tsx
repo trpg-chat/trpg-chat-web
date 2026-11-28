@@ -286,7 +286,8 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
       </button></h2>
       <div className="room-rail-content" id={`${prefix}-rail-${section}`} hidden={!expanded[section]}>
         {section !== 'MEMBERS' ? renderTool(section) : campaign?.campaign
-          ? <CampaignRoster state={campaign.campaign} fallback={publicRoom?.roster} onRemove={!publicRoom && campaign.campaign.canManage ? setRemovePlayer : undefined} />
+          ? <CampaignRoster state={campaign.campaign} fallback={publicRoom?.roster}
+              onRemove={(publicRoom ? publicRoom.canManage && onUpdatePublic : campaign.campaign.canManage) ? setRemovePlayer : undefined} />
           : campaign?.error ? <ErrorText error={campaign.error} /> : <p className="muted" role="status">正在读取名单…</p>}
       </div>
     </section>
@@ -342,9 +343,14 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
       </Modal>}
       {settings && canManage && state && <PanelSettings panels={tools} close={() => setSettings(false)} save={panels => api(path, 'PATCH', { panels }).then(reload)} />}
       {removePlayer && <Modal title="移除玩家" onClose={() => setRemovePlayer(null)}><ActionForm danger submitLabel="确认移除" onDone={() => setRemovePlayer(null)} onSubmit={async () => {
+        if (publicRoom && onUpdatePublic) {
+          const room = await api<PublicCampaignDetail>(`/public-campaigns/${publicRoom.id}/players/${removePlayer.id}`, 'DELETE')
+          onUpdatePublic(room)
+          return
+        }
         await api(`/channels/${channel.id}/campaign/players/${removePlayer.id}`, 'PUT', { action: 'REMOVE' })
         refreshCampaign(); refreshServer()
-      }}><p>移除「{removePlayer.name}」的本团玩家身份？</p></ActionForm></Modal>}
+      }}><p>{publicRoom ? `移除「${removePlayer.name}」？此玩家将失去本团的房间访问权限。` : `移除「${removePlayer.name}」的本团玩家身份？`}</p></ActionForm></Modal>}
       {mapOpen && mapFile && <Modal title={mapFile.name} onClose={() => setMapOpen(false)}>
         <img className="tabletop-expanded-map" src={filePath(mapFile)} alt={mapFile.name} />
       </Modal>}

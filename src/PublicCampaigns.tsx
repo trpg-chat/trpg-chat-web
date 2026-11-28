@@ -12,12 +12,12 @@ import './PublicCampaigns.css'
 
 type Format = 'ONE_SHOT' | 'SHORT' | 'LONG'
 type Visibility = 'PUBLIC' | 'PRIVATE'
-type ApplicationStatus = 'PENDING' | 'REVISION' | 'APPROVED' | 'REJECTED'
+type ApplicationStatus = 'PENDING' | 'REVISION' | 'APPROVED' | 'REJECTED' | 'REVOKED'
 type Decision = 'APPROVE' | 'REJECT' | 'REVISE'
 
 const formatNames: Record<Format, string> = campaignFormats
 export const applicationStatusNames: Record<ApplicationStatus, string> = {
-  PENDING: '待审核', REVISION: '需修改', APPROVED: '已通过', REJECTED: '已拒绝',
+  PENDING: '待审核', REVISION: '需修改', APPROVED: '已通过', REJECTED: '已拒绝', REVOKED: '已移除',
 }
 const visibilityNames: Record<Visibility, string> = { PUBLIC: '公开团', PRIVATE: '私密团' }
 
@@ -342,7 +342,8 @@ function CampaignListing({ id, onBack, onEnter, onOpenCharacters }: {
   const canApply = campaign && !campaign.canManage && (
     myStatus === 'REVISION' || (!myStatus && campaign.recruiting && campaign.playerCount < campaign.capacity)
   )
-  const canObserve = campaign && !campaign.canEnter && campaign.visibility === 'PUBLIC' && campaign.audienceAllowed
+  const canObserve = campaign && !campaign.canEnter && myStatus !== 'REVOKED'
+    && campaign.visibility === 'PUBLIC' && campaign.audienceAllowed
 
   return <div className="public-campaign-scroll"><div className="public-campaign-board">
     <div className="public-campaign-heading public-campaign-back">
