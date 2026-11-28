@@ -68,11 +68,7 @@ span.coc-skill-limit { display: block; color: var(--builder-subtle); font-size: 
 .coc-skill-table tbody th { font-weight: 600; }
 .coc-skill-table tbody th small { margin-inline-start: 5px; font-size: 10px; font-weight: 500; white-space: nowrap; color: var(--builder-red); }
 .coc-skill-table input { width: 100%; max-width: 76px; min-height: 28px; padding: 1px 4px; border-radius: 5px; text-align: center; }
-.coc-skill-specialty { display: flex; align-items: stretch; max-width: 145px; margin-top: 2px; }
-.coc-skill-specialty input { flex: 1; min-width: 0; max-width: none; text-align: start; }
-.coc-specialty-picker { position: relative; flex: 0 0 26px; display: grid; place-items: center; border: 1px solid var(--builder-line); border-radius: 5px; background: var(--builder-paper); }
-.coc-specialty-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.coc-specialty-picker:focus-within { outline: 2px solid var(--builder-red); outline-offset: 1px; }
+.coc-skill-specialty { max-width: 145px; margin-top: 2px; }
 .coc-skill-total { font-weight: 700; }
 .coc-skill-na { color: var(--builder-subtle); }
 .coc-skill-empty { padding: 8px; margin: 0; }
@@ -106,7 +102,6 @@ span.coc-skill-limit { display: block; color: var(--builder-subtle); font-size: 
   .coc-builder-profile-fields .field, .coc-builder-attribute-fields .field { font-size: 11px; }
   .coc-builder-profile-fields .field input, .coc-builder-attribute-fields .field input { padding: 2px 4px; min-height: 29px; font-size: 16px; }
   .coc-builder .coc-career-editor { gap: 6px; }
-  .coc-builder .coc-career-search { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px; }
   .coc-builder .coc-career-editor .field { font-size: 12px; gap: 2px; }
   .coc-builder .coc-career-editor :is(input, select) { font-size: 16px; padding: 3px 5px; min-height: 29px; }
   .coc-builder .coc-career-formula { padding: 5px; }

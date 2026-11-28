@@ -53,9 +53,19 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
   const isCustom = preset === 'custom'
   const budget = occupation ? calculateCocOccupationPoints(occupation, values)
     : isCustom ? customCocOccupationPoints(values) : pointBudget(values.occupation_points)
-  const interestOverride = pointBudget(values[interestBudgetField])
-  const interestBudget = interestOverride ?? calculateCocDerivedValues(values).interestPoints
   const draftSkills = drafts.map(skillFromDraft)
+  const derivedInterest = calculateCocDerivedValues(values).interestPoints
+  const oldOverride = pointBudget(card?.data[interestBudgetField])
+  const originalCustom = readCocCustomSkills(card?.data[customSkillsField])
+  const customInterest = (skills: typeof originalCustom) => new Map(skills.filter(skill => skill.interest > 0).map(skill => [skill.id, skill.interest]))
+  const originalInterest = customInterest(originalCustom)
+  const currentInterest = customInterest(draftSkills)
+  const sameInterest = Boolean(card) && (values.int ?? '').trim() === (card?.data.int ?? '').trim()
+    && cocSkillRows.every(row => (points.interest[row.key] ?? 0) === (initialPoints.interest[row.key] ?? 0))
+    && originalInterest.size === currentInterest.size && [...originalInterest].every(([id, amount]) => amount === currentInterest.get(id))
+  const keepInterestOverride = oldOverride !== undefined && sameInterest
+  const interestBudget = keepInterestOverride ? oldOverride : derivedInterest
+  const hasHistoricalBudget = oldOverride !== undefined && oldOverride !== calculateCocDerivedValues(card?.data ?? {}).interestPoints
   const jobSpent = Object.values(points.parts).reduce((sum, [job]) => sum + job, 0)
     + draftSkills.reduce((sum, skill) => sum + skill.occupation, 0)
   const legacyInterest = pointBudget(values[presetInterestField]) ?? 0
@@ -105,10 +115,6 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
         throw new Error(`请填写范围内的整数作为「${field.label}」`)
       }
     }
-    if (values[interestBudgetField]?.trim() && interestOverride === undefined) {
-      setTab(0)
-      throw new Error('个人兴趣点总额须为非负整数')
-    }
     const previousJob = Object.values(initialPoints.parts).reduce((sum, [job]) => sum + job, 0)
       + readCocCustomSkills(card?.data[customSkillsField]).reduce((sum, skill) => sum + skill.occupation, 0)
     const existingAllocation = card && preset === initialValues(card)[occupationPresetField] && jobSpent <= previousJob
@@ -124,7 +130,7 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
       throw new Error(`「${wrongCareerSkill.label}」不在当前本职技能内，请调整职业加点`)
     }
     // Existing randomized cards may only have an aggregate legacy interest charge.
-    if (interestSpent > legacyInterest && (interestBudget === undefined || interestSpent > interestBudget)) {
+    if (interestSpent > 0 && !(sameInterest && interestSpent === legacyInterest) && (interestBudget === undefined || interestSpent > interestBudget)) {
       setTab(1)
       throw new Error('个人兴趣加点超过可用总额，请检查属性、总额和技能表')
     }
@@ -140,12 +146,21 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
       throw new Error(`自定义技能需要不同的名称，且全值不得超过 ${cocSkillPointLimit}%`)
     }
     const credit = Number(rendered.credit_rating || 0)
-    if (occupation && credit > 0 && (credit < occupation.credit[0] || credit > occupation.credit[1])
-      && !(card?.data.credit_rating === rendered.credit_rating && findCocOccupation(card.data[occupationPresetField], catalog.occupations)?.id === occupation.id)) {
+    const jobCredit = points.parts.credit_rating?.[0] ?? 0
+    const previousCredit = card && Number(card.data.credit_rating || 0) === credit
+      && (findCocOccupation(card.data[occupationPresetField], catalog.occupations)?.id ?? initialValues(card)[occupationPresetField] ?? '') === (occupation?.id ?? preset ?? '')
+      && jobCredit === (initialPoints.parts.credit_rating?.[0] ?? 0)
+      && (points.interest.credit_rating ?? 0) === (initialPoints.interest.credit_rating ?? 0)
+    if (!previousCredit && occupation && jobCredit < occupation.credit[0]) {
       setTab(1)
-      throw new Error(`「${occupation.name}」的信用评级范围为 ${occupation.credit.join('–')}`)
+      throw new Error(`「${occupation.name}」的信用评级至少需要 ${occupation.credit[0]} 个职业点，达到下限后可用兴趣点提高`)
+    }
+    if (!previousCredit && credit > (occupation?.credit[1] ?? 99)) {
+      setTab(1)
+      throw new Error(occupation ? `「${occupation.name}」的信用评级范围为 ${occupation.credit.join('–')}` : '信用评级最高为 99%')
     }
     const data = Object.fromEntries(Object.entries(writeCocSkillPoints(values, points)).flatMap(([key, value]) => value?.trim() ? [[key, value.trim()]] : []))
+    if (!keepInterestOverride) delete data[interestBudgetField]
     if (budget !== undefined) data.occupation_points = String(budget)
     else if (isCustom || !preset || occupation) delete data.occupation_points
     if (occupation) data[occupationPresetField] = occupation.id
@@ -153,7 +168,7 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
     else delete data[customSkillsField]
 
     const result = await api<PersonalCard>(card ? `/characters/${card.id}` : '/characters', card ? 'PUT' : 'POST', {
-      system: 'COC7', name: formValue(form, 'name'), data, revision: card?.revision,
+      system: 'COC7', standardCreation: true, name: formValue(form, 'name'), data, revision: card?.revision,
     })
     saved(result)
   }
@@ -200,7 +215,8 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
                   {['era', 'age', 'pronouns', 'birthplace', 'residence'].map(key => profile.fields.find(item => item.key === key)!).map(field)}
                 </div>
               </div>
-              <CocCareerEditor values={values} update={update} occupation={occupation} budget={budget} interestBudget={interestBudget} catalog={catalog} />
+              <CocCareerEditor values={values} update={update} occupation={occupation} budget={budget} interestBudget={interestBudget}
+                historicalBudget={hasHistoricalBudget ? (keepInterestOverride ? 'kept' : 'changed') : undefined} catalog={catalog} />
               {(isCustom || occupation || values.occupation_notes) && <CocLongTextField label="职业备注"
                 value={values[isCustom ? 'occupation_skills' : 'occupation_notes'] ?? ''}
                 onChange={value => updateValue(isCustom ? 'occupation_skills' : 'occupation_notes', value)} />}

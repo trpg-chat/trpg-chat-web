@@ -1,7 +1,6 @@
 .coc-career-editor { display: grid; gap: 10px; min-width: 0; }
 .coc-career-editor .field { min-width: 0; }
 .coc-career-editor :is(input, select) { min-width: 0; width: 100%; padding: 6px 8px; min-height: 34px; }
-.coc-career-search { display: grid; grid-template-columns: minmax(130px, .8fr) minmax(0, 1.6fr); gap: 10px; }
 .coc-career-muted { margin: 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
 .coc-career-template { display: grid; gap: 7px; font-size: 13px; line-height: 1.6; }
 .coc-career-template p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
@@ -25,6 +24,5 @@
 .coc-career-budgets > div { display: grid; gap: 5px; font-size: 13px; }
 .coc-career-budgets output { display: block; min-height: 36px; font-size: 20px; font-weight: 650; line-height: 36px; }
 @media (max-width: 580px) {
-  .coc-career-search { grid-template-columns: minmax(0, 1fr); }
   .coc-career-term { grid-template-columns: 10px minmax(65px, 1fr) 10px minmax(45px, .6fr) auto; gap: 4px; }
 }

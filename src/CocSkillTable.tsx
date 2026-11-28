@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { CocEditableChoice } from './CocEditableChoice'
 import { CocCustomSkillEditor, type CocSkillDraft } from './CocCustomSkillEditor'
 import { CocLongTextField } from './CocCardDetails'
 import { cocOccupationLabelsMatch, getCocOccupationChoiceGroups, getCocOccupationSkillStatus, getCocOccupationSpecialtyHint, type CocOccupationTemplate } from './cocOccupationLibrary'
@@ -140,8 +140,8 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
           const base = points.bases[row.key] ?? getCocSkillBase(row, values)
           const total = (base ?? 0) + job + interest + growth
           const creditRange = row.key === 'credit_rating' ? occupation?.credit : undefined
-          const limit = creditRange?.[1] ?? getCocSkillTotalLimit(row.key)
-          const belowCreditMinimum = creditRange && total > 0 && total < creditRange[0]
+          const limit = creditRange?.[1] ?? (row.key === 'credit_rating' ? 99 : getCocSkillTotalLimit(row.key))
+          const belowCreditMinimum = creditRange && job < creditRange[0]
           const career = careerKeys.has(row.key)
           const hint = occupation && getCocOccupationSpecialtyHint(occupation, row.workbookLabel)
           const specialtyLabel = /[①②③]$/.test(row.workbookLabel) ? row.workbookLabel : row.label
@@ -151,18 +151,13 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
           }
           return <tr key={row.key}>
             <th scope="row"><span>{row.label}</span>{career ? <small>本职</small> : job > 0 && <small>需调整</small>}
-              {creditRange && <span className="coc-skill-limit">可留 0，职业范围 {creditRange.join('–')}%</span>}
+              {creditRange && <span className="coc-skill-limit">职业范围 {creditRange.join('–')}%，职业点至少 {creditRange[0]}</span>}
               {row.specialty && <div className="coc-skill-specialty">
-                <input aria-label={`${specialtyLabel}专长`} maxLength={80} placeholder={hint || '选择或输入'}
-                  value={values[row.specialty] ?? ''} onChange={event => updateValue(row.specialty!, event.target.value)}
-                  onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault() }} />
-                <label className="coc-specialty-picker" title={`选择${specialtyLabel}专长`}>
-                  <ChevronDown size={14} aria-hidden="true" />
-                  <select aria-label={`选择${specialtyLabel}专长`} value="" onChange={event => updateValue(row.specialty!, event.target.value)}>
-                    <option value="" disabled>选择常用专长</option>
-                    {cocSpecialtyOptions(row.key, hint).map(option => <option key={option}>{option}</option>)}
-                  </select>
-                </label>
+                <CocEditableChoice label={`${specialtyLabel}专长`} maxLength={80} placeholder={hint || '选择或输入'}
+                  value={values[row.specialty] ?? ''} selectedId={values[row.specialty]}
+                  options={query => cocSpecialtyOptions(row.key, hint).filter(text => text.includes(query.trim()))
+                    .map(text => ({ id: text, label: text }))}
+                  onChoose={text => updateValue(row.specialty!, text)} onText={text => updateValue(row.specialty!, text)} />
               </div>}
             </th>
             <td>{input('基础值', base, 'bases', false)}</td>
@@ -171,7 +166,7 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
             <td>{input('成长点', growth || undefined, 'growth', row.key !== 'credit_rating' || growth > 0)}</td>
             <td className="coc-skill-total">{total}
               {total > limit && <span className="coc-skill-limit" data-over="true">上限 {limit}%</span>}
-              {belowCreditMinimum && <span className="coc-skill-limit" data-over="true">低于下限 {creditRange[0]}%</span>}
+              {belowCreditMinimum && <span className="coc-skill-limit" data-over="true">职业点不足 {creditRange[0]}</span>}
             </td><td>{Math.floor(total / 2)}</td><td>{Math.floor(total / 5)}</td>
           </tr>
         })}</tbody>

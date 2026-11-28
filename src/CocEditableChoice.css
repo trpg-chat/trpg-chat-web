@@ -1,0 +1,13 @@
+.coc-editable-choice { display: grid; grid-template-columns: minmax(0, 1fr) 22px; min-width: 0; border: 1px solid var(--builder-line); border-radius: 5px; background: var(--builder-field); }
+.coc-editable-choice:focus-within { outline: 2px solid var(--builder-red); outline-offset: -1px; }
+.coc-builder .coc-editable-choice input[role="combobox"] { min-width: 0; max-width: none; width: 100%; padding-inline: 3px; text-align: start; border: none; outline: none; box-shadow: none; background: transparent; }
+.coc-editable-choice button { display: grid; place-items: center; min-width: 0; min-height: 0; padding: 0; color: var(--builder-subtle); background: transparent; border: 0; border-radius: inherit; cursor: pointer; }
+.coc-editable-options { position: fixed; z-index: 100; overflow: auto; overscroll-behavior: contain; box-sizing: border-box; color: #33271f; background: #fffbf3; border: 1px solid #c9b79d; border-radius: 5px; box-shadow: 0 4px 10px #34291c22; font-size: 14px; }
+.coc-editable-options [role="option"], .coc-choice-empty { padding: 7px 10px; overflow-wrap: anywhere; }
+.coc-editable-options [role="option"] { cursor: pointer; }
+.coc-editable-options [role="option"]:is(:hover, [data-active="true"]) { background: #f2e8d8; }
+.coc-editable-options [aria-selected="true"] { font-weight: 650; }
+@media (max-width: 420px) {
+  .coc-skill-specialty .coc-editable-choice { grid-template-columns: minmax(0, 1fr) 18px; }
+  .coc-builder .coc-skill-specialty input[role="combobox"] { padding-inline: 1px; }
+}
