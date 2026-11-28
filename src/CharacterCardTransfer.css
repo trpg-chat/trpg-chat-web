@@ -1,0 +1,68 @@
+.modal.card-transfer {
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+}
+.card-transfer[open] { display: flex; flex-direction: column; }
+.card-transfer > .modal-heading { flex: none; margin: 0; border-bottom: 1px solid var(--border); padding: 10px 16px 10px 22px; }
+.card-transfer > .modal-heading h2 { font: 650 21px/1.35 var(--heading); }
+.card-transfer .modal-heading .icon-button { width: 44px; height: 44px; }
+.transfer-body { display: grid; align-content: start; gap: 14px; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px 22px; }
+.transfer-body :is(h3, strong, p, dd), .transfer-footer p { overflow-wrap: anywhere; }
+.transfer-body .muted { line-height: 1.55; }
+.transfer-identity, .transfer-file { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.transfer-identity > div, .transfer-file > div { min-width: 0; }
+.transfer-identity img, .transfer-identity > span {
+  display: grid; place-items: center; flex: none; width: 50px; height: 58px; object-fit: cover;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--muted); color: var(--primary);
+}
+.transfer-identity h3, .personal-card-library .transfer-identity h3 { font: 650 22px/1.35 var(--heading); margin: 0 0 3px; }
+.transfer-file { background: var(--muted); border-radius: 6px; padding: 12px 14px; }
+.transfer-file > svg, .transfer-picker > svg { color: var(--primary); }
+.transfer-file strong, .transfer-picker.has-file strong { font-size: 14px; }
+.transfer-picker {
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px;
+  width: 100%; min-height: 158px; min-width: 0; padding: 16px; border: 1px dashed var(--input); border-radius: 8px;
+  background: var(--muted); color: var(--foreground);
+}
+.transfer-picker:hover:not(:disabled), .transfer-picker[data-dragging="true"] { border-color: var(--primary); background: var(--accent); }
+.transfer-picker > span { min-width: 0; }
+.transfer-picker strong, .transfer-picker small { display: block; }
+.transfer-picker small { color: var(--muted-foreground); margin-top: 3px; line-height: 1.5; font-size: 12px; }
+.transfer-picker.has-file { min-height: 64px; flex-direction: row; justify-content: flex-start; text-align: start; padding: 10px 12px; }
+.transfer-picker .transfer-replace { flex: none; margin-inline-start: auto; color: var(--primary); font-size: 13px; font-weight: 650; }
+.transfer-validation { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted-foreground); }
+.transfer-validation:empty { position: absolute; overflow: hidden; width: 1px; height: 1px; }
+.transfer-preview { display: grid; gap: 12px; min-width: 0; }
+.transfer-preview h4 { margin: 4px 0 -4px; font-size: 14px; }
+.transfer-preview .coc-reader { min-width: 0; gap: 0; }
+.transfer-section { min-width: 0; border-top: 1px solid var(--border); }
+.transfer-section:last-child { border-bottom: 1px solid var(--border); }
+.transfer-section summary { min-height: 44px; padding: 11px 4px; cursor: pointer; font-size: 14px; font-weight: 600; }
+.transfer-section summary::marker { color: var(--primary); }
+.transfer-section > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 4px 14px; }
+.transfer-section .coc-skill-scroll { overflow: auto; max-height: min(45dvh, 390px); }
+.transfer-section .coc-skill-table { min-width: 470px; }
+.transfer-section .personal-card-reader-fields { font-size: 13px; }
+.transfer-footer { flex: none; display: grid; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--border); }
+.transfer-footer > p:not(.form-error) { display: flex; align-items: start; gap: 7px; font-size: 13px; line-height: 1.5; }
+.transfer-footer > p > svg { margin-top: 2px; color: var(--primary); }
+.transfer-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; }
+.transfer-actions .button { min-height: 44px; }
+.transfer-success { justify-items: center; text-align: center; gap: 8px; padding-block: 30px; }
+.transfer-success > svg { margin-bottom: 4px; color: var(--primary); }
+
+@media (max-width: 640px) {
+  .modal.card-transfer {
+    margin: auto auto 0; width: 100%; max-width: 100%; max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
+    border-radius: 12px 12px 0 0; padding-bottom: env(safe-area-inset-bottom);
+  }
+  .card-transfer > .modal-heading { padding: 6px 10px 6px 16px; }
+  .transfer-body, .transfer-footer { padding: 14px 16px; }
+}
+
+@media (max-height: 440px) {
+  .modal.card-transfer { overflow-y: auto; }
+  .card-transfer .transfer-body { flex: none; overflow: visible; }
+}

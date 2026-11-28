@@ -220,3 +220,45 @@ a.personal-card-back { text-decoration: none; }
   .personal-card-coc-tools > details { padding: 5px 7px; }
   .personal-card-coc-tools > details > summary { font-size: 13px; }
 }
+
+.card-shelf-toolbar, .card-shelf-tools, .card-shelf-identity, .card-shelf-access {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-shelf-toolbar { justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.card-shelf-toolbar h2 { font: 650 20px/1.4 var(--heading); }
+.card-shelf-toolbar h2 span { margin-left: 4px; color: var(--muted-foreground); font: 500 15px var(--number); }
+.card-shelf-empty { padding: 24px 16px; border: 1px dashed var(--border); text-align: center; border-radius: 6px; }
+.personal-card-list .card-shelf-identity { gap: 12px; min-width: 0; }
+.card-shelf-identity > svg { color: var(--primary); }
+.card-shelf-identity > div { min-width: 0; }
+.card-shelf-name {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 32px;
+  padding: 0; text-align: start; border: 0; border-radius: 3px; background: transparent; color: var(--primary);
+}
+.card-shelf-name:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.personal-card-library .personal-card-list li { padding: 12px 16px; }
+.personal-card-list .personal-card-actions { flex-shrink: 0; }
+.card-shelf-access { gap: 4px; color: var(--muted-foreground); font-size: 12px; margin-inline-end: 6px; }
+.card-shelf-tools { flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); }
+.card-shelf-tools .button.subtle { background: transparent; }
+.card-create-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr)); gap: 10px; }
+.card-create-option {
+  display: grid; align-content: start; gap: 7px; min-width: 0; padding: 16px;
+  text-align: start; background: var(--background); border: 1px solid var(--border); border-radius: 7px;
+}
+.card-create-option svg, .card-inspect-actions summary { color: var(--primary); }
+.card-create-option small { color: var(--muted-foreground); }
+.card-create-option:hover { border-color: var(--primary); background: var(--muted); }
+.card-inspect-actions { justify-self: start; }
+.card-inspect-actions summary { width: fit-content; cursor: pointer; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; font-weight: 650; font-size: 14px; }
+.card-inspect-actions .personal-card-actions { padding-block-start: 8px; }
+
+@media (max-width: 640px) {
+  .personal-card-list li { align-items: flex-start; flex-wrap: wrap; }
+  .personal-card-list .personal-card-actions { flex: 1 0 100%; }
+  .card-shelf-access { margin-inline-end: auto; }
+  .card-shelf-toolbar .button, .card-shelf-tools .button, .personal-card-list .button, .card-shelf-name,
+  .card-inspect-actions :is(summary, .button) { min-height: 44px; }
+}
