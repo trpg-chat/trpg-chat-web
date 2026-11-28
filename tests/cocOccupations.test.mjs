@@ -64,11 +64,20 @@ test('occupation search matches name and edition keywords and normalizes fullwid
   assert.deepEqual(searchCocOccupations(occupations, '艺 术 家'), occupations.slice(0, 2))
   assert.deepEqual(searchCocOccupations(occupations, '艺术家 煤气灯'), [occupations[1]])
   assert.deepEqual(searchCocOccupations(occupations, '煤气灯 艺术家'), [occupations[1]])
+  assert.deepEqual(searchCocOccupations(occupations, '艺术家 · 克苏鲁煤气灯 · 教育×2＋外貌或敏捷×2'), [occupations[1]])
+  assert.deepEqual(searchCocOccupations(occupations, '会计师·教育×4'), [occupations[2]])
   assert.deepEqual(searchCocOccupations(occupations, 'ｅｄｕ × ４'), [occupations[2]])
   assert.deepEqual(searchCocOccupations(occupations, '教育 × 4'), [occupations[2]])
   assert.deepEqual(searchCocOccupations(occupations, 'EDU * 2 + MAX ( APP * 2, DEX * 2 )'), [occupations[1]])
   assert.deepEqual(searchCocOccupations(occupations, 'EDU * 2 + MAX ( APP * 2, STR * 2 )'), [])
   assert.deepEqual(searchCocOccupations(occupations, ''), occupations)
+})
+
+test('every occupation can be found by its displayed option text', { skip: !backendCatalog }, () => {
+  for (const occupation of backendCatalog) {
+    const label = [occupation.name, occupation.variant, occupation.terms].filter(Boolean).join(' · ')
+    assert.ok(searchCocOccupations(backendCatalog, label).includes(occupation), label)
+  }
 })
 
 test('previous saved preset references resolve to original-era equivalents', () => {

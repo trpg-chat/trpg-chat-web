@@ -92,6 +92,9 @@ export function CocCareerEditor({ values, update, occupation, budget, interestBu
   return <section className="coc-career-editor" aria-label="职业与技能点">
     <div className="coc-career-search">
       <Field label="查找职业"><input type="search" value={search} placeholder="职业名称或点数公式"
+        onKeyDown={event => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault()
+        }}
         onChange={event => setSearch(event.target.value)} /></Field>
       <Field label="职业模板"><select value={current?.id ?? (savedPreset || (custom ? 'custom' : ''))} onChange={event => selectOccupation(event.target.value)}>
         <option value="">选择职业（可留空）</option>

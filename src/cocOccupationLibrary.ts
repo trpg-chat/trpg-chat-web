@@ -82,7 +82,7 @@ export function findCocOccupation(id: string | undefined, library: readonly CocO
 }
 
 function normalizeOccupationSearch(value: string): string {
-  return value.normalize('NFKC').toLocaleLowerCase().replace(/×/g, '*')
+  return value.normalize('NFKC').toLocaleLowerCase().replace(/×/g, '*').replace(/·/g, ' ')
 }
 
 export function searchCocOccupations(library: readonly CocOccupationTemplate[], query: string): readonly CocOccupationTemplate[] {

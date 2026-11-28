@@ -84,7 +84,11 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
     <div className="coc-builder-title">
       <h3>技能表</h3>
       <label className="coc-skill-search"><span className="sr-only">搜索技能</span>
-        <input type="search" placeholder="搜索技能或专长" value={filter} onChange={event => setFilter(event.target.value)} />
+        <input type="search" placeholder="搜索技能或专长" value={filter}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault()
+          }}
+          onChange={event => setFilter(event.target.value)} />
       </label>
     </div>
     <div className="coc-builder-budgets" aria-live="polite">
@@ -135,6 +139,7 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
           const total = (base ?? 0) + job + interest + growth
           const creditRange = row.key === 'credit_rating' ? occupation?.credit : undefined
           const limit = creditRange?.[1] ?? getCocSkillTotalLimit(row.key)
+          const belowCreditMinimum = creditRange && total > 0 && total < creditRange[0]
           const career = careerKeys.has(row.key)
           const hint = occupation && getCocOccupationSpecialtyHint(occupation, row.workbookLabel)
           function input(label: string, value: number | undefined, column: 'bases' | 'interest' | 'occupation' | 'growth', editable = true) {
@@ -153,6 +158,7 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
             <td>{input('成长点', growth || undefined, 'growth', row.key !== 'credit_rating' || growth > 0)}</td>
             <td className="coc-skill-total">{total}
               {total > limit && <span className="coc-skill-limit" data-over="true">上限 {limit}%</span>}
+              {belowCreditMinimum && <span className="coc-skill-limit" data-over="true">低于下限 {creditRange[0]}%</span>}
             </td><td>{Math.floor(total / 2)}</td><td>{Math.floor(total / 5)}</td>
           </tr>
         })}</tbody>
