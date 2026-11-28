@@ -1,7 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SheetValues } from './characterSheetTypes'
 import { calculateCocDerivedValues, cocPortraitMaxLength } from './cocCharacterSheet'
+import { cocLibraryKinds, cocRecordDefinitions as recordDefinitions, cocRecordField, type CocDetailRecord,
+  type CocLibraryEntry, type CocLibraryKind, type CocRecordField, type CocRecordKind } from './cocCardRecords'
 import './CocCardDetails.css'
 
 type ChangeValue = (key: string, value: string) => void
@@ -114,18 +116,8 @@ export function CocPortraitField({ value, onChange, maxLength = cocPortraitMaxLe
   </div>
 }
 
-type RecordField = readonly [key: string, label: string, long?: boolean]
-const recordDefinitions = {
-  item: { title: '随身物品', name: 'name', fields: [['name', '物品名称'], ['condition', '状态'], ['location', '携带部位'], ['slots', '背包格']] },
-  combat: { title: '战斗记录', name: 'name', fields: [['name', '名称'], ['type', '类型'], ['skill', '使用技能'], ['chance', '检定值'], ['damage', '伤害'], ['range', '射程'], ['impale', '贯穿'], ['attacks', '次数'], ['capacity', '装弹量'], ['initial_ammo', '初始弹药'], ['malfunction', '故障值'], ['notes', '备注', true]] },
-  spell: { title: '法术', name: 'name', fields: [['name', '法术名称'], ['other_cost', '其他使用代价'], ['mp_cost', '魔法值消耗'], ['san_cost', '理智消耗'], ['casting_time', '施法时间'], ['effect', '作用', true], ['source', '法术来源']] },
-  mythos: { title: '神话遭遇', name: 'name', fields: [['name', '遭遇对象'], ['discoveries', '经历与发现', true], ['notes', '备注', true]] },
-  experience: { title: '调查员经历', name: 'name', fields: [['name', '经历模组'], ['changes', '人物变化描述', true], ['growth', '成长记录', true]] },
-  companion: { title: '调查员伙伴', name: 'name', fields: [['name', '伙伴姓名'], ['player', '玩家'], ['notes', '注释', true], ['changes', '造成改变', true], ['scenario', '相遇模组']] },
-} satisfies Record<string, { title: string; name: string; fields: readonly RecordField[] }>
-export type CocRecordKind = keyof typeof recordDefinitions
-export const cocRecordField = (kind: CocRecordKind) => `coc_${kind}_records`
-export interface CocDetailRecord { id: string; [key: string]: string }
+const CocLibraryPicker = lazy(() => import('./CocLibraryPanel').then(module => ({ default: module.CocLibraryPicker })))
+const libraryKindByRecord: Partial<Record<CocRecordKind, CocLibraryKind>> = { item: 'ITEM', combat: 'WEAPON', spell: 'SPELL' }
 
 function readRecords(raw: string): CocDetailRecord[] | null {
   if (!raw) return []
@@ -140,16 +132,35 @@ function RecordEditor({ kind, value, onChange }: { kind: CocRecordKind; value: s
   const definition = recordDefinitions[kind]
   const records = readRecords(value)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [picking, setPicking] = useState(false)
+  const pickerButton = useRef<HTMLButtonElement>(null)
+  const libraryKind = libraryKindByRecord[kind]
+
+  function closePicker() {
+    setPicking(false)
+    requestAnimationFrame(() => pickerButton.current?.focus({ preventScroll: true }))
+  }
+
   function save(next: CocDetailRecord[]) {
     const serialized = next.length ? JSON.stringify(next) : ''
     if (serialized.length > 4000) { setError('本组内容已达到保存容量，请缩短内容后再添加。'); return false }
-    setError(''); onChange(serialized); return true
+    setError(''); setNotice(''); onChange(serialized); return true
   }
   if (!records) return <CocLongTextField label={`${definition.title}（原始记录）`} value={value} onChange={onChange} />
+
+  function addFromLibrary(entry: CocLibraryEntry) {
+    const snapshot = Object.fromEntries(definition.fields.flatMap(([key]) => entry.data[key] ? [[key, entry.data[key]]] : []))
+    if (!records || !save([...records, { ...snapshot, id: crypto.randomUUID() }])) {
+      throw new Error('这组卡面记录已达到保存容量，请先缩短或移除现有记录。')
+    }
+    setNotice(`已将「${entry.data.name}」加入当前草稿。请保存角色卡。`)
+  }
+
   return <div className="coc-record-list">
     {records.map((record, index) => <fieldset className="coc-detail-record" key={record.id}>
       <legend>{record[definition.name]?.trim() || `未命名${definition.title}`}</legend>
-      <div className="coc-detail-grid">{(definition.fields as readonly RecordField[]).map(([key, label, long]) => {
+      <div className="coc-detail-grid">{(definition.fields as readonly CocRecordField[]).map(([key, label, long]) => {
         const change = (next: string) => save(records.map((item, position) => position === index ? { ...item, [key]: next } : item))
         const contentBudget = Math.max(record[key]?.length ?? 0, 4000 - JSON.stringify(records).length + (record[key]?.length ?? 0))
         return long ? <CocLongTextField key={key} label={label} value={record[key] ?? ''} maxLength={Math.min(4000, contentBudget)} onChange={change} />
@@ -159,7 +170,16 @@ function RecordEditor({ kind, value, onChange }: { kind: CocRecordKind; value: s
         onClick={() => save(records.filter((_, position) => position !== index))}>移除{definition.title}</button>
     </fieldset>)}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <button type="button" onClick={() => save([...records, { id: crypto.randomUUID(), name: '' }])}>添加{definition.title}</button>
+    {notice && <p className="muted" role="status">{notice}</p>}
+    <div className="personal-card-actions">
+      <button type="button" onClick={() => save([...records, { id: crypto.randomUUID(), name: '' }])}>添加{definition.title}</button>
+      {libraryKind && <button ref={pickerButton} type="button" className="button subtle" aria-haspopup="dialog" onClick={() => { setError(''); setPicking(true) }}>
+        从资料库加入{cocLibraryKinds[libraryKind].name}
+      </button>}
+    </div>
+    {libraryKind && picking && createPortal(<Suspense fallback={<p role="status">正在打开个人资料库…</p>}>
+      <CocLibraryPicker kind={libraryKind} onAdd={addFromLibrary} onClose={closePicker} />
+    </Suspense>, document.body)}
   </div>
 }
 
@@ -244,7 +264,7 @@ export function cocDetailReaderGroups(values: SheetValues): { title: string; fie
     const records = readRecords(raw)
     groups.push({ title: definition.title, fields: records ? records.map(record => ({
       label: record[definition.name]?.trim() || `未命名${definition.title}`,
-      value: (definition.fields as readonly RecordField[]).filter(([key]) => key !== definition.name && record[key]?.trim())
+      value: (definition.fields as readonly CocRecordField[]).filter(([key]) => key !== definition.name && record[key]?.trim())
         .map(([key, label]) => `${label}：${record[key]}`).join('\n') || '未填写详情',
     })) : [{ label: definition.title, value: raw }] })
   }

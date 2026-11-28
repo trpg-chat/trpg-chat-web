@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { api, ApiError, describeError } from './api'
 import type { CharacterTemplate, SheetField, SheetSection, SheetValues } from './characterSheetTypes'
 import { cocCharacterSheet } from './cocCharacterSheet'
@@ -12,6 +12,7 @@ import { ActionForm, ErrorText, Field, formValue } from './ui'
 import './PersonalCharacters.css'
 
 const templates = { COC7: cocCharacterSheet, DND2024: dndCharacterSheet }
+const CocLibraryPanel = lazy(() => import('./CocLibraryPanel'))
 type BuiltinSystem = keyof typeof templates
 
 export interface PersonalCard {
@@ -30,6 +31,7 @@ type View =
   | { kind: 'library' }
   | { kind: 'choose' }
   | { kind: 'import' }
+  | { kind: 'coc-library' }
   | { kind: 'builtin'; system: BuiltinSystem; card?: PersonalCard }
   | { kind: 'custom'; card: PersonalCard }
 
@@ -109,6 +111,7 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
           <div className="personal-card-template-options">
             <button type="button" className="button primary" onClick={() => { setNotice(''); setView({ kind: 'choose' }) }}>创建角色卡</button>
             <button type="button" className="button subtle" onClick={() => { setNotice(''); setView({ kind: 'import' }) }}>导入 CoC 人物卡</button>
+            <button type="button" className="button subtle" onClick={() => { setNotice(''); setView({ kind: 'coc-library' }) }}>CoC 个人资料库</button>
             <CocTutorialButton />
           </div>
           {!cards.length && <p className="muted">还没有角色卡。</p>}
@@ -126,6 +129,9 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
         </>}
       </>}
       {view.kind === 'import' && <CharacterCardImport onImported={card => saved(card, true)} />}
+      {view.kind === 'coc-library' && <Suspense fallback={<p role="status" className="muted">正在打开个人资料库…</p>}>
+        <CocLibraryPanel />
+      </Suspense>}
       {view.kind === 'choose' && <section className="personal-card-library" aria-label="角色卡模板">
         <h3>选择规则模板</h3>
         <div className="personal-card-template-options">
