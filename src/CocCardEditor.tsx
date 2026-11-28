@@ -1,5 +1,6 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { api } from './api'
+import { useCharacterCardDraft, type DraftSession, type DrawerDraft } from './CharacterCardDraft'
 import type { SheetField, SheetValues } from './characterSheetTypes'
 import { CocAttributeRadar } from './CocAttributeRadar'
 import { CocCardDetails, CocLongTextField, CocPortraitField } from './CocCardDetails'
@@ -35,12 +36,25 @@ function initialValues(card?: PersonalCard): SheetValues {
   return values
 }
 
-export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (card: PersonalCard) => void }) {
-  const [values, setValues] = useState(() => initialValues(card))
-  const [initialPoints] = useState(() => readCocSkillPoints(values, card?.data))
+export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; saved: (card: PersonalCard) => void; draft?: DraftSession }) {
+  const initial = draft?.initial?.content
+  const [name, setName] = useState(() => card?.name ?? initial?.name ?? '')
+  const [values, setValues] = useState(() => initial?.values ?? initialValues(card))
+  const [initialPoints] = useState(() => initial?.coc?.points ?? readCocSkillPoints(values, card?.data))
   const [points, setPoints] = useState(initialPoints)
-  const [drafts, setDrafts] = useState<CocSkillDraft[]>(() => readCocCustomSkills(card?.data[customSkillsField]))
-  const [tab, setTab] = useState(0)
+  const [drafts, setDrafts] = useState<CocSkillDraft[]>(() => initial?.coc?.skills ?? readCocCustomSkills(card?.data[customSkillsField]))
+  const [choiceText, setChoiceText] = useState<SheetValues>(() => initial?.coc?.choiceText ?? {})
+  const [drawer, setDrawer] = useState<DrawerDraft | undefined>(() => initial?.coc?.drawer)
+  const drawerDraft = draft && { current: drawer, update: updateDrawerDraft }
+  const [tab, setTab] = useState(() => initial?.section !== undefined && tabs[initial.section] ? initial.section : 0)
+  const content = useMemo(() => ({ name, values, section: tab, coc: { points, skills: drafts, choiceText, drawer } }),
+    [name, values, tab, points, drafts, choiceText, drawer])
+  const unconfirmed = Object.keys(choiceText)
+  const autosave = useCharacterCardDraft(draft, content, Boolean(name.trim()
+    || Object.values(values).some(value => value?.trim())
+    || drawer || unconfirmed.length || drafts.length || Object.keys(points.bases).length
+    || Object.values(points.parts).some(([occupation, growth]) => occupation || growth)
+    || Object.values(points.interest).some(Boolean)))
   const [previewing, setPreviewing] = useState(false)
   const [rolled, setRolled] = useState(false)
   const id = useId()
@@ -80,6 +94,20 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
     update({ [key]: value })
   }
 
+  function updateChoiceText(field: string, text?: string) {
+    setChoiceText(current => {
+      if (current[field] === text) return current
+      const next = { ...current }
+      if (text === undefined) delete next[field]
+      else next[field] = text
+      return next
+    })
+  }
+
+  function updateDrawerDraft(field: string, text?: string) {
+    setDrawer(current => text === undefined ? current?.field === field ? undefined : current : { field, text })
+  }
+
   function field(field: SheetField) {
     return <Field label={field.label} key={field.key}><input
       type={field.kind === 'number' ? 'number' : 'text'} min={field.min} max={field.max} maxLength={4000}
@@ -102,6 +130,10 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
   }
 
   async function saveCard(form: FormData) {
+    if (unconfirmed.length) {
+      setTab(unconfirmed.includes('occupation') ? 0 : 1)
+      throw new Error('请先确认正在填写的职业或技能专长，再保存角色卡。')
+    }
     if (isCustom && hasIncompleteCocOccupationFormula(values)) {
       setTab(0)
       throw new Error('请补全自定义职业点公式中的属性和倍率')
@@ -167,9 +199,9 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
     if (draftSkills.length) data[customSkillsField] = JSON.stringify(draftSkills)
     else delete data[customSkillsField]
 
-    const result = await api<PersonalCard>(card ? `/characters/${card.id}` : '/characters', card ? 'PUT' : 'POST', {
+    const result = await autosave.save(() => api<PersonalCard>(card ? `/characters/${card.id}` : '/characters', card ? 'PUT' : 'POST', {
       system: 'COC7', standardCreation: true, name: formValue(form, 'name'), data, revision: card?.revision,
-    })
+    }))
     saved(result)
   }
 
@@ -183,6 +215,7 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
     </div>}
     <div className="personal-card-editor-layout coc-builder" hidden={previewing}>
       <CocTutorialButton />
+      {autosave.notice}
       <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard} actionsClassName="personal-card-save-actions">
         <div className="coc-builder-tabs" role="tablist" aria-label="卡面分区">
           {tabs.map((label, index) => <button type="button" role="tab" aria-selected={index === tab} aria-controls={`${id}-${index}`}
@@ -211,13 +244,14 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
               <div className="coc-builder-profile">
                 <CocPortraitField value={values.portrait ?? ''} onChange={value => updateValue('portrait', value)} />
                 <div className="coc-builder-profile-fields">
-                  <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} defaultValue={card?.name} /></Field>
+                  <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} value={name} onChange={event => setName(event.target.value)} /></Field>
                   {['era', 'age', 'pronouns', 'birthplace', 'residence'].map(key => profile.fields.find(item => item.key === key)!).map(field)}
                 </div>
               </div>
               <CocCareerEditor values={values} update={update} occupation={occupation} budget={budget} interestBudget={interestBudget}
-                historicalBudget={hasHistoricalBudget ? (keepInterestOverride ? 'kept' : 'changed') : undefined} catalog={catalog} />
-              {(isCustom || occupation || values.occupation_notes) && <CocLongTextField label="职业备注"
+                historicalBudget={hasHistoricalBudget ? (keepInterestOverride ? 'kept' : 'changed') : undefined} catalog={catalog}
+                draftText={choiceText.occupation} onDraftText={draft && (text => updateChoiceText('occupation', text))} />
+              {(isCustom || occupation || values.occupation_notes) && <CocLongTextField label="职业备注" draftKey="career-notes" drawerDraft={drawerDraft}
                 value={values[isCustom ? 'occupation_skills' : 'occupation_notes'] ?? ''}
                 onChange={value => updateValue(isCustom ? 'occupation_skills' : 'occupation_notes', value)} />}
             </section>
@@ -237,10 +271,11 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
           </div>
           <div className="coc-builder-tab-panel" id={`${id}-1`} data-coc-tab={1} data-active={tab === 1}>
             <CocSkillTable values={values} occupation={occupation} points={points} setPoints={setPoints} updateValue={updateValue}
-              drafts={drafts} setDrafts={setDrafts} jobSpent={jobSpent} budget={budget} interestSpent={interestSpent} interestBudget={interestBudget} />
+              drafts={drafts} setDrafts={setDrafts} jobSpent={jobSpent} budget={budget} interestSpent={interestSpent} interestBudget={interestBudget}
+              choiceText={choiceText} onDraftText={draft && updateChoiceText} drawerDraft={drawerDraft} />
           </div>
           <div className="coc-builder-tab-panel coc-builder-panel" id={`${id}-2`} data-coc-tab={2} data-active={tab === 2}>
-            <CocCardDetails values={rendered} updateValue={updateValue} />
+            <CocCardDetails values={rendered} updateValue={updateValue} drawerDraft={drawerDraft} />
           </div>
         </div>
       </ActionForm>

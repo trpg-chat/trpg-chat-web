@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CocEditableChoice } from './CocEditableChoice'
 import { CocCustomSkillEditor, type CocSkillDraft } from './CocCustomSkillEditor'
 import { CocLongTextField } from './CocCardDetails'
+import type { DrawerDraftControl } from './CharacterCardDraft'
 import { cocOccupationLabelsMatch, getCocOccupationChoiceGroups, getCocOccupationSkillStatus, getCocOccupationSpecialtyHint, type CocOccupationTemplate } from './cocOccupationLibrary'
 import { cocSkillPointLimit, cocSkillRows, getCocSkillBase, getCocSkillTotalLimit, readCocSkillPoints } from './cocSkillPoints'
 import type { SheetValues } from './characterSheetTypes'
@@ -39,7 +40,7 @@ export function isCocCareerSkill(row: Skill, occupation: CocOccupationTemplate |
     Boolean(occupation && skillStatus(row, occupation) === 'fixed')
 }
 
-export function CocSkillTable({ values, occupation, points, setPoints, updateValue, drafts, setDrafts, jobSpent, budget, interestSpent, interestBudget }: {
+export function CocSkillTable({ values, occupation, points, setPoints, updateValue, drafts, setDrafts, jobSpent, budget, interestSpent, interestBudget, choiceText, onDraftText, drawerDraft }: {
   values: SheetValues
   occupation?: CocOccupationTemplate
   points: Points
@@ -51,6 +52,9 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
   budget?: number
   interestSpent: number
   interestBudget?: number
+  choiceText?: SheetValues
+  onDraftText?: (field: string, text?: string) => void
+  drawerDraft?: DrawerDraftControl
 }) {
   const [filter, setFilter] = useState('')
   const choices = readChoices(values)
@@ -155,6 +159,7 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
               {row.specialty && <div className="coc-skill-specialty">
                 <CocEditableChoice label={`${specialtyLabel}专长`} maxLength={80} placeholder={hint || '选择或输入'}
                   value={values[row.specialty] ?? ''} selectedId={values[row.specialty]}
+                  draftText={choiceText?.[row.specialty]} onDraftText={onDraftText && (text => onDraftText(row.specialty!, text))}
                   options={query => cocSpecialtyOptions(row.key, hint).filter(text => text.includes(query.trim()))
                     .map(text => ({ id: text, label: text }))}
                   onChoose={text => updateValue(row.specialty!, text)} onText={text => updateValue(row.specialty!, text)} />
@@ -175,7 +180,7 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
     </div>
     <details className="coc-skill-choices"><summary>自定义技能{drafts.length ? ` · ${drafts.length} 项` : ''}</summary>
       <CocCustomSkillEditor drafts={drafts} update={setDrafts} />
-      <CocLongTextField label="其他技能备注" value={values.additional_skills ?? ''} onChange={value => updateValue('additional_skills', value)} />
+      <CocLongTextField label="其他技能备注" draftKey="additional_skills" drawerDraft={drawerDraft} value={values.additional_skills ?? ''} onChange={value => updateValue('additional_skills', value)} />
     </details>
   </section>
 }

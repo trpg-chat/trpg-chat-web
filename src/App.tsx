@@ -254,6 +254,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
     dismissMenus()
     const url = new URL(window.location.href)
     url.searchParams.set('page', 'characters')
+    url.searchParams.delete('draft')
     if (characterId === undefined) {
       characterPageOpener.current = navDrawer ? openNavButton.current : trigger.closest('details')?.querySelector('summary') ?? null
       setNavigationOpen(false)
@@ -273,7 +274,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
       window.history.back()
       return
     }
-    removeParam('page', 'character')
+    removeParam('page', 'character', 'draft')
     setPageCharacterId(null)
     setCharacterPage(null)
   }
@@ -628,7 +629,8 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
           <h1 ref={characterHeading} tabIndex={-1}>我的角色卡</h1>
         </header>
         {user.personalCharacters
-          ? <PersonalCharacters key={pageCharacterId} initialCharacterId={pageCharacterId} onSaved={refreshTabletop} />
+          ? <PersonalCharacters key={`${user.id}:${pageCharacterId ?? ''}`} userId={user.id}
+            initialCharacterId={pageCharacterId} onSaved={refreshTabletop} />
           : <p className="muted">个人角色卡暂不可用。</p>}
       </div>
     </main>}

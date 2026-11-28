@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BookOpenText, ChevronRight, ContactRound, Download, FileJson, Link2, LockKeyhole, Pencil, Plus } from 'lucide-react'
 import { api, ApiError, describeError } from './api'
 import type { CharacterTemplate, SheetField, SheetSection, SheetValues } from './characterSheetTypes'
@@ -6,6 +6,7 @@ import { cocCharacterSheet } from './cocCharacterSheet'
 import { dndCharacterSheet } from './dndCharacterSheet'
 import { dndCharacterCreation } from './dndCharacterCreation'
 import { CharacterCreationTools } from './CharacterCreationTools'
+import { draftSystemFromUrl, draftSystems, readCharacterDraft, setCharacterDraftUrl, useCharacterCardDraft, type DraftSession } from './CharacterCardDraft'
 import { CocCardEditor } from './CocCardEditor'
 import { CocTutorialButton } from './CocCharacterTutorial'
 import { CocCharacterReader } from './SharedCocCharacter'
@@ -35,15 +36,19 @@ type View =
   | { kind: 'choose' }
   | { kind: 'inspect'; card: PersonalCard }
   | { kind: 'coc-library' }
-  | { kind: 'builtin'; system: BuiltinSystem; card?: PersonalCard }
+  | { kind: 'builtin'; system: BuiltinSystem; card?: PersonalCard; initialDraft?: DraftSession['initial'] }
   | { kind: 'custom'; card: PersonalCard }
 
-export function PersonalCharacters({ initialCharacterId, onSaved }: {
+export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
+  userId: number
   initialCharacterId: number | null
   onSaved: () => void
 }) {
   const [cards, setCards] = useState<PersonalCard[] | null>(null)
-  const [view, setView] = useState<View>({ kind: 'library' })
+  const [view, setView] = useState<View>(() => {
+    const system = initialCharacterId === null ? draftSystemFromUrl() : undefined
+    return system ? { kind: 'builtin', system, initialDraft: readCharacterDraft(userId, system) } : { kind: 'library' }
+  })
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -53,6 +58,10 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
   const actionMenu = useRef<HTMLDetailsElement>(null)
   const back = useRef<HTMLButtonElement>(null)
   const linkedCard = useRef(initialCharacterId)
+
+  useLayoutEffect(() => {
+    setCharacterDraftUrl(view.kind === 'builtin' && !view.card ? view.system : undefined)
+  }, [view])
 
   useEffect(() => {
     window.scrollTo({ top: 0 })
@@ -97,6 +106,26 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
       : { kind: 'builtin', system: card.system, card })
   }
 
+  function startDraft(system: BuiltinSystem) {
+    setNotice('')
+    setView({ kind: 'builtin', system, initialDraft: readCharacterDraft(userId, system) })
+  }
+
+  function discardDraft() {
+    returnToLibrary()
+    setNotice('已放弃本机草稿。')
+  }
+
+  const draft = view.kind === 'builtin' && !view.card
+    ? { userId, system: view.system, initial: view.initialDraft, onDiscard: discardDraft }
+    : undefined
+  const availableDrafts = view.kind === 'library' || view.kind === 'choose'
+    ? draftSystems.flatMap(system => {
+        const stored = readCharacterDraft(userId, system)
+        return stored ? [{ system, name: stored.content.name.trim() }] : []
+      })
+    : []
+
   function closeTransfer() {
     setTransfer(null)
     requestAnimationFrame(() => transferTrigger.current?.focus({ preventScroll: true }))
@@ -121,6 +150,14 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
         onClick={() => returnToLibrary(true)}>返回角色卡列表</button>}
       {view.kind === 'library' && <>
         {notice && <p role="status">{notice}</p>}
+        {availableDrafts.length > 0 && <section className="card-local-drafts" aria-label="本机草稿">
+          <h3>本机草稿</h3>
+          {availableDrafts.map(({ system, name }) => <div className="card-local-draft" key={system}>
+            <div><strong>{name || '未命名角色卡'}</strong><p className="muted">{templates[system].title}</p></div>
+            <button type="button" className="button subtle" aria-label={`继续填写 ${templates[system].title}`}
+              onClick={() => startDraft(system)}>继续填写</button>
+          </div>)}
+        </section>}
         <ErrorText error={error} />
         {error && <button type="button" className="button subtle" onClick={() => setRevision(current => current + 1)}>重试</button>}
         {!cards && !error && <p className="muted" role="status">正在读取角色卡…</p>}
@@ -173,9 +210,9 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
       {view.kind === 'choose' && <section className="personal-card-library" aria-label="创建角色卡">
         <h2 ref={stepTitle} tabIndex={-1}>选择创建方式</h2>
         <div className="card-create-options">
-          {(['COC7', 'DND2024'] as const).map(system => <button key={system} type="button" className="card-create-option"
-            aria-label={templates[system].title} onClick={() => setView({ kind: 'builtin', system })}>
-            <ContactRound size={22} aria-hidden="true" /><strong>{templates[system].title}</strong><small>从空白模板填写</small>
+          {draftSystems.map(system => <button key={system} type="button" className="card-create-option"
+            aria-label={templates[system].title} onClick={() => startDraft(system)}>
+            <ContactRound size={22} aria-hidden="true" /><strong>{templates[system].title}</strong><small>{availableDrafts.some(item => item.system === system) ? '继续填写本机草稿' : '从空白模板填写'}</small>
           </button>)}
           <button type="button" className="card-create-option" aria-label="从文件创建 CoC 人物卡" aria-haspopup="dialog" onClick={event => {
             transferTrigger.current = event.currentTarget
@@ -207,8 +244,8 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
         </details>
       } />}
       {view.kind === 'builtin' && (view.system === 'COC7'
-        ? <CocCardEditor key={view.card?.id ?? view.system} card={view.card} saved={saved} />
-        : <DndCardEditor key={view.card?.id ?? view.system} card={view.card} saved={saved} />)}
+        ? <CocCardEditor key={view.card?.id ?? view.system} card={view.card} saved={saved} draft={draft} />
+        : <DndCardEditor key={view.card?.id ?? view.system} card={view.card} saved={saved} draft={draft} />)}
       {view.kind === 'custom' && <LegacyCard card={view.card} />}
     </div>
   )
@@ -256,11 +293,20 @@ function SheetFields({ section, values, update, className = '', showDetails = tr
   </fieldset>
 }
 
-function DndCardEditor({ card, saved }: { card?: PersonalCard; saved: (card: PersonalCard) => void }) {
+function DndCardEditor({ card, saved, draft }: { card?: PersonalCard; saved: (card: PersonalCard) => void; draft?: DraftSession }) {
   const template = dndCharacterSheet
   const selectableSections = template.sections
-  const [section, setSection] = useState(0)
-  const [values, setValues] = useState(() => cardValues(template, card))
+  const [section, setSection] = useState(() => {
+    const initial = draft?.initial?.content.section ?? 0
+    return selectableSections[initial] ? initial : 0
+  })
+  const [defaults] = useState(() => cardValues(template, card))
+  const [name, setName] = useState(() => card?.name ?? draft?.initial?.content.name ?? '')
+  const [values, setValues] = useState(() => draft?.initial?.content.values ?? defaults)
+  const content = useMemo(() => ({ name, values, section }), [name, values, section])
+  const autosave = useCharacterCardDraft(draft, content, Boolean(name.trim() || Object.entries(values).some(
+    ([key, value]) => value.trim() !== (defaults[key] ?? '').trim(),
+  )))
   const [prefill, setPrefill] = useState<SheetValues | null>(null)
   const sectionId = useId()
   const sectionNavigation = useRef<HTMLDivElement>(null)
@@ -297,16 +343,17 @@ function DndCardEditor({ card, saved }: { card?: PersonalCard; saved: (card: Per
         data[field.key] = String(Number(data[field.key]))
       }
     }
-    const result = await api<PersonalCard>(card ? `/characters/${card.id}` : '/characters', card ? 'PUT' : 'POST', {
+    const result = await autosave.save(() => api<PersonalCard>(card ? `/characters/${card.id}` : '/characters', card ? 'PUT' : 'POST', {
       system: 'DND2024', name: formValue(form, 'name'), data, revision: card?.revision,
-    })
+    }))
     saved(result)
   }
 
   return <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard}>
     <h3>{template.title}</h3>
+    {autosave.notice}
     <p className="muted">当前生命、消耗与临时状态在团务的「场次状态」中记录。</p>
-    <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} defaultValue={card?.name} /></Field>
+    <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} value={name} onChange={event => setName(event.target.value)} /></Field>
     <CharacterCreationTools creation={dndCharacterCreation} template={template} values={values} existing={Boolean(card)} onApply={applyPrefill} />
     {metrics.length > 0 && <dl className="personal-card-metrics" aria-label="自动计算的数值">
       {metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}

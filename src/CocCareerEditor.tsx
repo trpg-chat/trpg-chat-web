@@ -18,6 +18,8 @@ export interface CocCareerEditorProps {
   interestBudget?: number
   historicalBudget?: 'kept' | 'changed'
   catalog: CocOccupationCatalog
+  draftText?: string
+  onDraftText?: (text?: string) => void
 }
 
 function optionLabel(occupation: CocOccupationTemplate) {
@@ -31,7 +33,7 @@ function presetExpression(occupation: CocOccupationTemplate, values: SheetValues
   }).replace(/MAX\(/g, '取最大值（').replace(/\)/g, '）').replace(/\*/g, ' × ').replace(/\+/g, ' ＋ ').replace(/,/g, '，')
 }
 
-export function CocCareerEditor({ values, update, occupation, budget, interestBudget, historicalBudget, catalog }: CocCareerEditorProps) {
+export function CocCareerEditor({ values, update, occupation, budget, interestBudget, historicalBudget, catalog, draftText, onDraftText }: CocCareerEditorProps) {
   const customDraft = useRef<SheetValues | null>(null)
   const savedPreset = values[occupationPresetField]?.trim() ?? ''
   const current = occupation ?? findCocOccupation(savedPreset, catalog.occupations)
@@ -89,6 +91,7 @@ export function CocCareerEditor({ values, update, occupation, budget, interestBu
   return <section className="coc-career-editor" aria-label="职业与技能点">
     <div className="field"><span>职业模板</span>
       <CocEditableChoice label="职业模板" placeholder="选择职业，或输入自定义名称" maxLength={200}
+        draftText={draftText} onDraftText={onDraftText}
         value={current ? optionLabel(current) : values.occupation ?? ''} selectedId={current?.id ?? savedPreset}
         options={query => [
           ...searchCocOccupations(catalog.occupations, query).map(item => ({ id: item.id, label: optionLabel(item) })),

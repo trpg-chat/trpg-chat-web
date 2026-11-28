@@ -5,7 +5,7 @@ import './CocEditableChoice.css'
 
 export interface CocChoice { id: string; label: string }
 
-export function CocEditableChoice({ label, value, selectedId, placeholder, maxLength, options, onChoose, onText }: {
+export function CocEditableChoice({ label, value, selectedId, placeholder, maxLength, options, onChoose, onText, draftText, onDraftText }: {
   label: string
   value: string
   selectedId?: string
@@ -14,13 +14,15 @@ export function CocEditableChoice({ label, value, selectedId, placeholder, maxLe
   options: (query: string) => readonly CocChoice[]
   onChoose: (id: string, query: string) => void
   onText: (value: string) => void
+  draftText?: string
+  onDraftText?: (value?: string) => void
 }) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<string>()
+  const [draft, setDraft] = useState(draftText)
   const [active, setActive] = useState(-1)
   const [position, setPosition] = useState<React.CSSProperties>({})
   const choices = open ? options(draft ?? '') : []
@@ -65,6 +67,7 @@ export function CocEditableChoice({ label, value, selectedId, placeholder, maxLe
 
   function close() {
     setDraft(undefined)
+    onDraftText?.()
     setActive(-1)
     setOpen(false)
   }
@@ -83,7 +86,13 @@ export function CocEditableChoice({ label, value, selectedId, placeholder, maxLe
     <input ref={input} role="combobox" aria-label={label} aria-autocomplete="list" aria-expanded={open}
       aria-controls={open ? id : undefined} aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
       autoComplete="off" maxLength={maxLength} placeholder={placeholder} value={draft ?? value}
-      onBlur={commitText} onChange={event => { setDraft(event.target.value); setActive(-1); setOpen(true) }}
+      onBlur={commitText} onChange={event => {
+        const text = event.target.value
+        setDraft(text)
+        onDraftText?.(text)
+        setActive(-1)
+        setOpen(true)
+      }}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

@@ -262,3 +262,16 @@ a.personal-card-back { text-decoration: none; }
   .card-shelf-toolbar .button, .card-shelf-tools .button, .personal-card-list .button, .card-shelf-name,
   .card-inspect-actions :is(summary, .button) { min-height: 44px; }
 }
+
+.character-draft-notice, .card-local-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.card-local-drafts { display: grid; gap: 8px; }
+.card-local-draft > div { min-width: 0; }
