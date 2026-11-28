@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, describeError, formatTime, type Member } from './api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, describeError, type Member } from './api'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
 import { CampaignPlaySessions } from './CampaignPlaySessions'
 import { CampaignCharacterGovernance } from './CampaignCharacterGovernance'
@@ -27,7 +27,6 @@ export interface CampaignState {
   participants: (Person & { status: 'PLAYER' | 'APPLIED' | 'INVITED' })[]
   announcements: { id: number; authorId: number; authorName: string; body: string; createdAt: string }[]
 }
-interface SideMessage { id: number; authorId: number; authorName: string; body: string; createdAt: string }
 
 export function useCampaign(channelId: number | null, revision: number, serverRevision: number) {
   const [result, setResult] = useState<{ channelId: number; campaign: CampaignState | null; error: string } | null>(null)
@@ -47,7 +46,7 @@ export function useCampaign(channelId: number | null, revision: number, serverRe
 export type CampaignInfo = ReturnType<typeof useCampaign>
 
 export function CampaignPanel({ channelId, channelName, userId, panel, revision, info, refreshCampaign, serverMembers, refreshServer, onEditCard }: {
-  channelId: number; channelName: string; userId: number; panel: 'INFO' | 'CAMPAIGN' | 'APPLICATIONS' | 'ANNOUNCEMENTS' | 'SIDE'; revision: number; info: CampaignInfo; refreshCampaign: () => void; serverMembers: Member[]; refreshServer: () => void
+  channelId: number; channelName: string; userId: number; panel: 'INFO' | 'CAMPAIGN' | 'APPLICATIONS' | 'ANNOUNCEMENTS'; revision: number; info: CampaignInfo; refreshCampaign: () => void; serverMembers: Member[]; refreshServer: () => void
   onEditCard?: (id: number, trigger: HTMLButtonElement) => void
 }) {
   const path = `/channels/${channelId}/campaign`
@@ -57,41 +56,18 @@ export function CampaignPanel({ channelId, channelName, userId, panel, revision,
   const [settings, setSettings] = useState(false)
   const [notice, setNotice] = useState(false)
   const [inviteId, setInviteId] = useState('')
-  const [side, setSide] = useState<SideMessage[]>([])
-  const [hasOlder, setHasOlder] = useState(false)
-  const [draft, setDraft] = useState('')
   const alive = useRef(true)
-  const log = useRef<HTMLDivElement>(null)
-  const follow = useRef(true)
-  const sideLoaded = useRef(false)
-  const loadSide = useCallback(async () => {
-    const data = await api<SideMessage[]>(`${path}/side-messages`)
-    if (alive.current) {
-      setSide(current => [...new Map([...current, ...data].map(item => [item.id, item])).values()].sort((a, b) => a.id - b.id))
-      if (!sideLoaded.current) { setHasOlder(data.length === 50); sideLoaded.current = true }
-    }
-  }, [path])
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  useEffect(() => {
-    if (panel === 'SIDE') void loadSide().catch(cause => { if (alive.current) setError(describeError(cause)) })
-  }, [loadSide, panel, revision])
-  useEffect(() => { if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight }, [side])
   async function act(method: string, suffix: string, body?: object) {
     if (pending) return
     setPending(true); setError('')
     try {
       await api(`${path}${suffix}`, method, body)
-      if (suffix !== '/side-messages' && !suffix.startsWith('/announcements')) refreshServer()
-      if (suffix === '/side-messages') await loadSide()
-      else refreshCampaign()
+      if (!suffix.startsWith('/announcements')) refreshServer()
+      refreshCampaign()
       return true
     } catch (cause) { if (alive.current) setError(describeError(cause)); return false }
     finally { if (alive.current) setPending(false) }
-  }
-  async function send(event: FormEvent) {
-    event.preventDefault()
-    const body = draft.trim()
-    if (body && await act('POST', '/side-messages', { body })) setDraft(current => current === draft ? '' : current)
   }
   const available = serverMembers.filter(member => member.id !== state?.host?.id && !state?.admins.some(admin => admin.id === member.id) && !state?.participants.some(person => person.id === member.id))
   return <div className="campaign-section">
@@ -114,7 +90,7 @@ export function CampaignPanel({ channelId, channelName, userId, panel, revision,
           <option value="DND2024">{playSystemNames.DND2024}</option>
         </select></Field>
         : <p>本团规则：{state.ruleSystem ? playSystemNames[state.ruleSystem] : '未指定'}</p>)}
-      <p className="muted">开团前仅开放侧面聊天；开团后，主持、管理员和玩家可在主聊天发言。</p>
+      <p className="muted">开团后，主持、管理员和玩家可在主聊天发言。</p>
       {state.characterBindingsEnabled && state.myRole !== 'AUDIENCE' && <CampaignCharacterGovernance key={channelId} channelId={channelId} userId={userId} ruleSystem={state.ruleSystem} revision={revision} onChanged={refreshCampaign} />}
     </>}
     {state && panel === 'APPLICATIONS' && <>
@@ -136,13 +112,6 @@ export function CampaignPanel({ channelId, channelName, userId, panel, revision,
       <div className="campaign-heading"><h3>跑团公告</h3>{state.canManage && <button className="button subtle" onClick={() => setNotice(true)}>发布公告</button>}</div>
       {!state.announcements.length && <p className="muted">暂无跑团公告。</p>}
       {state.announcements.map(item => <article className="campaign-notice" key={item.id}><strong>{item.authorName}</strong><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('zh-CN')}</time><p>{item.body}</p>{state.canManage && <button className="button subtle" disabled={pending} onClick={() => void act('DELETE', `/announcements/${item.id}`)}>删除公告</button>}</article>)}
-    </>}
-    {state && panel === 'SIDE' && <>
-      <h3>侧面聊天</h3><p className="muted">筹备讨论与场外交流，所有可访问频道的成员都可参与。</p>
-      {hasOlder && <button className="button subtle" disabled={pending} onClick={async () => { setPending(true); try { const older = await api<SideMessage[]>(`${path}/side-messages?before=${side[0]?.id}`); setSide(current => [...new Map([...older, ...current].map(item => [item.id, item])).values()].sort((a, b) => a.id - b.id)); setHasOlder(older.length === 50); follow.current = false } catch (cause) { setError(describeError(cause)) } finally { setPending(false) } }}>读取更早消息</button>}
-      <div className="tabletop-barrage" role="log" aria-label="侧面聊天消息" ref={log} onScroll={event => { const target = event.currentTarget; follow.current = target.scrollHeight - target.scrollTop - target.clientHeight < 20 }}>
-        {side.map(item => <article className="message" key={item.id}><div className="message-content"><div className="message-byline"><strong>{item.authorName}</strong><time dateTime={item.createdAt}>{formatTime(item.createdAt)}</time></div><p>{item.body}</p></div></article>)}
-      </div><form className="tabletop-barrage-form" onSubmit={event => void send(event)}><input aria-label="侧面聊天内容" placeholder="发送侧面聊天消息" maxLength={4000} value={draft} onChange={event => setDraft(event.target.value)} /><button className="button primary" disabled={pending || !draft.trim()}>发送</button></form>
     </>}
     {settings && state && <Modal title="主持与跑团管理员" onClose={() => setSettings(false)}><ActionForm onDone={() => setSettings(false)} onSubmit={async form => {
       await api<CampaignState>(path, 'PATCH', { hostId: Number(form.get('hostId')), adminIds: form.getAll('admins').map(Number) })

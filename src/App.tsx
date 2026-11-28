@@ -617,7 +617,6 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
     openDialog={showDialog} changedMessage={changedMessage} reportStatus={setConnection}
     refreshServer={refreshSelectedServer} updateReadPosition={updateReadPosition} campaign={campaign?.campaign}
     visible={!characterPage && visible}
-    openSideChat={isTabletop ? () => selectRoomTab('SIDE') : undefined}
     pinsOpen={pinsOpen} setPinsOpen={open => setPinChannelId(open ? channel.id : null)} />
   }
 

@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, ClipboardList, Download, FileText, FolderOpen, Map, Maximize2, MessageSquare, MessagesSquare, PanelRight, Send, Settings2, Trash2, Upload, Users } from 'lucide-react'
+import { BookOpen, ChevronDown, ClipboardList, Download, FileText, FolderOpen, Map, Maximize2, MessagesSquare, PanelRight, Send, Settings2, Trash2, Upload, Users } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { api, ApiError, apiUrl, describeError, formatTime, hasPermission, type Channel, type Member, type User } from './api'
 import { ActionForm, Avatar, ErrorText, Field, Modal } from './ui'
@@ -9,8 +9,8 @@ import { PublicCampaignRoomPanel } from './PublicCampaignRoom'
 import type { PublicCampaignDetail } from './PublicCampaigns'
 import { FlyingBarrage } from './FlyingBarrage'
 
-const panelLabels = { CHAT: '主聊天', INFO: '跑团信息', APPLICATIONS: '入团申请', CAMPAIGN: '团务', FILES: '资料', ANNOUNCEMENTS: '公告', SIDE: '侧聊' }
-const panelIcons = { CHAT: MessagesSquare, INFO: BookOpen, APPLICATIONS: ClipboardList, CAMPAIGN: Settings2, FILES: FolderOpen, ANNOUNCEMENTS: FileText, SIDE: MessageSquare }
+const panelLabels = { CHAT: '主聊天', INFO: '跑团信息', APPLICATIONS: '入团申请', CAMPAIGN: '团务', FILES: '资料', ANNOUNCEMENTS: '公告' }
+const panelIcons = { CHAT: MessagesSquare, INFO: BookOpen, APPLICATIONS: ClipboardList, CAMPAIGN: Settings2, FILES: FolderOpen, ANNOUNCEMENTS: FileText }
 const railLabels = { MAP: '地图', MEMBERS: '人员', BARRAGE: '弹幕' }
 const railIcons = { MAP: Map, MEMBERS: Users, BARRAGE: MessagesSquare }
 type RailSection = keyof typeof railLabels
@@ -119,7 +119,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   if (applications) tabs.push('APPLICATIONS')
   tabs.push('CAMPAIGN')
   if (enabled.includes('FILES')) tabs.push('FILES')
-  tabs.push('ANNOUNCEMENTS', 'SIDE')
+  tabs.push('ANNOUNCEMENTS')
   const active = selected && tabs.includes(selected) ? selected : tabs[0]
   useEffect(() => {
     setVisited(current => current.has(active) ? current : new Set([...current, active]))

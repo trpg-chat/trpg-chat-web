@@ -150,7 +150,7 @@ export const dndChapters = [
     id: 'chat-dice',
     title: '在 TRPG Chat 实际掷骰',
     content: <>
-      <p>先写角色意图，等 DM 确认检定后掷骰。支持规则掷骰的服务器可点骰子按钮选择 D&amp;D，设置检定类型、目标、调整值与优劣势，自动计算结果。可以在主聊天置顶顺序、状态和回合记录，在侧聊商量规则。</p>
+      <p>先写角色意图，等 DM 确认检定后掷骰。支持规则掷骰的服务器可点骰子按钮选择 D&amp;D，设置检定类型、目标、调整值与优劣势，自动计算结果。可以在主聊天置顶顺序、状态和回合记录。</p>
       <ul>
         <li><strong>技能检定。</strong>角色敏捷 +3、隐匿熟练 +2，发送 <code>/roll dnd check 15 5</code>，以 +5 调整值检定 DC 15。不填写目标时，在目标位置使用 <code>-</code>。</li>
         <li><strong>优势和劣势。</strong>发送 <code>/roll dnd check 15 5 adv</code>，自动取两个 d20 中较高者再加 5。劣势使用 <code>dis</code>。</li>

@@ -58,7 +58,7 @@ export function PublicCampaignRoomPanel({ panel, room, campaign, user, revision,
         await api(`/channels/${channelId}/campaign`, 'PATCH', { started: dialog === 'start' })
         setNotice(dialog === 'start' ? '跑团已开始。' : '跑团已暂停。')
         refreshCampaign(); refreshServer()
-      }}><p>{dialog === 'start' ? '开始后，主持和玩家可以在主聊天发言。' : '暂停后，团员仍可使用侧聊和查看已保存的场次记录。'}</p></ActionForm>
+      }}><p>{dialog === 'start' ? '开始后，主持和玩家可以在主聊天发言。' : '暂停后，团员仍可查看已保存的场次记录。'}</p></ActionForm>
     </Modal>}
   </div>
 }
