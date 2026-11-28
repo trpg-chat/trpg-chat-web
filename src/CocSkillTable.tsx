@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { CocCustomSkillEditor, type CocSkillDraft } from './CocCustomSkillEditor'
 import { CocLongTextField } from './CocCardDetails'
 import { cocOccupationLabelsMatch, getCocOccupationChoiceGroups, getCocOccupationSkillStatus, getCocOccupationSpecialtyHint, type CocOccupationTemplate } from './cocOccupationLibrary'
 import { cocSkillPointLimit, cocSkillRows, getCocSkillBase, getCocSkillTotalLimit, readCocSkillPoints } from './cocSkillPoints'
 import type { SheetValues } from './characterSheetTypes'
+import { cocSpecialtyOptions } from './cocSpecialties'
 
 type Points = ReturnType<typeof readCocSkillPoints>
 type Skill = typeof cocSkillRows[number]
@@ -142,6 +144,7 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
           const belowCreditMinimum = creditRange && total > 0 && total < creditRange[0]
           const career = careerKeys.has(row.key)
           const hint = occupation && getCocOccupationSpecialtyHint(occupation, row.workbookLabel)
+          const specialtyLabel = /[①②③]$/.test(row.workbookLabel) ? row.workbookLabel : row.label
           function input(label: string, value: number | undefined, column: 'bases' | 'interest' | 'occupation' | 'growth', editable = true) {
             return editable ? <input aria-label={`${row.label}${label}`} type="number" min={0} max={cocSkillPointLimit} inputMode="numeric" value={value ?? ''}
               onChange={event => updatePoint(row.key, column, event.currentTarget)} /> : <span className="coc-skill-na">{value || '—'}</span>
@@ -149,8 +152,18 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
           return <tr key={row.key}>
             <th scope="row"><span>{row.label}</span>{career ? <small>本职</small> : job > 0 && <small>需调整</small>}
               {creditRange && <span className="coc-skill-limit">可留 0，职业范围 {creditRange.join('–')}%</span>}
-              {row.specialty && <input className="coc-skill-specialty" aria-label={`${row.label}专长`} maxLength={80} placeholder={hint || '填写专长'}
-                value={values[row.specialty] ?? ''} onChange={event => updateValue(row.specialty!, event.target.value)} />}
+              {row.specialty && <div className="coc-skill-specialty">
+                <input aria-label={`${specialtyLabel}专长`} maxLength={80} placeholder={hint || '选择或输入'}
+                  value={values[row.specialty] ?? ''} onChange={event => updateValue(row.specialty!, event.target.value)}
+                  onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault() }} />
+                <label className="coc-specialty-picker" title={`选择${specialtyLabel}专长`}>
+                  <ChevronDown size={14} aria-hidden="true" />
+                  <select aria-label={`选择${specialtyLabel}专长`} value="" onChange={event => updateValue(row.specialty!, event.target.value)}>
+                    <option value="" disabled>选择常用专长</option>
+                    {cocSpecialtyOptions(row.key, hint).map(option => <option key={option}>{option}</option>)}
+                  </select>
+                </label>
+              </div>}
             </th>
             <td>{input('基础值', base, 'bases', false)}</td>
             <td>{input('职业点', job || undefined, 'occupation', career || job > 0)}</td>
