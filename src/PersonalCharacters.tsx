@@ -6,6 +6,7 @@ import { dndCharacterSheet } from './dndCharacterSheet'
 import { dndCharacterCreation } from './dndCharacterCreation'
 import { CharacterCreationTools } from './CharacterCreationTools'
 import { CocCardEditor } from './CocCardEditor'
+import { CocTutorialButton } from './CocCharacterTutorial'
 import { ActionForm, ErrorText, Field, formValue } from './ui'
 import './PersonalCharacters.css'
 
@@ -90,7 +91,10 @@ export function PersonalCharacters({ initialCharacterId, onSaved }: {
         {error && <button type="button" className="button subtle" onClick={() => setRevision(current => current + 1)}>重试</button>}
         {!cards && !error && <p className="muted" role="status">正在读取角色卡…</p>}
         {cards && <>
-          <button type="button" className="button primary personal-card-back" onClick={() => { setNotice(''); setView({ kind: 'choose' }) }}>创建角色卡</button>
+          <div className="personal-card-template-options">
+            <button type="button" className="button primary" onClick={() => { setNotice(''); setView({ kind: 'choose' }) }}>创建角色卡</button>
+            <CocTutorialButton />
+          </div>
           {!cards.length && <p className="muted">还没有角色卡。</p>}
           {cards.length > 0 && <ul className="personal-card-list">
             {cards.map(card => <li key={card.id}>

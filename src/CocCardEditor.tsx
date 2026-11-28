@@ -4,6 +4,7 @@ import type { SheetField, SheetValues } from './characterSheetTypes'
 import { CocAttributeRadar } from './CocAttributeRadar'
 import { CocCardDetails, CocLongTextField, CocPortraitField } from './CocCardDetails'
 import { CocCareerEditor } from './CocCareerEditor'
+import { CocTutorialButton } from './CocCharacterTutorial'
 import { CocSkillTable, isCocCareerSkill } from './CocSkillTable'
 import { skillFromDraft, type CocSkillDraft } from './CocCustomSkillEditor'
 import { CocCharacterReader, CocShareControls } from './SharedCocCharacter'
@@ -166,6 +167,7 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
       <CocCharacterReader card={card} />
     </div>}
     <div className="personal-card-editor-layout coc-builder" hidden={previewing}>
+      <CocTutorialButton />
       <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard} actionsClassName="personal-card-save-actions">
         <div className="coc-builder-tabs" role="tablist" aria-label="卡面分区">
           {tabs.map((label, index) => <button type="button" role="tab" aria-selected={index === tab} aria-controls={`${id}-${index}`}

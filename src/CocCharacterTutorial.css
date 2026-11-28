@@ -1,0 +1,23 @@
+.coc-tutorial-trigger { justify-self: start; }
+.coc-tutorial { line-height: 1.7; }
+.coc-tutorial ol { margin: 14px 0 0; padding-inline-start: 1.55em; }
+.coc-tutorial li::marker { color: var(--primary); font-weight: 700; }
+.coc-tutorial h3 { margin: 0 0 3px; font-size: 15px; }
+.coc-tutorial p { margin: 0; }
+.coc-tutorial p + p { margin-top: 6px; }
+.coc-tutorial li + li { margin-top: 12px; }
+
+.modal.coc-tutorial-modal {
+  width: min(620px, calc(100% - 28px));
+  padding: 0;
+  overscroll-behavior: contain;
+}
+.coc-tutorial-modal > .modal-heading {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 8px clamp(12px, 4vw, 20px);
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+.coc-tutorial-modal > .coc-tutorial { padding: 14px clamp(12px, 4vw, 20px) 20px; }

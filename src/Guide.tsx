@@ -1,5 +1,6 @@
 import { ArrowLeft } from 'lucide-react'
 import { useEffect } from 'react'
+import { CocCharacterTutorial, cocTutorialTitle } from './CocCharacterTutorial'
 import { Logo } from './ui'
 import './Guide.css'
 
@@ -9,6 +10,7 @@ const chapters = {
   chat: '聊天与掷骰',
   play: '参团与旁观',
   characters: '角色卡与场次检定',
+  'coc-tutorial': cocTutorialTitle,
   host: '建服与开团',
   faq: '常见问题',
 }
@@ -19,7 +21,7 @@ function chatUrl() {
   return previous.origin === window.location.origin && previous.pathname === '/' ? `/${previous.search}` : '/'
 }
 
-export function Guide() {
+export default function Guide() {
   useEffect(() => {
     const section = document.getElementById(window.location.hash.slice(1))
     if (section?.matches('.guide-chapters > section')) section.focus()
@@ -86,9 +88,9 @@ export function Guide() {
           <h2 id="guide-characters">{chapters.characters}</h2>
           <h3>创建个人角色卡</h3>
           <ol>
-            <li>打开侧栏底部的「账号操作」菜单，选择「我的角色卡」并点「创建角色卡」。可选择 CoC 第七版或 D&amp;D 2024 模板。个人角色卡归你的账号所有，仅自己可见。</li>
-            <li>可手动填写，也可展开「建卡助手」。CoC 可掷基础属性，并在完成年龄调整后按职业分配技能点。D&amp;D 支持标准数组、27 点购和掷基础属性，还可预填职业、物种与背景。</li>
-            <li>使用建卡助手时，先检查待应用的变更，再点「应用预填」。核对卡面后点「保存角色卡」。</li>
+            <li>打开侧栏底部的「账号操作」菜单，选择「我的角色卡」并点「创建角色卡」。可选择 CoC 第七版或 D&amp;D 2024 模板。个人角色卡默认仅自己可见。</li>
+            <li>CoC 的属性、职业和技能点填写方法见<a href="#coc-tutorial">{cocTutorialTitle}</a>。D&amp;D 的「建卡助手」支持标准数组、27 点购和掷基础属性，还可预填职业、物种与背景。检查变更后点「应用预填」。</li>
+            <li>核对卡面后点「保存角色卡」。</li>
           </ol>
           <h3>记录本场状态并检定</h3>
           <ol>
@@ -98,6 +100,11 @@ export function Guide() {
             <li>在主聊天输入指令并发送。CoC 的 <code>/roll 幸运</code> 读取本场幸运值，<code>/roll 侦查 hard 1</code> 进行有一颗奖励骰的困难侦查。D&amp;D 的 <code>/roll 察觉 15 adv</code> 读取角色的察觉加值，对难度 15 进行有优势的检定。</li>
           </ol>
           <p>角色卡检定使用已保存的卡面和本场状态。修改数值后，请先保存再掷骰。已有的自定义角色卡仍可在「我的角色卡」中查看。</p>
+        </section>
+        <section id="coc-tutorial" tabIndex={-1} aria-labelledby="guide-coc-tutorial">
+          <h2 id="guide-coc-tutorial">{chapters['coc-tutorial']}</h2>
+          <CocCharacterTutorial />
+          <p><a href="/?page=characters">打开我的角色卡</a></p>
         </section>
         <section id="host" tabIndex={-1} aria-labelledby="guide-host">
           <h2 id="guide-host">{chapters.host}</h2>
