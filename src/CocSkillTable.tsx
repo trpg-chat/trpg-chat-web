@@ -154,7 +154,7 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
             </th>
             <td>{input('基础值', base, 'bases', false)}</td>
             <td>{input('职业点', job || undefined, 'occupation', career || job > 0)}</td>
-            <td>{input('兴趣点', interest || undefined, 'interest', row.key !== 'credit_rating' && row.key !== 'cthulhu_mythos')}</td>
+            <td>{input('兴趣点', interest || undefined, 'interest', row.key !== 'cthulhu_mythos')}</td>
             <td>{input('成长点', growth || undefined, 'growth', row.key !== 'credit_rating' || growth > 0)}</td>
             <td className="coc-skill-total">{total}
               {total > limit && <span className="coc-skill-limit" data-over="true">上限 {limit}%</span>}

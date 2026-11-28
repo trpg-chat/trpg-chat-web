@@ -95,7 +95,6 @@ export function readCocSkillPoints(values: SheetValues, savedData?: SheetValues)
   const source = savedData ?? values
   const bases = numbers(source[cocSkillBasesField])
   const interest = numbers(source[interestField])
-  delete interest.credit_rating
   delete interest.cthulhu_mythos
   const storedParts = readRecordedCocSkillParts(source[cocSkillPartsField])
   const parts: Record<string, [number, number]> = {}
@@ -128,7 +127,7 @@ export function readCocSkillPoints(values: SheetValues, savedData?: SheetValues)
       parts[key] = [0, 0]
     } else {
       const unclassified = total - base - personal
-      // Only credit is intrinsically occupational; old skill totals otherwise remain unclassified growth.
+      // Older cards could only allocate occupation points to credit; preserve their original budget usage.
       const creditIsSafe = key === 'credit_rating' && budget !== undefined && unclassified + occupied <= budget
       parts[key] = creditIsSafe ? [unclassified, 0] : [0, unclassified]
     }
@@ -148,7 +147,7 @@ export function writeCocSkillPoints(values: SheetValues, state: CocSkillPoints, 
     const base = state.bases[key] ?? getCocSkillBase(skill, values)
     const personal = state.interest[key] ?? 0
     if (validate && ![base, occupation, growth, personal].every(nonnegative)) throw new Error(`「${skill.label}」的技能点须为 0–${cocSkillPointLimit} 的整数`)
-    if (validate && (key === 'credit_rating' || key === 'cthulhu_mythos') && personal) throw new Error(`「${skill.label}」不能分配兴趣点`)
+    if (validate && key === 'cthulhu_mythos' && personal) throw new Error(`「${skill.label}」不能分配兴趣点`)
     const total = base + occupation + growth + personal
     if (validate && total > cocSkillPointLimit) throw new Error(`「${skill.label}」的技能全值不能超过 ${cocSkillPointLimit}%`)
     if (occupation || growth) parts[key] = [occupation, growth]
