@@ -49,9 +49,9 @@ export function PublicCampaignRoomPanel({ panel, room, campaign, user, revision,
     {campaign?.error && <ErrorText error={campaign.error} />}
     {room.canManage && <PublicCampaignManagement campaign={room} onUpdate={onUpdate} section="recruitment" />}
     {channelId != null && state && state.myRole !== 'AUDIENCE' && <>
-      {state.characterBindingsEnabled && <CampaignCharacterGovernance channelId={channelId} userId={user.id} revision={revision} ruleSystem={state.ruleSystem} onChanged={refreshCampaign} />}
+      {state.characterBindingsEnabled && <CampaignCharacterGovernance channelId={channelId} userId={user.id} revision={revision} ruleSystem={state.ruleSystem} hostId={state.host?.id ?? null} onChanged={refreshCampaign} />}
       {state.playSessionsEnabled && <CampaignPlaySessions channelId={channelId} userId={user.id} started={started} ruleSystem={state.ruleSystem}
-        canManage={state.canManage} revision={revision} onEditCard={onEditCard} />}
+        canManage={state.canManage} isHost={state.myRole === 'HOST'} revision={revision} onEditCard={onEditCard} />}
     </>}
     {channelId != null && (dialog === 'start' || dialog === 'pause') && <Modal title={dialog === 'start' ? '开始跑团' : '暂停跑团'} onClose={() => setDialog(null)}>
       <ActionForm submitLabel={dialog === 'start' ? '开始跑团' : '暂停跑团'} onDone={() => setDialog(null)} onSubmit={async () => {

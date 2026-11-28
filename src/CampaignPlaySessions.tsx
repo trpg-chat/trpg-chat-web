@@ -19,11 +19,12 @@ const sameValues = (left: SheetValues, right: SheetValues) => {
 }
 const sessionTime = (value: string) => new Date(value).toLocaleString('zh-CN')
 
-export function CampaignPlaySessions({ channelId, userId, started, canManage, revision, ruleSystem, onEditCard }: {
+export function CampaignPlaySessions({ channelId, userId, started, canManage, isHost, revision, ruleSystem, onEditCard }: {
   channelId: number
   userId: number
   started: boolean
   canManage: boolean
+  isHost: boolean
   revision: number
   ruleSystem?: PlaySystem | null
   onEditCard?: (id: number, trigger: HTMLButtonElement) => void
@@ -51,9 +52,9 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, re
     const request = new AbortController()
     void Promise.all([
       api<PlaySession[]>(path, 'GET', undefined, request.signal),
-      api<OwnCharacter[]>('/characters', 'GET', undefined, request.signal),
-      api<CampaignSkillMark[]>(`${path}/skill-marks`, 'GET', undefined, request.signal),
-      ruleSystem ? readCharacterGovernance(channelId, request.signal) : null,
+      isHost ? [] : api<OwnCharacter[]>('/characters', 'GET', undefined, request.signal),
+      isHost ? [] : api<CampaignSkillMark[]>(`${path}/skill-marks`, 'GET', undefined, request.signal),
+      !isHost && ruleSystem ? readCharacterGovernance(channelId, request.signal) : null,
     ]).then(([nextSessions, nextCards, nextSkillMarks, nextGovernance]) => {
       if (request.signal.aborted) return
       setSessions(nextSessions)
@@ -64,17 +65,17 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, re
       setError('')
     }).catch(cause => { if (!request.signal.aborted) setError(describeError(cause)) })
     return () => request.abort()
-  }, [path, channelId, ruleSystem, revision, refresh])
+  }, [path, channelId, isHost, ruleSystem, revision, refresh])
 
   useEffect(() => {
-    if (sessionId === null) return
+    if (isHost || sessionId === null) return
     const request = new AbortController()
     const generation = ++recordsGeneration.current
     void api<PlayCharacter[]>(`${path}/${sessionId}/characters`, 'GET', undefined, request.signal).then(rows => {
       if (!request.signal.aborted && generation === recordsGeneration.current) setRecords({ sessionId, rows })
     }).catch(cause => { if (!request.signal.aborted) setError(describeError(cause)) })
     return () => request.abort()
-  }, [path, sessionId, revision, refresh])
+  }, [path, isHost, sessionId, revision, refresh])
 
   const selectedSession = sessions?.find(item => item.id === sessionId)
   const openSession = sessions?.find(item => !item.endedAt)
@@ -206,9 +207,9 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, re
     finally { if (alive.current) setPending(false) }
   }
 
-  return <section className="campaign-play-sessions" aria-label="场次角色状态">
-    <h3>场次角色状态</h3>
-    <p className="muted">每个团及场次独立记录你的当前生命、理智、护甲、移动率、现金与弹药等资源，仅自己可见。开始或暂停跑团不会重置场次；新场次从角色卡初始值预填，保存当前状态不会改动人物卡。</p>
+  return <section className="campaign-play-sessions" aria-label={isHost ? '场次管理' : '场次角色状态'}>
+    <h3>{isHost ? '场次管理' : '场次角色状态'}</h3>
+    {!isHost && <p className="muted">每个团及场次独立记录你的当前生命、理智、护甲、移动率、现金与弹药等资源，仅自己可见。开始或暂停跑团不会重置场次；新场次从角色卡初始值预填，保存当前状态不会改动人物卡。</p>}
     <ErrorText error={error} />
     {notice && <p role="status">{notice}</p>}
     <div className="campaign-actions">
@@ -223,15 +224,15 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, re
       <div className="campaign-actions"><button type="button" className="button primary" disabled={pending} onClick={() => void changeSession('end', confirmEnd.id)}>确认结束场次</button><button type="button" className="button subtle" disabled={pending} onClick={() => setConfirmEnd(null)}>继续本场</button></div>
     </div>}
     {!sessions && !error && <p className="muted" role="status">正在读取场次…</p>}
-    {sessions?.length === 0 && <p className="muted">尚无场次。由主持或管理员开始新场次后，即可选择角色卡记录状态。</p>}
+    {sessions?.length === 0 && <p className="muted">{isHost ? '尚无场次。' : '尚无场次。由主持或管理员开始新场次后，即可选择角色卡记录状态。'}</p>}
     {!!sessions?.length && <>
       <Field label="查看场次"><select value={sessionId ?? ''} disabled={pending} onChange={event => { setSessionId(Number(event.target.value)); setCharacterId(null); setError(''); setNotice('') }}>
         {sessions.map(item => <option key={item.id} value={item.id}>{item.endedAt ? '历史 · ' : '进行中 · '}{sessionTime(item.startedAt)}</option>)}
       </select></Field>
-      {selectedSession?.endedAt && <p className="muted">本场已于 {sessionTime(selectedSession.endedAt)} 结束，以下为已保存的历史状态。</p>}
-      {ruleSystem === 'COC7' && selectedSession && <CampaignSkillMarks marks={skillMarks} sessionId={selectedSession.id} ended={readOnly} />}
-      {!rows && !error && <p className="muted" role="status">正在读取本场角色状态…</p>}
-      {rows && cards && <>
+      {selectedSession?.endedAt && <p className="muted">本场已于 {sessionTime(selectedSession.endedAt)} 结束。{!isHost && '以下为已保存的历史状态。'}</p>}
+      {!isHost && ruleSystem === 'COC7' && selectedSession && <CampaignSkillMarks marks={skillMarks} sessionId={selectedSession.id} ended={readOnly} />}
+      {!isHost && !rows && !error && <p className="muted" role="status">正在读取本场角色状态…</p>}
+      {!isHost && rows && cards && <>
         {binding ? <p><strong>本场出场角色</strong>　{binding.name} · v{binding.revision}</p>
         : <Field label={readOnly ? '本场角色' : '选择本场使用的角色卡'}><select value={characterId !== null && choices.some(item => item.id === characterId) ? characterId : ''} disabled={pending} onChange={event => { setCharacterId(event.target.value ? Number(event.target.value) : null); setError(''); setNotice('') }}>
           <option value="">选择角色卡</option>{choices.map(item => <option key={item.id} value={item.id}>{item.name}{rows.some(row => row.characterId === item.id) ? ' · 已保存状态' : ''}</option>)}

@@ -91,7 +91,7 @@ export function CampaignPanel({ channelId, channelName, userId, panel, revision,
         </select></Field>
         : <p>本团规则：{state.ruleSystem ? playSystemNames[state.ruleSystem] : '未指定'}</p>)}
       <p className="muted">开团后，主持、管理员和玩家可在主聊天发言。</p>
-      {state.characterBindingsEnabled && state.myRole !== 'AUDIENCE' && <CampaignCharacterGovernance key={channelId} channelId={channelId} userId={userId} ruleSystem={state.ruleSystem} revision={revision} onChanged={refreshCampaign} />}
+      {state.characterBindingsEnabled && state.myRole !== 'AUDIENCE' && <CampaignCharacterGovernance key={channelId} channelId={channelId} userId={userId} ruleSystem={state.ruleSystem} hostId={state.host?.id ?? null} revision={revision} onChanged={refreshCampaign} />}
     </>}
     {state && panel === 'APPLICATIONS' && <>
       <h3>入团申请</h3>
@@ -106,7 +106,7 @@ export function CampaignPanel({ channelId, channelName, userId, panel, revision,
         {!!available.length && <><Field label="邀请服务器成员成为玩家"><select value={inviteId} onChange={event => setInviteId(event.target.value)}><option value="">选择成员</option>{available.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field><button className="button subtle" disabled={pending || !inviteId} onClick={async () => { if (await act('PUT', `/players/${inviteId}`, { action: 'INVITE' })) setInviteId('') }}>发送玩家邀请</button></>}
       </>}
     </>}
-    {panel === 'CAMPAIGN' && state?.playSessionsEnabled && state.myRole !== 'AUDIENCE' && <CampaignPlaySessions key={channelId} channelId={channelId} userId={userId} started={state.started} canManage={state.canManage} revision={revision}
+    {panel === 'CAMPAIGN' && state?.playSessionsEnabled && state.myRole !== 'AUDIENCE' && <CampaignPlaySessions key={channelId} channelId={channelId} userId={userId} started={state.started} canManage={state.canManage} isHost={state.myRole === 'HOST'} revision={revision}
       ruleSystem={state.ruleSystem} onEditCard={onEditCard} />}
     {state && panel === 'ANNOUNCEMENTS' && <>
       <div className="campaign-heading"><h3>跑团公告</h3>{state.canManage && <button className="button subtle" onClick={() => setNotice(true)}>发布公告</button>}</div>
