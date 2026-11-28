@@ -133,12 +133,9 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
       {current.description && <details><summary>职业介绍{current.variant ? ` · ${current.variant}` : ''}</summary><p>{current.description}</p></details>}
     </div> : unavailablePreset ? <div className="coc-career-template"><strong>{values.occupation || '已保存职业'}</strong><p>{values.occupation_skills}</p></div> : null}
 
-    <div className="coc-career-budget">
-      <span>职业技能点总额</span><output>{budget ?? '—'}</output>
-    </div>
     {unavailablePreset && !catalog.error && <p className="coc-career-muted" role="status">职业资料恢复后将自动显示公式。</p>}
     {formulaIncomplete && <p className="coc-career-muted" role="status">请补全公式中的属性和非负整数倍率。</p>}
     {!formulaIncomplete && !unavailablePreset && (current || custom) && budget === undefined &&
-      <p className="coc-career-muted" role="status">填写公式所需的属性后，显示职业点数总额。</p>}
+      <p className="coc-career-muted" role="status">请填写公式所需的属性。</p>}
   </section>
 }

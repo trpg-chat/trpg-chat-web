@@ -20,8 +20,6 @@
 .coc-career-expression { padding-inline-start: 6px; font-size: 12px; overflow-wrap: anywhere; }
 .coc-career-load-error { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted-foreground); }
 .coc-career-load-error button { flex: none; padding: 5px 8px; border: 1px solid var(--border); background: transparent; border-radius: 5px; }
-.coc-career-budget { display: grid; gap: 5px; font-size: 13px; }
-.coc-career-budget output { display: block; min-height: 36px; font-size: 20px; font-weight: 650; line-height: 36px; }
 @media (max-width: 580px) {
   .coc-career-term { grid-template-columns: 10px minmax(65px, 1fr) 10px minmax(45px, .6fr) auto; gap: 4px; }
 }
