@@ -6,7 +6,7 @@ import { calculateCocDerivedValues, cocCharacterSheet, cocPortraitMaxLength } fr
 import { cocSkillTotal, customSkillsField, interestBudgetField, occupationPresetField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
 import { useCocOccupations } from './cocOccupationCache'
 import { cocOccupationAttributeChoices, cocOccupationAttributeField, cocOccupationFormulaAttributes, cocOccupationFormulaField, findCocOccupation, readCocOccupationFormula } from './cocOccupationLibrary'
-import { cocSkillPartsField, cocSkillRows, getCocSkillBase, isCocRifleRow, preferredCocRifleKey, readCocSkillPoints, readRecordedCocSkillParts, rifleName, writeCocSkillPoints } from './cocSkillPoints'
+import { cocSkillPartsField, cocSkillRows, getCocSkillBase, cocProficiencies, isCocRifleRow, readCocSkillPoints, readRecordedCocSkillParts, rifleName, writeCocSkillPoints } from './cocSkillPoints'
 import { isCocCareerSkill } from './CocSkillTable'
 import type { SheetSection, SheetValues } from './characterSheetTypes'
 import { ErrorText } from './ui'
@@ -109,16 +109,18 @@ export function CocCharacterReader({ card, collapsible = false, actions, heading
   const totals = writeCocSkillPoints(data, points, false)
   const derived = calculateCocDerivedValues(totals)
   const recorded = readRecordedCocSkillParts(data[cocSkillPartsField])
-  const rifle = preferredCocRifleKey(data, points)
+  const groupsBySkill = cocProficiencies(data, points)
   const skills = cocSkillRows.flatMap(row => {
-    if (isCocRifleRow(row, data) && rifle !== row.key) return []
+    const proficiency = groupsBySkill.get(row.key)
+    if (proficiency && proficiency.source !== row.key) return []
+    const fixed = proficiency?.fixed && cocSkillRows.find(skill => skill.key === proficiency.fixed)
     const specialty = row.specialty ? data[row.specialty]?.trim() : ''
     const total = Number(totals[row.key])
     if (!Number.isSafeInteger(total) || total < 0) return []
     const [job, growth] = points.parts[row.key]
     const unknownBreakdown = !Object.hasOwn(recorded, row.key) && (job > 0 || growth > 0)
     const career = isCocCareerSkill(row, occupation, data) || !unknownBreakdown && job > 0
-    return [{ key: row.key, label: row.key === rifle ? `射击：${rifleName}` : specialty ? `${row.label}：${specialty}` : row.specialty ? row.workbookLabel.replace(/[:：]$/, '') : row.label,
+    return [{ key: row.key, label: fixed ? fixed.label : isCocRifleRow(row, data) ? `射击：${rifleName}` : specialty ? `${row.label}：${specialty}` : row.specialty ? row.workbookLabel.replace(/[:：]$/, '') : row.label,
       career, base: points.bases[row.key] ?? getCocSkillBase(row, data), job: unknownBreakdown ? undefined : job,
       interest: points.interest[row.key] ?? 0, growth: unknownBreakdown ? undefined : growth, total }]
   })

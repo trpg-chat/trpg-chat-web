@@ -1,4 +1,5 @@
 import rules from './cocSpecialtyRules.json'
+import aliases from './cocSpecialtyAliases.json'
 import hints from './cocOccupationSpecialtyHints.json'
 
 const languages = ['汉语', '英语', '法语', '德语', '日语', '拉丁语', '希伯来语', '梵语']
@@ -6,6 +7,20 @@ export const specialtyGroup = (key: string) => key.replace(/_(two|three)$/, '')
 const normalized = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
 const catalog: Record<string, { name: string; base: number; aliases: string[] }[]> = rules
 const hintNames: Record<string, Record<string, string[]>> = hints
+const translations: Record<string, Record<string, string[]>> = aliases
+const namesByGroup = new Map<string, Map<string, string>>()
+for (const [group, entries] of Object.entries(translations)) {
+  const names = new Map<string, string>()
+  for (const [name, alternatives] of Object.entries(entries)) {
+    for (const alias of [name, ...alternatives]) names.set(normalized(alias), name)
+  }
+  namesByGroup.set(group, names)
+}
+
+export function canonicalSpecialty(key: string, name: string) {
+  const group = key === 'language_own' ? 'language_other' : specialtyGroup(key)
+  return specialtyRule(key, name)?.name ?? namesByGroup.get(group)?.get(normalized(name)) ?? name.trim()
+}
 
 export function specialtyRule(key: string, name: string) {
   const reading = normalized(name)
@@ -13,7 +28,7 @@ export function specialtyRule(key: string, name: string) {
 }
 
 export function specialtyIdentity(key: string, name: string) {
-  return normalized(specialtyRule(key, name)?.name ?? name)
+  return normalized(canonicalSpecialty(key, name))
 }
 
 // Suggestions for the workbook's free-text specialty slots. Skill totals are stored separately.
@@ -45,8 +60,14 @@ export function cocSpecialtyOptions(skillKey: string, occupationHint?: string): 
   return preferred ? [preferred, ...options.filter(option => option !== preferred)] : options
 }
 
-export function searchCocSpecialties(key: string, query: string, hint?: string) {
+export function matchesSpecialtySearch(key: string, value: string, query: string) {
+  const group = key === 'language_own' ? 'language_other' : specialtyGroup(key)
+  const name = canonicalSpecialty(key, value)
   const search = normalized(query)
-  return cocSpecialtyOptions(key, hint).filter(name => normalized(name).includes(search) ||
-    specialtyRule(key, name)?.aliases.some(alias => normalized(alias).includes(search)))
+  return [name, ...specialtyRule(key, name)?.aliases ?? [], ...translations[group]?.[name] ?? []]
+    .some(alias => normalized(alias).includes(search))
+}
+
+export function searchCocSpecialties(key: string, query: string, hint?: string) {
+  return cocSpecialtyOptions(key, hint).filter(name => matchesSpecialtySearch(key, name, query))
 }

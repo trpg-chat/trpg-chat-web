@@ -5,9 +5,9 @@ import { CocLongTextField } from './CocCardDetails'
 import { CocTutorialButton } from './CocCharacterTutorial'
 import type { DrawerDraftControl } from './CharacterCardDraft'
 import { cocOccupationLabelsMatch, getCocOccupationChoiceGroups, getCocOccupationSkillStatus, getCocOccupationSpecialtyHint, type CocOccupationTemplate } from './cocOccupationLibrary'
-import { careerChoicesField, cocFirearmSlots, cocSkillPointLimit, cocSkillRows, eraAllowsSkill, getCocSkillBase, getCocSkillTotal, getCocSkillTotalLimit, hasSkillInvestment, readCocCareerChoices, readCocSkillPoints, rifleName } from './cocSkillPoints'
+import { careerChoicesField, cocSkillSlots, proficiencyId, type CocProficiencies, cocSkillPointLimit, cocSkillRows, eraAllowsSkill, getCocSkillBase, getCocSkillTotal, getCocSkillTotalLimit, hasSkillInvestment, readCocCareerChoices, readCocSkillPoints, rifleName } from './cocSkillPoints'
 import type { SheetValues } from './characterSheetTypes'
-import { searchCocSpecialties, specialtyRule } from './cocSpecialties'
+import { canonicalSpecialty, matchesSpecialtySearch, searchCocSpecialties } from './cocSpecialties'
 
 type Points = ReturnType<typeof readCocSkillPoints>
 type Skill = typeof cocSkillRows[number]
@@ -28,7 +28,7 @@ export function isCocCareerSkill(row: Skill, occupation: CocOccupationTemplate |
     Boolean(occupation && skillStatus(row, occupation) === 'fixed')
 }
 
-export function CocSkillTable({ values, previous, occupation, points, setPoints, updateValue, drafts, setDrafts, jobSpent, budget, interestSpent, interestBudget, historicalBudget, choiceText, onDraftText, drawerDraft, rifle }: {
+export function CocSkillTable({ values, previous, occupation, points, setPoints, updateValue, drafts, setDrafts, jobSpent, budget, interestSpent, interestBudget, historicalBudget, choiceText, onDraftText, drawerDraft, proficiencies }: {
   values: SheetValues
   previous?: SheetValues
   occupation?: CocOccupationTemplate
@@ -45,25 +45,37 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
   choiceText?: SheetValues
   onDraftText?: (field: string, text?: string) => void
   drawerDraft?: DrawerDraftControl
-  rifle?: string
+  proficiencies: CocProficiencies
 }) {
   const [filter, setFilter] = useState('')
-  const [firearmError, setFirearmError] = useState('')
+  const [specialtyError, setSpecialtyError] = useState('')
   const choices = readCocCareerChoices(values)
   const selectedKeys = new Set(Object.values(choices).flat())
   const groups = occupation ? getCocOccupationChoiceGroups(occupation) : []
   const rows = cocSkillRows.filter(row => !row.legacy &&
     (eraAllowsSkill(row.key, values.era) || hasSkillInvestment(row.key, points) || selectedKeys.has(row.key)))
-  const slots = cocFirearmSlots(values, points, rifle)
+  const slots = cocSkillSlots(values, points, proficiencies)
   const occupiedByHistory = new Set(slots.filter(slot => slot.frozen || slot.source !== slot.key).map(slot => slot.key))
   const careerKeys = new Set(rows.filter(row => isCocCareerSkill(row, occupation, values)).map(row => row.key))
   const search = filter.trim().toLowerCase()
-  const rifleSearch = search && searchCocSpecialties('firearms_other', search).includes(rifleName)
+  const used = new Map<string, string>()
+  for (const row of rows) {
+    const id = proficiencyId(row.key, row.specialty ? values[row.specialty] ?? '' : '')
+    if (id) used.set(id, row.key)
+  }
+  if (proficiencies.has('firearms_rifle_shotgun')) used.set(proficiencyId('firearms_other', rifleName)!, 'firearms_rifle_shotgun')
   const visible = rows.filter(row => {
+    if ([row.label, row.workbookLabel].some(label => label.toLowerCase().includes(search))) return true
     const slot = slots.find(slot => slot.key === row.key)
-    if (slot && rifleSearch && (slot.rifle || !rifle && !slot.frozen)) return true
-    return [row.label, row.workbookLabel, !slot?.frozen && row.specialty ? values[row.specialty] : '']
-      .some(value => value?.toLowerCase().includes(search))
+    if (!slot || slot.frozen) return false
+    if (!row.specialty) {
+      const fixed = row.key === 'fighting_brawl' ? ['fighting_other', '斗殴'] : ['firearms_other', '手枪']
+      return matchesSpecialtySearch(fixed[0], fixed[1], search)
+    }
+    const current = slot.rifle ? rifleName : values[row.specialty] ?? ''
+    if (current && matchesSpecialtySearch(row.key, current, search)) return true
+    return !slot.locked && searchCocSpecialties(row.key, search, occupation && getCocOccupationSpecialtyHint(occupation, row.workbookLabel))
+      .some(name => !used.has(proficiencyId(row.key, name)!))
   })
     .sort((a, b) => Number(careerKeys.has(b.key)) - Number(careerKeys.has(a.key)))
 
@@ -76,15 +88,16 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
   function setSpecialty(row: Skill, name: string) {
     if (!row.specialty) return
     const slot = slots.find(entry => entry.key === row.key)
-    if (slot && specialtyRule(row.key, name)?.name === rifleName) {
-      if (slot.rifle) return
-      if (rifle) {
-        setFirearmError('这张卡已记录步枪 / 霰弹枪，两者共用同一项射击专长。')
-        return
-      }
-      name = rifleName
+    const id = proficiencyId(row.key, name)
+    const oldId = proficiencyId(row.key, values[row.specialty] ?? '')
+    if (id && id !== oldId && used.has(id)) {
+      if (slot?.rifle && id === proficiencyId('firearms_other', rifleName)) return
+      const canonical = canonicalSpecialty(row.key, name)
+      setSpecialtyError(canonical === rifleName ? '这张卡已记录步枪 / 霰弹枪，两者共用同一项射击专长。' : `这张卡已记录「${canonical}」，请在已有技能栏分配点数。`)
+      return
     }
-    setFirearmError('')
+    if (id !== oldId) name = canonicalSpecialty(row.key, name)
+    setSpecialtyError('')
     updateValue(row.specialty, name)
   }
 
@@ -156,7 +169,7 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
         })}
       </div>}
     </details>}
-    {firearmError && <p role="status">{firearmError}</p>}
+    {specialtyError && <p role="status">{specialtyError}</p>}
     <div className="coc-skill-scroll" tabIndex={0} role="region" aria-label="可滚动的技能列表">
       <table className="coc-skill-table">
         <thead><tr><th scope="col">技能</th><th scope="col">基础</th><th scope="col">职业</th><th scope="col">兴趣</th><th scope="col">成长</th><th scope="col">全值</th><th scope="col">半值</th><th scope="col">五分之一</th></tr></thead>
@@ -184,7 +197,7 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
               {!eraAllowed && <small>当前时代仅保留已有分配</small>}
               {creditRange && <span className="coc-skill-limit">职业范围 {creditRange.join('–')}%，职业点至少 {creditRange[0]}</span>}
               {row.specialty && <div className="coc-skill-specialty">
-                <CocEditableChoice label={`${specialtyLabel}专长`} maxLength={80} disabled={frozen || Boolean(slot?.keepRifle && previous)}
+                <CocEditableChoice label={`${specialtyLabel}专长`} maxLength={80} disabled={frozen || Boolean(slot?.locked && previous)}
                   placeholder={frozen ? '旧卡已占用此栏' : hint || '选择或输入'}
                   value={frozen ? '' : slot?.rifle ? rifleName : values[row.specialty] ?? ''} selectedId={slot?.rifle ? rifleName : values[row.specialty]}
                   draftText={choiceText?.[row.specialty]} onDraftText={onDraftText && (text => onDraftText(row.specialty!, text))}

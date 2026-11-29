@@ -11,7 +11,7 @@ const result = await build({
   bundle: true, format: 'esm', write: false,
 })
 const { cocSpecialtyOptions, cocSkillRows, getCocSkillBase, readCocSkillPoints, writeCocSkillPoints, cocSkillValidationError,
-  preferredCocRifleKey, cocAllocatedSkillPoints, cocFirearmSlots, searchCocSpecialties } = await import(
+  preferredCocRifleKey, cocAllocatedSkillPoints, cocFirearmSlots, cocProficiencies, cocSkillSlots, searchCocSpecialties } = await import(
   `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`
 )
 
@@ -190,4 +190,68 @@ test('occupation hints prioritize known suggestions without altering the shared 
   assert.equal(cocSpecialtyOptions('art_craft', '摄影')[0], '摄影')
   assert.deepEqual(cocSpecialtyOptions('art_craft', '自定义提示'), cocSpecialtyOptions('art_craft'))
   assert.equal(cocSpecialtyOptions('science')[0], '数学')
+})
+
+test('the same canonical specialty is searchable across slots and counts once on historical cards', () => {
+  for (const [group, name, alias, official] of [
+    ['fighting_other', '斧', 'ＡＸＥ', 15], ['firearms_other', '机枪', 'machine gun', 10],
+    ['science', '物理学', 'physics', 1], ['art_craft', '摄影', '攝影', 5], ['language_other', '英语', 'English', 1],
+  ]) {
+    const second = group + '_two', third = group + '_three'
+    const data = { [group + '_specialty']: name, [group]: ' 81 ', [second + '_specialty']: alias, [second]: String(official + 9),
+      coc_skill_parts: JSON.stringify({ [group]: [0, 0], [second]: [3, 2] }),
+      coc_interest_allocations: JSON.stringify({ [group]: 0, [second]: 4 }) }
+    const points = readCocSkillPoints(data)
+    assert.ok(searchCocSpecialties(third, alias).includes(name))
+    assert.equal(getCocSkillBase(skill(second), data), official)
+    assert.equal(cocProficiencies(data, points).get(group).source, second)
+    assert.deepEqual(cocAllocatedSkillPoints(data, points), { occupation: 3, interest: 4 })
+    const slots = cocSkillSlots(data, points)
+    assert.equal(slots.find(row => row.key === group).frozen, true)
+    assert.equal(slots.find(row => row.key === second).locked, true)
+    assert.equal(slots.find(row => row.key === third).frozen, false)
+    assert.match(cocSkillValidationError(data, points), /相同/)
+    points.interest[second] = 6
+    assert.equal(cocSkillValidationError(data, points, undefined, data), undefined)
+    const saved = writeCocSkillPoints(data, points)
+    assert.equal(saved[second], String(official + 11))
+    assert.equal(saved[group], ' 81 ')
+    assert.deepEqual(JSON.parse(saved.coc_skill_parts)[group], [0, 0])
+    assert.equal(JSON.parse(saved.coc_interest_allocations)[group], 0)
+    assert.deepEqual(save(saved), saved)
+    points.parts[second] = [0, 0]
+    delete points.interest[second]
+    assert.match(cocSkillValidationError(data, points, undefined, data), /有效记录/)
+  }
+})
+
+test('fixed fighting and handgun rows can read a legacy slot while preserving its history and base', () => {
+  for (const [key, slot, name, base] of [
+    ['fighting_brawl', 'fighting_other_three', 'Brawling', 25], ['firearms_handgun', 'firearms_other_two', '手槍', 20],
+  ]) {
+    const data = { [key]: ' ' + base + ' ', [slot + '_specialty']: name, [slot]: '51' }
+    const points = readCocSkillPoints(data)
+    const layout = cocSkillSlots(data, points)
+    assert.equal(layout.find(row => row.key === key).source, slot)
+    assert.equal(layout.find(row => row.key === slot).frozen, true)
+    assert.match(cocSkillValidationError(data, points), /固定技能栏/)
+    points.interest[slot] = 1
+    assert.equal(cocSkillValidationError(data, points, undefined, data), undefined)
+    const saved = writeCocSkillPoints(data, points)
+    assert.equal(saved[key], data[key])
+    assert.equal(saved[slot], '52')
+    assert.equal(cocAllocatedSkillPoints(saved, readCocSkillPoints(saved)).interest, 1)
+  }
+})
+
+test('same spellings in different departments and related occupational options remain independent', () => {
+  const card = { edu: '75', language_own_name: 'English', language_other_specialty: '英语', lore_specialty: 'xyz',
+    science_specialty: 'xyz', pilot_specialty: '船艇', art_craft_specialty: '写作', art_craft_two_specialty: '文学' }
+  assert.equal(cocSkillValidationError(card, readCocSkillPoints(card)), undefined)
+  assert.deepEqual(searchCocSpecialties('pilot', '飛機'), ['飞行器'])
+  assert.deepEqual(searchCocSpecialties('survival', 'sea'), ['海上'])
+  assert.deepEqual(searchCocSpecialties('lore', 'folklore'), ['民间传说'])
+  assert.deepEqual(searchCocSpecialties('language_own', '英語'), ['英语'])
+  const custom = { ...card, science_three_specialty: 'Ｘ Y Z' }
+  assert.match(cocSkillValidationError(custom, readCocSkillPoints(custom)), /相同/)
 })

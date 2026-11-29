@@ -153,7 +153,7 @@ export function readCocSkillPoints(values: SheetValues, savedData?: SheetValues)
   const state = { parts, bases, interest }
   const credit = parts.credit_rating[1]
   if (!storedParts.credit_rating && credit && /^\d{1,16}$/.test(source.occupation_points?.trim() ?? '')) {
-    // Older cards put occupation points directly in credit. Count an overlapping rifle proficiency once.
+    // Older cards put occupation points directly in credit. Each proficiency counts once.
     const budget = Number(source.occupation_points)
     if (Number.isSafeInteger(budget) && credit + cocAllocatedSkillPoints(source, state).occupation <= budget) {
       parts.credit_rating = [credit, 0]
@@ -181,54 +181,96 @@ export function getCocSkillTotal(row: CocSkillRow, values: SheetValues, points: 
   return base + job + growth + interest
 }
 
+const fixedSpecialties: Record<string, [string, string]> = {
+  fighting_brawl: ['fighting_other', '斗殴'],
+  firearms_handgun: ['firearms_other', '手枪'],
+  [rifleKey]: ['firearms_other', rifleName],
+}
+
+export function proficiencyId(key: string, name: string) {
+  const [group, label] = fixedSpecialties[key] ?? [specialtyGroup(key), name]
+  return label.trim() ? group + ':' + specialtyIdentity(group, label) : undefined
+}
+
+export interface CocProficiency {
+  keys: string[]
+  source: string
+  fixed?: string
+}
+export type CocProficiencies = Map<string, CocProficiency>
+
+/** Each member points to the same record, including the stable display key for fixed skills. */
+export function cocProficiencies(values: SheetValues, points: CocSkillPoints): CocProficiencies {
+  const recorded = readRecordedCocSkillParts(values[cocSkillPartsField])
+  const bases = numbers(values[cocSkillBasesField])
+  const groups = new Map<string, CocProficiency & { rank: number; total: number }>()
+  const byKey: CocProficiencies = new Map()
+  for (const row of cocSkillRows) {
+    const key = row.key
+    if (!row.specialty && !fixedSpecialties[key]) continue
+    if (key === rifleKey && entered(values[key]) === undefined && !hasSkillInvestment(key, points)) continue
+    const id = proficiencyId(key, row.specialty ? values[row.specialty] ?? '' : '')
+    if (!id) continue
+    const total = getCocSkillTotal(row, values, points)
+    const raw = entered(values[key])
+    const allocated = points.parts[key]?.[0] > 0 || points.interest[key] > 0 || bases[key] !== undefined
+      || Boolean(recorded[key]?.some(Boolean)) || (total !== raw && hasSkillInvestment(key, points))
+    const valid = nonnegative(total) && !(values[key]?.trim() && raw === undefined)
+    const score = valid ? total : -1
+    const rank = !valid ? -1 : allocated ? 2 : total !== getCocSkillBase(row, values) ? 1 : 0
+    const group = groups.get(id) ?? { keys: [] as string[], source: key, rank, total: score, fixed: undefined }
+    group.keys.push(key)
+    if (fixedSpecialties[key]) group.fixed = key
+    if (rank > group.rank || rank === group.rank && (score > group.total || score === group.total && key === group.fixed)) {
+      Object.assign(group, { source: key, rank, total: score })
+    }
+    groups.set(id, group)
+    byKey.set(key, group)
+  }
+  return byKey
+}
+
 export function isCocRifleRow(row: CocSkillRow, values: SheetValues) {
   return row.key === rifleKey || Boolean(row.specialty && specialtyRule(row.key, values[row.specialty] ?? '')?.name === rifleName)
 }
 
-/** Older cards can store a single rifle proficiency under both a fixed field and a specialty slot. */
 export function preferredCocRifleKey(values: SheetValues, points: CocSkillPoints) {
-  const recorded = readRecordedCocSkillParts(values[cocSkillPartsField])
-  const bases = numbers(values[cocSkillBasesField])
-  let winner: string | undefined, bestRank = -1, bestTotal = -1
-  for (const row of cocSkillRows) {
-    if (!isCocRifleRow(row, values)) continue
-    const key = row.key
-    if (key === rifleKey && entered(values[key]) === undefined && !hasSkillInvestment(key, points)) continue
-    const [job] = points.parts[key] ?? [0, 0]
-    const total = getCocSkillTotal(row, values, points)
-    const recordedAllocation = job > 0 || points.interest[key] > 0 || bases[key] !== undefined
-      || Boolean(recorded[key]?.some(Boolean)) || (total !== entered(values[key]) && hasSkillInvestment(key, points))
-    const rank = recordedAllocation ? 2 : total !== 25 ? 1 : 0
-    if (rank > bestRank || rank === bestRank && (total > bestTotal || total === bestTotal && key === rifleKey)) {
-      winner = key
-      bestRank = rank
-      bestTotal = total
-    }
-  }
-  return winner
+  const groups = cocProficiencies(values, points)
+  const slot = firearmSlots.find(row => isCocRifleRow(row, values))
+  return groups.get(rifleKey)?.source ?? (slot && groups.get(slot.key)?.source)
 }
 
-/** Keep the three workbook selectors. A saved fixed rifle can borrow an empty slot for display. */
-export function cocFirearmSlots(values: SheetValues, points: CocSkillPoints, rifle = preferredCocRifleKey(values, points)) {
-  const aliases = firearmSlots.filter(row => isCocRifleRow(row, values))
+/** A historical fixed rifle may borrow an unused selector when it has no named slot. */
+export function cocSkillSlots(values: SheetValues, points: CocSkillPoints, groups = cocProficiencies(values, points)) {
   const choices = Object.values(readCocCareerChoices(values)).flat()
+  const fixedRifle = groups.get(rifleKey)
+  const rifle = fixedRifle ?? groups.get(firearmSlots.find(row => isCocRifleRow(row, values))?.key ?? '')
   const unused = (row: CocSkillRow) => !values[row.specialty!]?.trim() && (!values[row.key] || entered(values[row.key]) === 0)
     && !hasSkillInvestment(row.key, points) && !choices.includes(row.key)
-  const shown = aliases.find(row => row.key === rifle) ?? aliases[0] ?? (rifle === rifleKey ? firearmSlots.find(unused) : undefined)
-  const duplicate = aliases.length + Number(entered(values[rifleKey]) !== undefined || hasSkillInvestment(rifleKey, points)) > 1
-  return firearmSlots.map(row => ({
-    key: row.key,
-    rifle: row === shown,
-    source: row === shown && rifle ? rifle : row.key,
-    frozen: row !== shown && aliases.includes(row),
-    keepRifle: row === shown && duplicate,
-  }))
+  const rifleSlot = rifle && (rifle.source !== rifleKey ? rifle.source : rifle.keys.find(key => key !== rifleKey) ?? firearmSlots.find(unused)?.key)
+  return cocSkillRows.filter(row => !row.legacy && (row.specialty || fixedSpecialties[row.key])).map(row => {
+    const group = groups.get(row.key)
+    const isRifle = row.key === rifleSlot
+    const shown = isRifle || row.key === (group?.fixed ?? group?.source)
+    const source = isRifle ? rifle!.source : group && shown ? group.source : row.key
+    return {
+      key: row.key, source, rifle: isRifle,
+      frozen: Boolean(group && !shown),
+      locked: isRifle ? rifle!.keys.length > 1 : Boolean(group && group.keys.length > 1),
+      keepRifle: Boolean(isRifle && rifle!.keys.length > 1),
+    }
+  })
 }
 
-export function cocAllocatedSkillPoints(values: SheetValues, points: CocSkillPoints, rifle = preferredCocRifleKey(values, points)) {
+export function cocFirearmSlots(values: SheetValues, points: CocSkillPoints) {
+  return cocSkillSlots(values, points).filter(slot => specialtyGroup(slot.key) === 'firearms_other')
+}
+
+export function cocAllocatedSkillPoints(values: SheetValues, points: CocSkillPoints, groups = cocProficiencies(values, points)) {
   let occupation = 0, interest = 0
   for (const row of cocSkillRows) {
-    if (isCocRifleRow(row, values) && rifle !== row.key) continue
+    const group = groups.get(row.key)
+    if (group && group.source !== row.key) continue
     occupation += points.parts[row.key]?.[0] ?? 0
     interest += points.interest[row.key] ?? 0
   }
@@ -240,10 +282,18 @@ export function cocSkillValidationError(values: SheetValues, points: CocSkillPoi
   const choices = readCocCareerChoices(values)
   const groups = occupation && getCocOccupationChoiceGroups(occupation)
   const priorChoices = previous ? readCocCareerChoices(previous) : {}
-  const rifle = preferredCocRifleKey(values, points)
-  const savedRifle = previous && before && preferredCocRifleKey(previous, before)
-  const hadCopies = previous && before && cocFirearmSlots(previous, before, savedRifle).some(slot => slot.keepRifle)
-  if (hadCopies && rifle !== savedRifle) return '本次点数调整会改变旧卡用于步枪检定的记录，请调整步枪点数'
+  const historical = previous && before ? cocProficiencies(previous, before) : undefined
+  const oldCopies = [...new Set(historical?.values())].filter(group => group.keys.length > 1)
+  if (oldCopies.length) {
+    const proposed = writeCocSkillPoints(values, points, false, historical)
+    const saved = cocProficiencies(proposed, readCocSkillPoints(proposed))
+    for (const old of oldCopies) {
+      const group = saved.get(old.source)
+      if (!group || group.source !== old.source || group.keys.length !== old.keys.length || old.keys.some(key => !group.keys.includes(key))) {
+        return '本次修改会改变旧卡用于检定的专长记录，请保留原专长和有效记录'
+      }
+    }
+  }
   const seen = new Map<string, { label: string; unchanged: boolean }>()
   for (const row of cocSkillRows) {
     const key = row.key
@@ -270,16 +320,21 @@ export function cocSkillValidationError(values: SheetValues, points: CocSkillPoi
       if ((hasSkillInvestment(key, points) || selected.length) && !unchanged) return `请填写「${row.workbookLabel}」的专长名称`
       continue
     }
-    const id = group + ':' + specialtyIdentity(group, name)
-    if (!unchanged && ((group === 'fighting_other' && ['斗殴', '鬥毆', 'brawl', 'brawling'].includes(specialtyIdentity(group, name))) ||
+    const id = proficiencyId(key, name)!
+    const old = historical?.get(key)
+    const wasDuplicate = Boolean(old && old.keys.length > 1)
+    const activeCopy = wasDuplicate && old?.source === key && sameName
+    if (wasDuplicate && !activeCopy && !unchanged) return '旧卡中重复专长的历史记录须保留原值'
+
+    if (!activeCopy && !unchanged && ((group === 'fighting_other' && ['斗殴', '鬥毆', 'brawl', 'brawling'].includes(specialtyIdentity(group, name))) ||
       (group === 'firearms_other' && ['手枪', '手槍', 'handgun', 'pistol'].includes(specialtyIdentity(group, name))))) {
       return `「${name}」已有固定技能栏，请使用该栏分配点数`
     }
-    const allowDuplicate = unchanged || Boolean(hadCopies && rifle === key && sameName)
+    const allowDuplicate = unchanged || activeCopy
     const prior = seen.get(id)
     if (prior && !(allowDuplicate && prior.unchanged)) return `「${prior.label}」与「${row.workbookLabel}」使用了相同的专长「${name}」`
     seen.set(id, { label: row.workbookLabel, unchanged: allowDuplicate })
-    if (hadCopies && key !== rifle && isCocRifleRow(row, values)) continue
+    if (wasDuplicate && key !== old?.source) continue
     if (!occupation || !row.specialty || (!points.parts[key]?.[0] && !selected.length)) continue
     if (unchanged && previous?.coc_occupation_preset === values.coc_occupation_preset) continue
     const hint = getCocOccupationSpecialtyHint(occupation, row.workbookLabel)
@@ -292,20 +347,21 @@ export function cocSkillValidationError(values: SheetValues, points: CocSkillPoi
 }
 
 /** Write stable final totals for linked checks alongside compact authoring metadata. */
-export function writeCocSkillPoints(values: SheetValues, state: CocSkillPoints, validate = true, rifle = preferredCocRifleKey(values, state)): SheetValues {
+export function writeCocSkillPoints(values: SheetValues, state: CocSkillPoints, validate = true, groups = cocProficiencies(values, state)): SheetValues {
   const next = { ...values }
-  const parts: Record<string, [number, number]> = {}
-  const bases: Record<string, number> = {}
-  const interest: Record<string, number> = {}
-  const recorded = readRecordedCocSkillParts(values[cocSkillPartsField])
-  const originalBases = numbers(values[cocSkillBasesField])
-  const originalInterest = numbers(values[interestField])
+  const parts: Record<string, unknown> = {}
+  const bases: Record<string, unknown> = {}
+  const interest: Record<string, unknown> = {}
+  const recorded = object(values[cocSkillPartsField])
+  const originalBases = object(values[cocSkillBasesField])
+  const originalInterest = object(values[interestField])
   for (const skill of cocSkillRows) {
     const key = skill.key
-    if (isCocRifleRow(skill, values) && key !== rifle) {
-      if (recorded[key]) parts[key] = recorded[key]
-      if (originalBases[key] !== undefined) bases[key] = originalBases[key]
-      if (originalInterest[key] !== undefined) interest[key] = originalInterest[key]
+    const group = groups.get(key)
+    if (group && key !== group.source) {
+      if (Object.hasOwn(recorded, key)) parts[key] = recorded[key]
+      if (Object.hasOwn(originalBases, key)) bases[key] = originalBases[key]
+      if (Object.hasOwn(originalInterest, key)) interest[key] = originalInterest[key]
       continue
     }
     const [occupation, growth] = state.parts[key] ?? [0, 0]
@@ -320,7 +376,7 @@ export function writeCocSkillPoints(values: SheetValues, state: CocSkillPoints, 
     const total = getCocSkillTotal(skill, values, state)
     if (validate && total > cocSkillPointLimit) throw new Error(`「${skill.label}」的技能全值不能超过 ${cocSkillPointLimit}%`)
     // Keep a manual legacy proficiency distinguishable from recorded allocations on later reads.
-    const manual = (skill.legacy || skill.specialty) && total === entered(values[key]) && !recorded[key]
+    const manual = (skill.legacy || skill.specialty || group && group.keys.length > 1) && total === entered(values[key]) && !recorded[key]
       && !occupation && originalBases[key] === undefined && personal === (originalInterest[key] ?? 0)
     if (!manual && (occupation || growth)) parts[key] = [occupation, growth]
     if (!manual && state.bases[key] !== undefined) bases[key] = base
