@@ -1,9 +1,11 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { api } from './api'
+import { useCharacterCardDraft, type DraftSession, type DrawerDraft } from './CharacterCardDraft'
 import type { SheetField, SheetValues } from './characterSheetTypes'
 import { CocAttributeRadar } from './CocAttributeRadar'
 import { CocCardDetails, CocLongTextField, CocPortraitField } from './CocCardDetails'
 import { CocCareerEditor } from './CocCareerEditor'
+import { CocTutorialButton } from './CocCharacterTutorial'
 import { CocSkillTable, isCocCareerSkill } from './CocSkillTable'
 import { skillFromDraft, type CocSkillDraft } from './CocCustomSkillEditor'
 import { CocCharacterReader, CocShareControls } from './SharedCocCharacter'
@@ -12,7 +14,7 @@ import { calculateCocDerivedValues, cocCharacterSheet } from './cocCharacterShee
 import { cocSkillTotal, customSkillsField, interestBudgetField, occupationPresetField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
 import { useCocOccupations } from './cocOccupationCache'
 import { calculateCocOccupationPoints, customCocOccupationPoints, findCocOccupation, hasIncompleteCocOccupationFormula } from './cocOccupationLibrary'
-import { cocSkillRows, readCocSkillPoints, writeCocSkillPoints } from './cocSkillPoints'
+import { cocSkillPointLimit, cocSkillRows, getCocSkillTotalLimit, readCocSkillPoints, writeCocSkillPoints } from './cocSkillPoints'
 import type { PersonalCard } from './PersonalCharacters'
 import { ActionForm, Field, formValue } from './ui'
 import './CocCardEditor.css'
@@ -34,12 +36,25 @@ function initialValues(card?: PersonalCard): SheetValues {
   return values
 }
 
-export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (card: PersonalCard) => void }) {
-  const [values, setValues] = useState(() => initialValues(card))
-  const [initialPoints] = useState(() => readCocSkillPoints(values, card?.data))
+export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; saved: (card: PersonalCard) => void; draft?: DraftSession }) {
+  const initial = draft?.initial?.content
+  const [name, setName] = useState(() => card?.name ?? initial?.name ?? '')
+  const [values, setValues] = useState(() => initial?.values ?? initialValues(card))
+  const [initialPoints] = useState(() => initial?.coc?.points ?? readCocSkillPoints(values, card?.data))
   const [points, setPoints] = useState(initialPoints)
-  const [drafts, setDrafts] = useState<CocSkillDraft[]>(() => readCocCustomSkills(card?.data[customSkillsField]))
-  const [tab, setTab] = useState(0)
+  const [drafts, setDrafts] = useState<CocSkillDraft[]>(() => initial?.coc?.skills ?? readCocCustomSkills(card?.data[customSkillsField]))
+  const [choiceText, setChoiceText] = useState<SheetValues>(() => initial?.coc?.choiceText ?? {})
+  const [drawer, setDrawer] = useState<DrawerDraft | undefined>(() => initial?.coc?.drawer)
+  const drawerDraft = draft && { current: drawer, update: updateDrawerDraft }
+  const [tab, setTab] = useState(() => initial?.section !== undefined && tabs[initial.section] ? initial.section : 0)
+  const content = useMemo(() => ({ name, values, section: tab, coc: { points, skills: drafts, choiceText, drawer } }),
+    [name, values, tab, points, drafts, choiceText, drawer])
+  const unconfirmed = Object.keys(choiceText)
+  const autosave = useCharacterCardDraft(draft, content, Boolean(name.trim()
+    || Object.values(values).some(value => value?.trim())
+    || drawer || unconfirmed.length || drafts.length || Object.keys(points.bases).length
+    || Object.values(points.parts).some(([occupation, growth]) => occupation || growth)
+    || Object.values(points.interest).some(Boolean)))
   const [previewing, setPreviewing] = useState(false)
   const [rolled, setRolled] = useState(false)
   const id = useId()
@@ -52,9 +67,19 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
   const isCustom = preset === 'custom'
   const budget = occupation ? calculateCocOccupationPoints(occupation, values)
     : isCustom ? customCocOccupationPoints(values) : pointBudget(values.occupation_points)
-  const interestOverride = pointBudget(values[interestBudgetField])
-  const interestBudget = interestOverride ?? calculateCocDerivedValues(values).interestPoints
   const draftSkills = drafts.map(skillFromDraft)
+  const derivedInterest = calculateCocDerivedValues(values).interestPoints
+  const oldOverride = pointBudget(card?.data[interestBudgetField])
+  const originalCustom = readCocCustomSkills(card?.data[customSkillsField])
+  const customInterest = (skills: typeof originalCustom) => new Map(skills.filter(skill => skill.interest > 0).map(skill => [skill.id, skill.interest]))
+  const originalInterest = customInterest(originalCustom)
+  const currentInterest = customInterest(draftSkills)
+  const sameInterest = Boolean(card) && (values.int ?? '').trim() === (card?.data.int ?? '').trim()
+    && cocSkillRows.every(row => (points.interest[row.key] ?? 0) === (initialPoints.interest[row.key] ?? 0))
+    && originalInterest.size === currentInterest.size && [...originalInterest].every(([id, amount]) => amount === currentInterest.get(id))
+  const keepInterestOverride = oldOverride !== undefined && sameInterest
+  const interestBudget = keepInterestOverride ? oldOverride : derivedInterest
+  const hasHistoricalBudget = oldOverride !== undefined && oldOverride !== calculateCocDerivedValues(card?.data ?? {}).interestPoints
   const jobSpent = Object.values(points.parts).reduce((sum, [job]) => sum + job, 0)
     + draftSkills.reduce((sum, skill) => sum + skill.occupation, 0)
   const legacyInterest = pointBudget(values[presetInterestField]) ?? 0
@@ -67,6 +92,20 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
 
   function updateValue(key: string, value: string) {
     update({ [key]: value })
+  }
+
+  function updateChoiceText(field: string, text?: string) {
+    setChoiceText(current => {
+      if (current[field] === text) return current
+      const next = { ...current }
+      if (text === undefined) delete next[field]
+      else next[field] = text
+      return next
+    })
+  }
+
+  function updateDrawerDraft(field: string, text?: string) {
+    setDrawer(current => text === undefined ? current?.field === field ? undefined : current : { field, text })
   }
 
   function field(field: SheetField) {
@@ -91,6 +130,10 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
   }
 
   async function saveCard(form: FormData) {
+    if (unconfirmed.length) {
+      setTab(unconfirmed.includes('occupation') ? 0 : 1)
+      throw new Error('请先确认正在填写的职业或技能专长，再保存角色卡。')
+    }
     if (isCustom && hasIncompleteCocOccupationFormula(values)) {
       setTab(0)
       throw new Error('请补全自定义职业点公式中的属性和倍率')
@@ -103,10 +146,6 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
         setTab(0)
         throw new Error(`请填写范围内的整数作为「${field.label}」`)
       }
-    }
-    if (values[interestBudgetField]?.trim() && interestOverride === undefined) {
-      setTab(0)
-      throw new Error('个人兴趣点总额须为非负整数')
     }
     const previousJob = Object.values(initialPoints.parts).reduce((sum, [job]) => sum + job, 0)
       + readCocCustomSkills(card?.data[customSkillsField]).reduce((sum, skill) => sum + skill.occupation, 0)
@@ -123,37 +162,46 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
       throw new Error(`「${wrongCareerSkill.label}」不在当前本职技能内，请调整职业加点`)
     }
     // Existing randomized cards may only have an aggregate legacy interest charge.
-    if (interestSpent > legacyInterest && (interestBudget === undefined || interestSpent > interestBudget)) {
+    if (interestSpent > 0 && !(sameInterest && interestSpent === legacyInterest) && (interestBudget === undefined || interestSpent > interestBudget)) {
       setTab(1)
       throw new Error('个人兴趣加点超过可用总额，请检查属性、总额和技能表')
     }
-    const invalidTotal = cocSkillRows.find(row => Number(rendered[row.key]) > (row.key === 'cthulhu_mythos' ? 99 : 999)
+    const invalidTotal = cocSkillRows.find(row => Number(rendered[row.key]) > getCocSkillTotalLimit(row.key)
       && rendered[row.key] !== card?.data[row.key])
     if (invalidTotal) {
       setTab(1)
       throw new Error(`「${invalidTotal.label}」全值超出范围`)
     }
-    if (draftSkills.some(skill => !skill.name || cocSkillTotal(skill) > 999)
+    if (draftSkills.some(skill => !skill.name || cocSkillTotal(skill) > cocSkillPointLimit)
       || new Set(draftSkills.map(skill => skill.name.toLowerCase())).size !== draftSkills.length) {
       setTab(1)
-      throw new Error('自定义技能需要不同的名称，且全值不得超过 999%')
+      throw new Error(`自定义技能需要不同的名称，且全值不得超过 ${cocSkillPointLimit}%`)
     }
     const credit = Number(rendered.credit_rating || 0)
-    if (occupation && credit > 0 && (credit < occupation.credit[0] || credit > occupation.credit[1])
-      && !(card?.data.credit_rating === rendered.credit_rating && findCocOccupation(card.data[occupationPresetField], catalog.occupations)?.id === occupation.id)) {
+    const jobCredit = points.parts.credit_rating?.[0] ?? 0
+    const previousCredit = card && Number(card.data.credit_rating || 0) === credit
+      && (findCocOccupation(card.data[occupationPresetField], catalog.occupations)?.id ?? initialValues(card)[occupationPresetField] ?? '') === (occupation?.id ?? preset ?? '')
+      && jobCredit === (initialPoints.parts.credit_rating?.[0] ?? 0)
+      && (points.interest.credit_rating ?? 0) === (initialPoints.interest.credit_rating ?? 0)
+    if (!previousCredit && occupation && jobCredit < occupation.credit[0]) {
       setTab(1)
-      throw new Error(`「${occupation.name}」的信用评级范围为 ${occupation.credit.join('–')}`)
+      throw new Error(`「${occupation.name}」的信用评级至少需要 ${occupation.credit[0]} 个职业点，达到下限后可用兴趣点提高`)
+    }
+    if (!previousCredit && credit > (occupation?.credit[1] ?? 99)) {
+      setTab(1)
+      throw new Error(occupation ? `「${occupation.name}」的信用评级范围为 ${occupation.credit.join('–')}` : '信用评级最高为 99%')
     }
     const data = Object.fromEntries(Object.entries(writeCocSkillPoints(values, points)).flatMap(([key, value]) => value?.trim() ? [[key, value.trim()]] : []))
+    if (!keepInterestOverride) delete data[interestBudgetField]
     if (budget !== undefined) data.occupation_points = String(budget)
     else if (isCustom || !preset || occupation) delete data.occupation_points
     if (occupation) data[occupationPresetField] = occupation.id
     if (draftSkills.length) data[customSkillsField] = JSON.stringify(draftSkills)
     else delete data[customSkillsField]
 
-    const result = await api<PersonalCard>(card ? `/characters/${card.id}` : '/characters', card ? 'PUT' : 'POST', {
-      system: 'COC7', name: formValue(form, 'name'), data, revision: card?.revision,
-    })
+    const result = await autosave.save(() => api<PersonalCard>(card ? `/characters/${card.id}` : '/characters', card ? 'PUT' : 'POST', {
+      system: 'COC7', standardCreation: true, name: formValue(form, 'name'), data, revision: card?.revision,
+    }))
     saved(result)
   }
 
@@ -166,6 +214,7 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
       <CocCharacterReader card={card} />
     </div>}
     <div className="personal-card-editor-layout coc-builder" hidden={previewing}>
+      {autosave.notice}
       <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard} actionsClassName="personal-card-save-actions">
         <div className="coc-builder-tabs" role="tablist" aria-label="卡面分区">
           {tabs.map((label, index) => <button type="button" role="tab" aria-selected={index === tab} aria-controls={`${id}-${index}`}
@@ -190,22 +239,26 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
         }}>
           <div className="coc-builder-tab-panel" id={`${id}-0`} data-coc-tab={0} data-active={tab === 0}>
             <section className="coc-builder-panel" aria-label="基础信息">
-              <h3>基础信息</h3>
+              <div className="coc-builder-title"><h3>基础信息</h3><CocTutorialButton topic="profile" /></div>
               <div className="coc-builder-profile">
                 <CocPortraitField value={values.portrait ?? ''} onChange={value => updateValue('portrait', value)} />
                 <div className="coc-builder-profile-fields">
-                  <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} defaultValue={card?.name} /></Field>
+                  <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} value={name} onChange={event => setName(event.target.value)} /></Field>
                   {['era', 'age', 'pronouns', 'birthplace', 'residence'].map(key => profile.fields.find(item => item.key === key)!).map(field)}
                 </div>
               </div>
-              <CocCareerEditor values={values} update={update} occupation={occupation} budget={budget} interestBudget={interestBudget} catalog={catalog} />
-              {(isCustom || occupation || values.occupation_notes) && <CocLongTextField label="职业备注"
+              <CocCareerEditor values={values} update={update} occupation={occupation} budget={budget} catalog={catalog}
+                draftText={choiceText.occupation} onDraftText={draft && (text => updateChoiceText('occupation', text))} />
+              {(isCustom || occupation || values.occupation_notes) && <CocLongTextField label="职业备注" draftKey="career-notes" drawerDraft={drawerDraft}
                 value={values[isCustom ? 'occupation_skills' : 'occupation_notes'] ?? ''}
                 onChange={value => updateValue(isCustom ? 'occupation_skills' : 'occupation_notes', value)} />}
             </section>
             <section className="coc-builder-panel" aria-label="基础属性">
               <div className="coc-builder-title"><h3>基础属性</h3>
-                <button type="button" className="button subtle" onClick={rollAttributes}>掷骰生成属性</button>
+                <div className="coc-builder-title-actions">
+                  <CocTutorialButton topic="attributes" />
+                  <button type="button" className="button subtle" onClick={rollAttributes}>掷骰生成属性</button>
+                </div>
               </div>
               {rolled && <span className="sr-only" role="status">八项基础属性和起始幸运已生成</span>}
               <div className="coc-builder-attributes">
@@ -219,10 +272,12 @@ export function CocCardEditor({ card, saved }: { card?: PersonalCard; saved: (ca
           </div>
           <div className="coc-builder-tab-panel" id={`${id}-1`} data-coc-tab={1} data-active={tab === 1}>
             <CocSkillTable values={values} occupation={occupation} points={points} setPoints={setPoints} updateValue={updateValue}
-              drafts={drafts} setDrafts={setDrafts} jobSpent={jobSpent} budget={budget} interestSpent={interestSpent} interestBudget={interestBudget} />
+              drafts={drafts} setDrafts={setDrafts} jobSpent={jobSpent} budget={budget} interestSpent={interestSpent} interestBudget={interestBudget}
+              historicalBudget={hasHistoricalBudget ? (keepInterestOverride ? 'kept' : 'changed') : undefined}
+              choiceText={choiceText} onDraftText={draft && updateChoiceText} drawerDraft={drawerDraft} />
           </div>
           <div className="coc-builder-tab-panel coc-builder-panel" id={`${id}-2`} data-coc-tab={2} data-active={tab === 2}>
-            <CocCardDetails values={rendered} updateValue={updateValue} />
+            <CocCardDetails values={rendered} updateValue={updateValue} drawerDraft={drawerDraft} />
           </div>
         </div>
       </ActionForm>

@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import type { SheetValues } from './characterSheetTypes'
-import { interestBudgetField, occupationPresetField } from './cocCustomSkills'
+import { occupationPresetField } from './cocCustomSkills'
 import type { CocOccupationCatalog } from './cocOccupationCache'
 import {
   cocOccupationFormulaAttributes, cocOccupationFormulaField,
-  findCocOccupation, hasIncompleteCocOccupationFormula, readCocOccupationFormula,
+  findCocOccupation, hasIncompleteCocOccupationFormula, readCocOccupationFormula, searchCocOccupations,
   type CocOccupationFormulaTerm, type CocOccupationTemplate,
 } from './cocOccupationLibrary'
-import { Field } from './ui'
+import { CocEditableChoice } from './CocEditableChoice'
+import { CocTutorialButton } from './CocCharacterTutorial'
 import './CocCareerEditor.css'
 
 export interface CocCareerEditorProps {
@@ -15,16 +16,13 @@ export interface CocCareerEditorProps {
   update: (patch: SheetValues) => void
   occupation?: CocOccupationTemplate
   budget?: number
-  interestBudget?: number
   catalog: CocOccupationCatalog
+  draftText?: string
+  onDraftText?: (text?: string) => void
 }
 
 function optionLabel(occupation: CocOccupationTemplate) {
   return `${occupation.name}${occupation.variant ? ` · ${occupation.variant}` : ''} · ${occupation.terms}`
-}
-
-function normalizeSearch(value: string) {
-  return value.toLocaleLowerCase().replace(/\s+/g, '').replace(/[×＊]/g, '*').replace(/＋/g, '+')
 }
 
 function presetExpression(occupation: CocOccupationTemplate, values: SheetValues) {
@@ -34,17 +32,12 @@ function presetExpression(occupation: CocOccupationTemplate, values: SheetValues
   }).replace(/MAX\(/g, '取最大值（').replace(/\)/g, '）').replace(/\*/g, ' × ').replace(/\+/g, ' ＋ ').replace(/,/g, '，')
 }
 
-export function CocCareerEditor({ values, update, occupation, budget, interestBudget, catalog }: CocCareerEditorProps) {
-  const [search, setSearch] = useState('')
+export function CocCareerEditor({ values, update, occupation, budget, catalog, draftText, onDraftText }: CocCareerEditorProps) {
   const customDraft = useRef<SheetValues | null>(null)
   const savedPreset = values[occupationPresetField]?.trim() ?? ''
   const current = occupation ?? findCocOccupation(savedPreset, catalog.occupations)
   const unavailablePreset = Boolean(savedPreset && savedPreset !== 'custom' && !current)
   const custom = savedPreset === 'custom' || !savedPreset && Boolean(values.occupation?.trim() || values.occupation_points?.trim())
-  const query = normalizeSearch(search.trim())
-  const matches = catalog.occupations.filter(item =>
-    normalizeSearch(`${item.name} ${item.variant ?? ''} ${item.terms} ${item.formula}`).includes(query))
-  const options = current && !matches.includes(current) ? [current, ...matches] : matches
   const terms = readCocOccupationFormula(values[cocOccupationFormulaField])
   const usesLegacyBudget = values[cocOccupationFormulaField] === undefined && Boolean(values.occupation_points?.trim())
   const displayedTerms: CocOccupationFormulaTerm[] = terms.length ? terms : [{ attribute: '', multiplier: '' }]
@@ -54,7 +47,7 @@ export function CocCareerEditor({ values, update, occupation, budget, interestBu
     return `${attribute?.label ?? '待选属性'} ${values[term.attribute]?.trim() || '—'} × ${term.multiplier === '' ? '—' : term.multiplier}`
   }).join(' ＋ ')
 
-  function selectOccupation(id: string) {
+  function selectOccupation(id: string, name?: string) {
     if (custom) {
       customDraft.current = {
         occupation: values.occupation,
@@ -73,12 +66,12 @@ export function CocCareerEditor({ values, update, occupation, budget, interestBu
         coc_career_choices: '',
       })
     } else if (id === 'custom') {
-      setSearch('')
       update({
         ...(customDraft.current ?? {
           occupation: '', occupation_skills: '', occupation_points: '', coc_career_choices: '',
           [cocOccupationFormulaField]: JSON.stringify([{ attribute: 'edu', multiplier: 4 }]),
         }),
+        ...(name !== undefined ? { occupation: name } : {}),
         [occupationPresetField]: 'custom',
       })
     } else if (!id) {
@@ -94,25 +87,22 @@ export function CocCareerEditor({ values, update, occupation, budget, interestBu
     writeTerms(displayedTerms.map((term, position) => position === index ? { ...term, ...patch } : term))
   }
 
-  return <section className="coc-career-editor" aria-label="职业与技能点">
-    <div className="coc-career-search">
-      <Field label="查找职业"><input type="search" value={search} placeholder="职业名称或点数公式"
-        onChange={event => setSearch(event.target.value)} /></Field>
-      <Field label="职业模板"><select value={current?.id ?? (savedPreset || (custom ? 'custom' : ''))} onChange={event => selectOccupation(event.target.value)}>
-        <option value="">选择职业（可留空）</option>
-        <option value="custom">自定义职业</option>
-        {unavailablePreset && <option value={savedPreset}>{values.occupation || '已保存职业'}（{catalog.loading ? '加载中' : '资料暂不可用'}）</option>}
-        {options.map(item => <option key={item.id} value={item.id}>{optionLabel(item)}</option>)}
-      </select></Field>
+  return <section className="coc-career-editor" aria-label="职业资料">
+    <div className="coc-builder-title"><h3>职业资料</h3><CocTutorialButton topic="career" /></div>
+    <div className="field"><span>职业模板</span>
+      <CocEditableChoice label="职业模板" placeholder="选择职业，或输入自定义名称" maxLength={200}
+        draftText={draftText} onDraftText={onDraftText}
+        value={current ? optionLabel(current) : values.occupation ?? ''} selectedId={current?.id ?? savedPreset}
+        options={query => [
+          ...searchCocOccupations(catalog.occupations, query).map(item => ({ id: item.id, label: optionLabel(item) })),
+          { id: 'custom', label: query.trim() ? `自定义职业 · ${query.trim()}` : '自定义职业' },
+        ]} onChoose={(id, query) => selectOccupation(id, id === 'custom' && query.trim() ? query.trim() : undefined)}
+        onText={text => selectOccupation(text.trim() ? 'custom' : '', text.trim())} />
     </div>
     {catalog.loading && <small className="coc-career-muted" role="status">正在加载职业资料…</small>}
     {catalog.error && <div className="coc-career-load-error" role="status"><span>{catalog.error}。已保存职业和点数会保留，可继续填写其他内容或选择自定义职业。</span>
       <button type="button" onClick={catalog.reload}>重新加载</button></div>}
-    {query && <small className="coc-career-muted" role="status">找到 {matches.length} 项职业，共 {catalog.occupations.length} 项</small>}
-
     {custom ? <>
-      <Field label="职业名称"><input value={values.occupation ?? ''} placeholder="填写你的职业"
-        onChange={event => update({ occupation: event.target.value })} /></Field>
       <details className="coc-career-formula">
         <summary><strong>职业点数公式</strong>{!usesLegacyBudget && <span className="coc-career-expression">{expression} = {budget ?? '—'}</span>}</summary>
         {usesLegacyBudget ? <div className="coc-career-legacy">
@@ -143,15 +133,9 @@ export function CocCareerEditor({ values, update, occupation, budget, interestBu
       {current.description && <details><summary>职业介绍{current.variant ? ` · ${current.variant}` : ''}</summary><p>{current.description}</p></details>}
     </div> : unavailablePreset ? <div className="coc-career-template"><strong>{values.occupation || '已保存职业'}</strong><p>{values.occupation_skills}</p></div> : null}
 
-    <div className="coc-career-budgets">
-      <div><span>职业技能点总额</span><output>{budget ?? '—'}</output></div>
-      <Field label="个人兴趣点总额"><input type="number" min={0} step={1} value={values[interestBudgetField] ?? ''}
-        placeholder={interestBudget === undefined ? 'INT × 2' : String(interestBudget)}
-        onChange={event => update({ [interestBudgetField]: event.target.value })} /></Field>
-    </div>
     {unavailablePreset && !catalog.error && <p className="coc-career-muted" role="status">职业资料恢复后将自动显示公式。</p>}
     {formulaIncomplete && <p className="coc-career-muted" role="status">请补全公式中的属性和非负整数倍率。</p>}
     {!formulaIncomplete && !unavailablePreset && (current || custom) && budget === undefined &&
-      <p className="coc-career-muted" role="status">填写公式所需的属性后，显示职业点数总额。</p>}
+      <p className="coc-career-muted" role="status">请填写公式所需的属性。</p>}
   </section>
 }

@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, ClipboardList, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, Pencil, Pin, Plus, Settings, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, ClipboardList, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, MessageSquareText, Pencil, Pin, Plus, Settings, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
@@ -254,6 +254,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
     dismissMenus()
     const url = new URL(window.location.href)
     url.searchParams.set('page', 'characters')
+    url.searchParams.delete('draft')
     if (characterId === undefined) {
       characterPageOpener.current = navDrawer ? openNavButton.current : trigger.closest('details')?.querySelector('summary') ?? null
       setNavigationOpen(false)
@@ -273,7 +274,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
       window.history.back()
       return
     }
-    removeParam('page', 'character')
+    removeParam('page', 'character', 'draft')
     setPageCharacterId(null)
     setCharacterPage(null)
   }
@@ -616,7 +617,6 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
     openDialog={showDialog} changedMessage={changedMessage} reportStatus={setConnection}
     refreshServer={refreshSelectedServer} updateReadPosition={updateReadPosition} campaign={campaign?.campaign}
     visible={!characterPage && visible}
-    openSideChat={isTabletop ? () => selectRoomTab('SIDE') : undefined}
     pinsOpen={pinsOpen} setPinsOpen={open => setPinChannelId(open ? channel.id : null)} />
   }
 
@@ -628,7 +628,8 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
           <h1 ref={characterHeading} tabIndex={-1}>我的角色卡</h1>
         </header>
         {user.personalCharacters
-          ? <PersonalCharacters key={pageCharacterId} initialCharacterId={pageCharacterId} onSaved={refreshTabletop} />
+          ? <PersonalCharacters key={`${user.id}:${pageCharacterId ?? ''}`} userId={user.id}
+            initialCharacterId={pageCharacterId} onSaved={refreshTabletop} />
           : <p className="muted">个人角色卡暂不可用。</p>}
       </div>
     </main>}
@@ -699,6 +700,9 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
           </div>
           <div className="sidebar-guide">
             <a className="nav-home" href="/help/"><BookOpen size={17} aria-hidden="true" />使用说明</a>
+            <button className="nav-home" type="button" onClick={() => showDialog({ type: 'feedback' })}>
+              <MessageSquareText size={17} aria-hidden="true" />问题反馈
+            </button>
           </div>
           <footer className="account-bar">
             <button className="account" aria-label="编辑个人资料" onClick={() => showDialog({ type: 'user-settings' })}>

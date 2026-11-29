@@ -1,5 +1,6 @@
 import { ArrowLeft } from 'lucide-react'
 import { useEffect } from 'react'
+import { CocCharacterTutorial, cocTutorialTitle } from './CocCharacterTutorial'
 import { Logo } from './ui'
 import './Guide.css'
 
@@ -9,6 +10,7 @@ const chapters = {
   chat: '聊天与掷骰',
   play: '参团与旁观',
   characters: '角色卡与场次检定',
+  'coc-tutorial': cocTutorialTitle,
   host: '建服与开团',
   faq: '常见问题',
 }
@@ -19,7 +21,7 @@ function chatUrl() {
   return previous.origin === window.location.origin && previous.pathname === '/' ? `/${previous.search}` : '/'
 }
 
-export function Guide() {
+export default function Guide() {
   useEffect(() => {
     const section = document.getElementById(window.location.hash.slice(1))
     if (section?.matches('.guide-chapters > section')) section.focus()
@@ -78,17 +80,17 @@ export function Guide() {
           <ol>
             <li>进入服务器的跑团大厅，点团名打开跑团频道。收到玩家邀请时，可从顶部「通知」接受。已能进入跑团频道时，也可以打开「团务」，点「接受玩家邀请」。</li>
             <li>开放旁观的跑团允许有查看权限的成员以观众身份进入。想参团时，打开右上角「团务」，点「申请成为玩家」并等待审核。</li>
-            <li>筹备和场外讨论使用「侧聊」。主持开始跑团后，主持、跑团管理员和玩家可以在主聊天发言和掷骰。</li>
+            <li>主持开始跑团后，主持、跑团管理员和玩家可以在主聊天发言和掷骰。</li>
           </ol>
-          <p>频道面板会按设置和权限显示地图、资料、公告、侧聊或弹幕等功能。</p>
+          <p>频道面板会按设置和权限显示地图、资料、公告或弹幕等功能。</p>
         </section>
         <section id="characters" tabIndex={-1} aria-labelledby="guide-characters">
           <h2 id="guide-characters">{chapters.characters}</h2>
           <h3>创建个人角色卡</h3>
           <ol>
-            <li>打开侧栏底部的「账号操作」菜单，选择「我的角色卡」并点「创建角色卡」。可选择 CoC 第七版或 D&amp;D 2024 模板。个人角色卡归你的账号所有，仅自己可见。</li>
-            <li>可手动填写，也可展开「建卡助手」。CoC 可掷基础属性，并在完成年龄调整后按职业分配技能点。D&amp;D 支持标准数组、27 点购和掷基础属性，还可预填职业、物种与背景。</li>
-            <li>使用建卡助手时，先检查待应用的变更，再点「应用预填」。核对卡面后点「保存角色卡」。</li>
+            <li>打开侧栏底部的「账号操作」菜单，选择「我的角色卡」并点「创建角色卡」。可选择 CoC 第七版或 D&amp;D 2024 模板。个人角色卡默认仅自己可见。</li>
+            <li>CoC 的属性、职业和技能点填写方法见<a href="#coc-tutorial">{cocTutorialTitle}</a>。D&amp;D 的「建卡助手」支持标准数组、27 点购和掷基础属性，还可预填职业、物种与背景。检查变更后点「应用预填」。</li>
+            <li>核对卡面后点「保存角色卡」。</li>
           </ol>
           <h3>记录本场状态并检定</h3>
           <ol>
@@ -98,6 +100,11 @@ export function Guide() {
             <li>在主聊天输入指令并发送。CoC 的 <code>/roll 幸运</code> 读取本场幸运值，<code>/roll 侦查 hard 1</code> 进行有一颗奖励骰的困难侦查。D&amp;D 的 <code>/roll 察觉 15 adv</code> 读取角色的察觉加值，对难度 15 进行有优势的检定。</li>
           </ol>
           <p>角色卡检定使用已保存的卡面和本场状态。修改数值后，请先保存再掷骰。已有的自定义角色卡仍可在「我的角色卡」中查看。</p>
+        </section>
+        <section id="coc-tutorial" tabIndex={-1} aria-labelledby="guide-coc-tutorial">
+          <h2 id="guide-coc-tutorial">{chapters['coc-tutorial']}</h2>
+          <CocCharacterTutorial />
+          <p><a href="/?page=characters">打开我的角色卡</a></p>
         </section>
         <section id="host" tabIndex={-1} aria-labelledby="guide-host">
           <h2 id="guide-host">{chapters.host}</h2>
@@ -113,7 +120,7 @@ export function Guide() {
           <h3>邀请无法使用怎么办？</h3>
           <p>检查链接或邀请码是否完整。如果已过期或被撤销，请向邀请人索取新链接。</p>
           <h3>为什么看不到频道或无法发言？</h3>
-          <p>请服主或管理员核对你的角色与频道权限。如果跑团主聊天显示只读，可先用「侧聊」，并在「团务」中查看身份和开团状态。</p>
+          <p>请服主或管理员核对你的角色与频道权限。如果跑团主聊天显示只读，可在「团务」中查看身份和开团状态。</p>
           <h3>忘记密码怎么办？</h3>
           <p>如果账号已填写邮箱，在登录页点「忘记密码？」，使用发送到该邮箱的链接重置密码。</p>
           <h3>为什么找不到角色卡或场次检定入口？</h3>

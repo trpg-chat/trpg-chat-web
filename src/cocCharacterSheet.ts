@@ -1,5 +1,7 @@
 import type { CharacterTemplate, SheetField, SheetValues } from './characterSheetTypes'
 
+export const cocPortraitMaxLength = 60000
+
 // References: Chaosium's official investigator sheets and secondary attributes guide.
 // https://www.chaosium.com/40th-anniversary-investigator-sheets/
 // https://cthulhuwiki.chaosium.com/investigators/step-two-secondary-attributes.html

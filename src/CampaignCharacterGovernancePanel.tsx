@@ -115,15 +115,16 @@ function CardSelection({ binding, options, managing, requests, pending, onSave }
 }
 
 export type GovernanceProps = {
-  channelId: number; userId: number; revision: number; ruleSystem?: PlaySystem | null; onChanged: () => void
+  channelId: number; userId: number; hostId: number | null; revision: number; ruleSystem?: PlaySystem | null; onChanged: () => void
 }
 
 export default function CampaignCharacterGovernancePanel(props: GovernanceProps) {
+  if (!props.ruleSystem && props.hostId === props.userId) return null
   if (!props.ruleSystem) return <p className="muted">CoC 第七版和 D&amp;D 2024 跑团可选择出场角色与卡面版本。</p>
   return <GovernancePanel key={`${props.channelId}/${props.userId}/${props.ruleSystem}`} {...props} />
 }
 
-function GovernancePanel({ channelId, userId, revision, ruleSystem, onChanged }: GovernanceProps) {
+function GovernancePanel({ channelId, userId, hostId, revision, ruleSystem, onChanged }: GovernanceProps) {
   const path = `/channels/${channelId}/campaign/character-bindings`
   const [data, setData] = useState<Governance | null>()
   const [selectedUser, setSelectedUser] = useState<number | null>(null)
@@ -148,8 +149,8 @@ function GovernancePanel({ channelId, userId, revision, ruleSystem, onChanged }:
     }).catch(cause => { if (!request.signal.aborted && generation.current === version) setReadError(describeError(cause)) })
     return () => request.abort()
   }, [channelId, revision, refresh])
-  const roster = data?.bindings.map(binding => ({ id: binding.userId, label: `${binding.userName} · ${binding.name}` })) ?? []
-  if (data?.canBind && !roster.some(member => member.id === userId)) roster.push({ id: userId, label: '我 · 待选角色' })
+  const roster = data?.bindings.filter(binding => binding.userId !== hostId).map(binding => ({ id: binding.userId, label: `${binding.userName} · ${binding.name}` })) ?? []
+  if (data?.canBind && hostId !== userId && !roster.some(member => member.id === userId)) roster.push({ id: userId, label: '我 · 待选角色' })
   const player = roster.find(item => item.id === selectedUser) ?? (data?.canReview ? roster[0] : roster.find(item => item.id === userId)) ?? roster[0]
   const selectedId = player?.id
   const binding = data?.bindings.find(item => item.userId === selectedId)

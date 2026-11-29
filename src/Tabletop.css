@@ -19,7 +19,7 @@
 .room-page[hidden], .room-rail-content[hidden] { display: none; }
 .room-page:not(.room-page-chat) { padding: 18px clamp(15px,3.5vw,40px) 24px; }
 .room-page:not(.room-page-chat) > * { width: min(100%,780px); margin-inline: auto; }
-.room-page-chat:not([hidden]), .room-page-side:not([hidden]) { display: flex; flex-direction: column; }
+.room-page-chat:not([hidden]) { display: flex; flex-direction: column; }
 .room-page-chat { position: relative; overflow: hidden; }
 .flying-barrage { position: absolute; inset: 8px 0 auto; z-index: 2; overflow: hidden; pointer-events: none; container-type: inline-size; }
 .flying-barrage-lane { height: 32px; }
@@ -37,7 +37,6 @@
   .flying-barrage { visibility: hidden; }
   .flying-barrage-line { animation-duration: 1ms; }
 }
-.room-page-side { container: tabletop-side / size; }
 .room-tool-settings { margin-bottom: 12px; }
 .room-page .tabletop-section-heading { width: min(100%,780px); }
 .room-rail, .modal.room-rail-dialog { background: var(--sidebar); color: var(--foreground); }

@@ -1,4 +1,4 @@
-import { ArrowUp, Dices, Ellipsis, Flag, Hash, MessageSquare, Pencil, Pin, PinOff, Reply, Send, Terminal, Trash2, X } from 'lucide-react'
+import { ArrowUp, Dices, Ellipsis, Flag, Hash, Pencil, Pin, PinOff, Reply, Send, Terminal, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import './RoomChat.css'
 import { api, ApiError, channelEvents, describeError, formatDay, formatTime, type Channel, type Message, type User } from './api'
@@ -64,7 +64,7 @@ function mergeMessages(items: Message[], incoming: Message[]) {
 type Connection = 'connecting' | 'online' | 'offline'
 
 export function Chat({
-  channel, user, canManage, canSend, ruleDice, campaign, openSideChat, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen, visible = true,
+  channel, user, canManage, canSend, ruleDice, campaign, onTabletopChange, openDialog, changedMessage, reportStatus, refreshServer, updateReadPosition, pinsOpen, setPinsOpen, visible = true,
 }: {
   channel: Channel
   user: User
@@ -72,7 +72,6 @@ export function Chat({
   canSend: boolean
   ruleDice?: boolean
   campaign?: NonNullable<CampaignInfo>['campaign']
-  openSideChat?: (trigger: HTMLButtonElement) => void
   onTabletopChange?: (campaignDetails: boolean) => void
   openDialog: (dialog: Dialog) => void
   changedMessage: Message | null
@@ -669,8 +668,7 @@ export function Chat({
         </div>
         <p className="composer-hint"><kbd>/roll</kbd> 查看指令 <span>·</span> <kbd>Enter</kbd> 发送 <span>·</span> <kbd>Shift + Enter</kbd> 换行</p>
       </form> : <div className="composer channel-read-only">
-        <p role="status">{openSideChat ? '主聊天只读，筹备讨论与场外交流可使用侧聊。' : '你可以阅读此频道的消息。'}</p>
-        {openSideChat && <button className="button subtle" onClick={event => openSideChat(event.currentTarget)}><MessageSquare size={16} />打开侧聊</button>}
+        <p role="status">{channel.kind === 'TABLETOP' ? '主聊天当前只读，可在「团务」查看你的身份和开团状态。' : '你可以阅读此频道的消息。'}</p>
       </div>}
     </>
   )

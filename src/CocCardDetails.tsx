@@ -1,23 +1,34 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SheetValues } from './characterSheetTypes'
-import { calculateCocDerivedValues } from './cocCharacterSheet'
+import type { DrawerDraftControl } from './CharacterCardDraft'
+import { CocTutorialButton } from './CocCharacterTutorial'
+import { calculateCocDerivedValues, cocPortraitMaxLength } from './cocCharacterSheet'
+import { cocLibraryKinds, cocRecordDefinitions as recordDefinitions, cocRecordField, type CocDetailRecord,
+  type CocLibraryEntry, type CocLibraryKind, type CocRecordField, type CocRecordKind } from './cocCardRecords'
 import './CocCardDetails.css'
 
 type ChangeValue = (key: string, value: string) => void
 
 /** Editing is staged until Apply; Escape and Close leave the saved field untouched. */
-export function CocLongTextField({ label, value, onChange, maxLength = 4000, placeholder }: {
+export function CocLongTextField({ label, value, onChange, maxLength = 4000, placeholder, draftKey, drawerDraft }: {
   label: string; value: string; onChange: (value: string) => void | boolean; maxLength?: number; placeholder?: string
+  draftKey?: string; drawerDraft?: DrawerDraftControl
 }) {
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(value)
+  const restored = draftKey && drawerDraft?.current?.field === draftKey ? drawerDraft.current.text : undefined
+  const [open, setOpen] = useState(restored !== undefined)
+  const [draft, setDraft] = useState(restored ?? value)
   const [applyError, setApplyError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const heading = useId()
   useEffect(() => {
     if (!open) return
+    let details = trigger.current?.closest('details')
+    while (details) {
+      details.open = true
+      details = details.parentElement?.closest('details')
+    }
     dialog.current?.showModal()
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -27,6 +38,12 @@ export function CocLongTextField({ label, value, onChange, maxLength = 4000, pla
       trigger.current?.focus({ preventScroll: true })
     }
   }, [open])
+
+  function close() {
+    if (draftKey) drawerDraft?.update(draftKey)
+    setOpen(false)
+  }
+
   return <div className="coc-long-field">
     <span>{label}</span>
     <button type="button" ref={trigger} aria-label={`编辑${label}`} aria-haspopup="dialog"
@@ -34,21 +51,24 @@ export function CocLongTextField({ label, value, onChange, maxLength = 4000, pla
       <span className={value.trim() ? '' : 'coc-empty'}>{value.trim().replace(/\s+/g, ' ') || '未填写'}</span><small>编辑</small>
     </button>
     {open && createPortal(<dialog ref={dialog} className="coc-text-drawer" aria-labelledby={heading}
-      onCancel={event => { event.preventDefault(); setOpen(false) }}>
-      <header><h3 id={heading}>编辑{label}</h3><button type="button" onClick={() => setOpen(false)}>关闭</button></header>
+      onCancel={event => { event.preventDefault(); close() }}>
+      <header><h3 id={heading}>编辑{label}</h3><button type="button" onClick={close}>关闭</button></header>
       <div className="coc-text-drawer-main"><textarea autoFocus aria-label={label} value={draft} maxLength={maxLength}
-        placeholder={placeholder} onChange={event => setDraft(event.target.value)} /></div>
+        placeholder={placeholder} onChange={event => {
+          const text = event.target.value
+          setDraft(text)
+          if (draftKey) drawerDraft?.update(draftKey, text === value ? undefined : text)
+        }} /></div>
       {applyError && <p className="coc-text-drawer-error" role="alert">{applyError}</p>}
       <footer><span>{draft.length} / {maxLength}</span><button type="button" onClick={() => {
         if (onChange(draft) === false) setApplyError('本组内容已达到保存容量，请缩短内容后再应用。')
-        else setOpen(false)
+        else close()
       }}>应用</button></footer>
     </dialog>, document.body)}
   </div>
 }
 
 export const cocPortraitField = 'portrait'
-export const cocPortraitMaxLength = 60000
 
 /** Produces a small persisted raster, never a temporary object URL or the original file. */
 async function resizePortrait(file: File, maxLength: number): Promise<string> {
@@ -115,18 +135,8 @@ export function CocPortraitField({ value, onChange, maxLength = cocPortraitMaxLe
   </div>
 }
 
-type RecordField = readonly [key: string, label: string, long?: boolean]
-const recordDefinitions = {
-  item: { title: '随身物品', name: 'name', fields: [['name', '物品名称'], ['condition', '状态'], ['location', '携带部位'], ['slots', '背包格']] },
-  combat: { title: '战斗记录', name: 'name', fields: [['name', '名称'], ['type', '类型'], ['skill', '使用技能'], ['chance', '检定值'], ['damage', '伤害'], ['range', '射程'], ['impale', '贯穿'], ['attacks', '次数'], ['capacity', '装弹量'], ['initial_ammo', '初始弹药'], ['malfunction', '故障值'], ['notes', '备注', true]] },
-  spell: { title: '法术', name: 'name', fields: [['name', '法术名称'], ['other_cost', '其他使用代价'], ['mp_cost', '魔法值消耗'], ['san_cost', '理智消耗'], ['casting_time', '施法时间'], ['effect', '作用', true], ['source', '法术来源']] },
-  mythos: { title: '神话遭遇', name: 'name', fields: [['name', '遭遇对象'], ['discoveries', '经历与发现', true], ['notes', '备注', true]] },
-  experience: { title: '调查员经历', name: 'name', fields: [['name', '经历模组'], ['changes', '人物变化描述', true], ['growth', '成长记录', true]] },
-  companion: { title: '调查员伙伴', name: 'name', fields: [['name', '伙伴姓名'], ['player', '玩家'], ['notes', '注释', true], ['changes', '造成改变', true], ['scenario', '相遇模组']] },
-} satisfies Record<string, { title: string; name: string; fields: readonly RecordField[] }>
-export type CocRecordKind = keyof typeof recordDefinitions
-export const cocRecordField = (kind: CocRecordKind) => `coc_${kind}_records`
-export interface CocDetailRecord { id: string; [key: string]: string }
+const CocLibraryPicker = lazy(() => import('./CocLibraryPanel').then(module => ({ default: module.CocLibraryPicker })))
+const libraryKindByRecord: Partial<Record<CocRecordKind, CocLibraryKind>> = { item: 'ITEM', combat: 'WEAPON', spell: 'SPELL' }
 
 function readRecords(raw: string): CocDetailRecord[] | null {
   if (!raw) return []
@@ -137,30 +147,62 @@ function readRecords(raw: string): CocDetailRecord[] | null {
   } catch { return null }
 }
 
-function RecordEditor({ kind, value, onChange }: { kind: CocRecordKind; value: string; onChange: (value: string) => void }) {
+function RecordEditor({ kind, value, onChange, drawerDraft }: {
+  kind: CocRecordKind; value: string; onChange: (value: string) => void; drawerDraft?: DrawerDraftControl
+}) {
   const definition = recordDefinitions[kind]
   const records = readRecords(value)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [picking, setPicking] = useState(false)
+  const pickerButton = useRef<HTMLButtonElement>(null)
+  const libraryKind = libraryKindByRecord[kind]
+
+  function closePicker() {
+    setPicking(false)
+    requestAnimationFrame(() => pickerButton.current?.focus({ preventScroll: true }))
+  }
+
   function save(next: CocDetailRecord[]) {
     const serialized = next.length ? JSON.stringify(next) : ''
     if (serialized.length > 4000) { setError('本组内容已达到保存容量，请缩短内容后再添加。'); return false }
-    setError(''); onChange(serialized); return true
+    setError(''); setNotice(''); onChange(serialized); return true
   }
-  if (!records) return <CocLongTextField label={`${definition.title}（原始记录）`} value={value} onChange={onChange} />
+  if (!records) return <CocLongTextField label={`${definition.title}（原始记录）`} value={value} onChange={onChange}
+    draftKey={`${kind}:raw`} drawerDraft={drawerDraft} />
+
+  function addFromLibrary(entry: CocLibraryEntry) {
+    const snapshot = Object.fromEntries(definition.fields.flatMap(([key]) => entry.data[key] ? [[key, entry.data[key]]] : []))
+    if (!records || !save([...records, { ...snapshot, id: crypto.randomUUID() }])) {
+      throw new Error('这组卡面记录已达到保存容量，请先缩短或移除现有记录。')
+    }
+    setNotice(`已将「${entry.data.name}」加入当前草稿。请保存角色卡。`)
+  }
+
   return <div className="coc-record-list">
     {records.map((record, index) => <fieldset className="coc-detail-record" key={record.id}>
       <legend>{record[definition.name]?.trim() || `未命名${definition.title}`}</legend>
-      <div className="coc-detail-grid">{(definition.fields as readonly RecordField[]).map(([key, label, long]) => {
+      <div className="coc-detail-grid">{(definition.fields as readonly CocRecordField[]).map(([key, label, long]) => {
         const change = (next: string) => save(records.map((item, position) => position === index ? { ...item, [key]: next } : item))
         const contentBudget = Math.max(record[key]?.length ?? 0, 4000 - JSON.stringify(records).length + (record[key]?.length ?? 0))
-        return long ? <CocLongTextField key={key} label={label} value={record[key] ?? ''} maxLength={Math.min(4000, contentBudget)} onChange={change} />
+        return long ? <CocLongTextField key={key} label={label} value={record[key] ?? ''} maxLength={Math.min(4000, contentBudget)} onChange={change}
+          draftKey={`${kind}:${record.id}:${key}`} drawerDraft={drawerDraft} />
           : <label key={key}><span>{label}</span><input value={record[key] ?? ''} maxLength={1000} onChange={event => change(event.target.value)} /></label>
       })}</div>
       <button type="button" className="coc-record-remove" aria-label={`移除${record[definition.name]?.trim() || definition.title}`}
         onClick={() => save(records.filter((_, position) => position !== index))}>移除{definition.title}</button>
     </fieldset>)}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <button type="button" onClick={() => save([...records, { id: crypto.randomUUID(), name: '' }])}>添加{definition.title}</button>
+    {notice && <p className="muted" role="status">{notice}</p>}
+    <div className="personal-card-actions">
+      <button type="button" onClick={() => save([...records, { id: crypto.randomUUID(), name: '' }])}>添加{definition.title}</button>
+      {libraryKind && <button ref={pickerButton} type="button" className="button subtle" aria-haspopup="dialog" onClick={() => { setError(''); setPicking(true) }}>
+        从资料库加入{cocLibraryKinds[libraryKind].name}
+      </button>}
+    </div>
+    {libraryKind && picking && createPortal(<Suspense fallback={<p role="status">正在打开个人资料库…</p>}>
+      <CocLibraryPicker kind={libraryKind} onAdd={addFromLibrary} onClose={closePicker} />
+    </Suspense>, document.body)}
   </div>
 }
 
@@ -192,9 +234,12 @@ function financeFields(values: SheetValues) {
   }
 }
 
-export function CocCardDetails({ values, updateValue }: { values: SheetValues; updateValue: ChangeValue }) {
+export function CocCardDetails({ values, updateValue, drawerDraft }: {
+  values: SheetValues; updateValue: ChangeValue; drawerDraft?: DrawerDraftControl
+}) {
   function text(key: string, label: string) {
-    return <CocLongTextField key={key} label={label} value={values[key] ?? ''} onChange={value => updateValue(key, value)} />
+    return <CocLongTextField key={key} label={label} value={values[key] ?? ''} onChange={value => updateValue(key, value)}
+      draftKey={key} drawerDraft={drawerDraft} />
   }
   function input(key: string, label: string, numeric = false, integer = false) {
     return <label key={key}><span>{label}</span><input type={numeric ? 'number' : 'text'} min={numeric ? 0 : undefined}
@@ -202,12 +247,12 @@ export function CocCardDetails({ values, updateValue }: { values: SheetValues; u
   }
   function records(kind: CocRecordKind) {
     const key = cocRecordField(kind)
-    return <RecordEditor kind={kind} value={values[key] ?? ''} onChange={value => updateValue(key, value)} />
+    return <RecordEditor kind={kind} value={values[key] ?? ''} onChange={value => updateValue(key, value)} drawerDraft={drawerDraft} />
   }
   const derived = calculateCocDerivedValues(values)
   const finance = financeFields(values)
   return <section className="coc-card-details" aria-label="装备、资产与经历">
-    <h3>装备与资产</h3>
+    <div className="coc-builder-title"><h3>装备与资产</h3><CocTutorialButton topic="details" /></div>
     <dl className="coc-detail-facts"><div><dt>信用评级</dt><dd>{values.credit_rating || '0'}%</dd></div><div><dt>生活水平</dt><dd>{finance.living ?? '—'}</dd></div>
       <div><dt>伤害加值</dt><dd>{derived.damageBonus ?? '—'}</dd></div><div><dt>体格</dt><dd>{derived.build ?? '—'}</dd></div><div><dt>闪避</dt><dd>{values.dodge || (derived.dodgeBase ?? '—')}%</dd></div></dl>
     <dl className="coc-detail-facts"><div><dt>参考现金</dt><dd>{finance.referenceCash ?? '—'}</dd></div>
@@ -245,7 +290,7 @@ export function cocDetailReaderGroups(values: SheetValues): { title: string; fie
     const records = readRecords(raw)
     groups.push({ title: definition.title, fields: records ? records.map(record => ({
       label: record[definition.name]?.trim() || `未命名${definition.title}`,
-      value: (definition.fields as readonly RecordField[]).filter(([key]) => key !== definition.name && record[key]?.trim())
+      value: (definition.fields as readonly CocRecordField[]).filter(([key]) => key !== definition.name && record[key]?.trim())
         .map(([key, label]) => `${label}：${record[key]}`).join('\n') || '未填写详情',
     })) : [{ label: definition.title, value: raw }] })
   }
