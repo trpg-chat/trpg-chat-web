@@ -11,7 +11,7 @@ const result = await build({
   bundle: true, format: 'esm', write: false,
 })
 const { cocSpecialtyOptions, cocSkillRows, getCocSkillBase, readCocSkillPoints, writeCocSkillPoints, cocSkillValidationError,
-  preferredCocRifleKey, cocAllocatedSkillPoints } = await import(
+  preferredCocRifleKey, cocAllocatedSkillPoints, cocFirearmSlots, searchCocSpecialties } = await import(
   `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`
 )
 
@@ -116,7 +116,7 @@ test('legacy rifle aliases use one proficiency and one set of budget entries', (
     coc_skill_parts: '{"firearms_other":[12,0],"firearms_rifle_shotgun":[20,0]}',
     coc_interest_allocations: '{"firearms_other":5,"firearms_rifle_shotgun":3}' }
   const points = readCocSkillPoints(card)
-  assert.equal(writeCocSkillPoints(card, points).firearms_other, '42')
+  assert.equal(writeCocSkillPoints(card, points).firearms_other, '17')
   assert.equal(preferredCocRifleKey(card, points), 'firearms_rifle_shotgun')
   assert.deepEqual(cocAllocatedSkillPoints(card, points), { occupation: 20, interest: 3 })
   const manual = { ...card, firearms_rifle_shotgun: '95', coc_skill_parts: '{"firearms_other":[12,0]}', coc_interest_allocations: '{"firearms_other":5}' }
@@ -126,6 +126,54 @@ test('legacy rifle aliases use one proficiency and one set of budget entries', (
   assert.equal(preferredCocRifleKey(saved, readCocSkillPoints(saved)), 'firearms_other')
   const withCredit = { ...card, occupation_points: '50', credit_rating: '30' }
   assert.deepEqual(readCocSkillPoints(withCredit).parts.credit_rating, [30, 0])
+})
+
+test('rifles use the same three editable shooting slots, including searchable translations', () => {
+  const empty = {}
+  const slots = data => cocFirearmSlots(data, readCocSkillPoints(data))
+  assert.deepEqual(slots(empty).map(slot => slot.key), ['firearms_other', 'firearms_other_two', 'firearms_other_three'])
+  for (const slot of slots(empty)) {
+    assert.equal(slot.rifle, false)
+    for (const term of ['步枪', '散弹', '霰彈', 'shotg', '來復']) {
+      assert.deepEqual(searchCocSpecialties(slot.key, term), ['步枪 / 霰弹枪'])
+    }
+    const selected = { [slot.key + '_specialty']: '步枪 / 霰弹枪' }
+    const saved = save(selected)
+    assert.equal(saved[slot.key], '25')
+    assert.equal(saved.firearms_rifle_shotgun, undefined)
+    assert.equal(slots(saved).find(row => row.rifle).key, slot.key)
+  }
+  const occupied = { firearms_other_specialty: '机枪', firearms_other_two_specialty: '弓术', firearms_other_three_specialty: '冲锋枪' }
+  const legacy = { ...occupied, firearms_rifle_shotgun: '55' }
+  assert.equal(slots(legacy).length, 3)
+  assert.ok(slots(legacy).every(slot => !slot.rifle))
+  assert.equal(save(legacy).firearms_rifle_shotgun, '55')
+  delete legacy.firearms_other_two_specialty
+  legacy.firearms_other_two = '0'
+  assert.equal(slots(legacy).find(slot => slot.rifle).key, 'firearms_other_two')
+  assert.equal(slots(legacy).find(slot => slot.rifle).source, 'firearms_rifle_shotgun')
+})
+
+test('a saved duplicate keeps the original underlying record while the active rifle can gain points', () => {
+  const saved = { firearms_rifle_shotgun: '55', firearms_other: ' 17 ', firearms_other_specialty: ' Shotgun ',
+    coc_skill_parts: '{"firearms_rifle_shotgun":[25,5],"firearms_other":[12,0]}', coc_interest_allocations: '{"firearms_other":5}' }
+  const points = readCocSkillPoints(saved)
+  points.interest.firearms_rifle_shotgun = 2
+  assert.equal(cocSkillValidationError(saved, points, undefined, saved), undefined)
+  const output = writeCocSkillPoints(saved, points)
+  assert.equal(output.firearms_rifle_shotgun, '57')
+  assert.equal(output.firearms_other, ' 17 ')
+  assert.equal(output.firearms_other_specialty, ' Shotgun ')
+  assert.deepEqual(JSON.parse(output.coc_skill_parts).firearms_other, [12, 0])
+  assert.deepEqual(cocAllocatedSkillPoints(output, readCocSkillPoints(output)), { occupation: 25, interest: 2 })
+  assert.equal(cocFirearmSlots(output, readCocSkillPoints(output)).filter(slot => slot.rifle).length, 1)
+  const twoSlots = { firearms_other_specialty: '来复枪', firearms_other: '55', firearms_other_three_specialty: 'Shotgun', firearms_other_three: '30' }
+  const layout = cocFirearmSlots(twoSlots, readCocSkillPoints(twoSlots))
+  assert.equal(layout.length, 3)
+  assert.equal(layout[0].keepRifle, true)
+  assert.equal(layout[1].frozen, false)
+  assert.equal(layout[2].frozen, true)
+  assert.equal(save(twoSlots).firearms_other_three, '30')
 })
 
 test('absent totals can be rebuilt from authoring metadata, while invalid characteristics provide no derived defaults', () => {

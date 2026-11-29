@@ -14,7 +14,7 @@ import { calculateCocDerivedValues, cocCharacterSheet } from './cocCharacterShee
 import { cocSkillTotal, customSkillsField, interestBudgetField, occupationPresetField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
 import { useCocOccupations } from './cocOccupationCache'
 import { calculateCocOccupationPoints, cocOccupationAttributeField, cocOccupationFormulaField, customCocOccupationPoints, findCocOccupation, hasIncompleteCocOccupationFormula } from './cocOccupationLibrary'
-import { cocAllocatedSkillPoints, cocSkillPointLimit, cocSkillRows, cocSkillValidationError, getCocSkillTotalLimit, readCocSkillPoints, writeCocSkillPoints } from './cocSkillPoints'
+import { cocAllocatedSkillPoints, cocFirearmSlots, cocSkillPointLimit, cocSkillRows, cocSkillValidationError, getCocSkillTotalLimit, isCocRifleRow, preferredCocRifleKey, readCocSkillPoints, writeCocSkillPoints } from './cocSkillPoints'
 import type { PersonalCard } from './PersonalCharacters'
 import { ActionForm, Field, formValue } from './ui'
 import './CocCardEditor.css'
@@ -60,7 +60,13 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
   const share = useRef<HTMLDivElement>(null)
-  const rendered = writeCocSkillPoints(values, points, false)
+  const historicalRifle = useMemo(() => {
+    if (!card) return
+    const savedPoints = readCocSkillPoints(card.data)
+    if (cocFirearmSlots(card.data, savedPoints).some(slot => slot.keepRifle)) return preferredCocRifleKey(card.data, savedPoints)
+  }, [card])
+  const rifle = historicalRifle ?? preferredCocRifleKey(values, points)
+  const rendered = writeCocSkillPoints(values, points, false, rifle)
   const catalog = useCocOccupations()
   const preset = values[occupationPresetField]
   const occupation = findCocOccupation(preset, catalog.occupations)
@@ -80,7 +86,7 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
   const keepInterestOverride = oldOverride !== undefined && sameInterest
   const interestBudget = keepInterestOverride ? oldOverride : derivedInterest
   const hasHistoricalBudget = oldOverride !== undefined && oldOverride !== calculateCocDerivedValues(card?.data ?? {}).interestPoints
-  const allocated = cocAllocatedSkillPoints(values, points)
+  const allocated = cocAllocatedSkillPoints(values, points, rifle)
   const jobSpent = allocated.occupation + draftSkills.reduce((sum, skill) => sum + skill.occupation, 0)
   const legacyInterest = pointBudget(values[presetInterestField]) ?? 0
   const interestSpent = allocated.interest + legacyInterest + draftSkills.reduce((sum, skill) => sum + skill.interest, 0)
@@ -157,7 +163,8 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
       setTab(1)
       throw new Error(budget === undefined ? '填写职业点公式所需的属性后，再分配职业点' : '职业加点超过总额，请检查技能表')
     }
-    const wrongCareerSkill = cocSkillRows.find(row => points.parts[row.key]?.[0] > 0 && !isCocCareerSkill(row, occupation, values)
+    const wrongCareerSkill = cocSkillRows.find(row => (!isCocRifleRow(row, values) || row.key === rifle) &&
+      points.parts[row.key]?.[0] > 0 && !isCocCareerSkill(row, occupation, values)
       && !(existingAllocation && points.parts[row.key][0] <= (initialPoints.parts[row.key]?.[0] ?? 0)))
     if (wrongCareerSkill) {
       setTab(1)
@@ -193,7 +200,13 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
       setTab(1)
       throw new Error(occupation ? `「${occupation.name}」的信用评级范围为 ${occupation.credit.join('–')}` : '信用评级最高为 99%')
     }
-    const data = Object.fromEntries(Object.entries(writeCocSkillPoints(values, points)).flatMap(([key, value]) => value?.trim() ? [[key, value.trim()]] : []))
+    const data = Object.fromEntries(Object.entries(writeCocSkillPoints(values, points, true, rifle)).flatMap(([key, value]) => value?.trim() ? [[key, value.trim()]] : []))
+    if (card && historicalRifle) for (const row of cocSkillRows) {
+      if (row.key === historicalRifle || !isCocRifleRow(row, card.data)) continue
+      for (const field of [row.key, row.specialty ?? row.key + '_specialty']) {
+        if (card.data[field] !== undefined) data[field] = card.data[field]
+      }
+    }
     if (!keepInterestOverride) delete data[interestBudgetField]
     if (budget !== undefined) data.occupation_points = String(budget)
     else if (isCustom || !preset || occupation) {
@@ -276,7 +289,7 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
             </section>
           </div>
           <div className="coc-builder-tab-panel" id={`${id}-1`} data-coc-tab={1} data-active={tab === 1}>
-            <CocSkillTable values={values} previous={card?.data} occupation={occupation} points={points} setPoints={setPoints} updateValue={updateValue}
+            <CocSkillTable values={values} previous={card?.data} occupation={occupation} points={points} rifle={rifle} setPoints={setPoints} updateValue={updateValue}
               drafts={drafts} setDrafts={setDrafts} jobSpent={jobSpent} budget={budget} interestSpent={interestSpent} interestBudget={interestBudget}
               historicalBudget={hasHistoricalBudget ? (keepInterestOverride ? 'kept' : 'changed') : undefined}
               choiceText={choiceText} onDraftText={draft && updateChoiceText} drawerDraft={drawerDraft} />

@@ -44,3 +44,9 @@ export function cocSpecialtyOptions(skillKey: string, occupationHint?: string): 
     ?? specialtyRule(skillKey, occupationHint)?.name ?? options.find(text => text === occupationHint))
   return preferred ? [preferred, ...options.filter(option => option !== preferred)] : options
 }
+
+export function searchCocSpecialties(key: string, query: string, hint?: string) {
+  const search = normalized(query)
+  return cocSpecialtyOptions(key, hint).filter(name => normalized(name).includes(search) ||
+    specialtyRule(key, name)?.aliases.some(alias => normalized(alias).includes(search)))
+}

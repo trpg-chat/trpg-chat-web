@@ -162,8 +162,9 @@ export function readCocSkillPoints(values: SheetValues, savedData?: SheetValues)
   return state
 }
 
-const rifleKey = 'firearms_rifle_shotgun'
-const rifleName = '步枪 / 霰弹枪'
+export const rifleKey = 'firearms_rifle_shotgun'
+export const rifleName = '步枪 / 霰弹枪'
+const firearmSlots = cocSkillRows.filter(row => row.specialty && specialtyGroup(row.key) === 'firearms_other')
 
 export function getCocSkillTotal(row: CocSkillRow, values: SheetValues, points: CocSkillPoints) {
   const key = row.key
@@ -207,9 +208,25 @@ export function preferredCocRifleKey(values: SheetValues, points: CocSkillPoints
   return winner
 }
 
-export function cocAllocatedSkillPoints(values: SheetValues, points: CocSkillPoints) {
+/** Keep the three workbook selectors. A saved fixed rifle can borrow an empty slot for display. */
+export function cocFirearmSlots(values: SheetValues, points: CocSkillPoints, rifle = preferredCocRifleKey(values, points)) {
+  const aliases = firearmSlots.filter(row => isCocRifleRow(row, values))
+  const choices = Object.values(readCocCareerChoices(values)).flat()
+  const unused = (row: CocSkillRow) => !values[row.specialty!]?.trim() && (!values[row.key] || entered(values[row.key]) === 0)
+    && !hasSkillInvestment(row.key, points) && !choices.includes(row.key)
+  const shown = aliases.find(row => row.key === rifle) ?? aliases[0] ?? (rifle === rifleKey ? firearmSlots.find(unused) : undefined)
+  const duplicate = aliases.length + Number(entered(values[rifleKey]) !== undefined || hasSkillInvestment(rifleKey, points)) > 1
+  return firearmSlots.map(row => ({
+    key: row.key,
+    rifle: row === shown,
+    source: row === shown && rifle ? rifle : row.key,
+    frozen: row !== shown && aliases.includes(row),
+    keepRifle: row === shown && duplicate,
+  }))
+}
+
+export function cocAllocatedSkillPoints(values: SheetValues, points: CocSkillPoints, rifle = preferredCocRifleKey(values, points)) {
   let occupation = 0, interest = 0
-  const rifle = preferredCocRifleKey(values, points)
   for (const row of cocSkillRows) {
     if (isCocRifleRow(row, values) && rifle !== row.key) continue
     occupation += points.parts[row.key]?.[0] ?? 0
@@ -223,6 +240,10 @@ export function cocSkillValidationError(values: SheetValues, points: CocSkillPoi
   const choices = readCocCareerChoices(values)
   const groups = occupation && getCocOccupationChoiceGroups(occupation)
   const priorChoices = previous ? readCocCareerChoices(previous) : {}
+  const rifle = preferredCocRifleKey(values, points)
+  const savedRifle = previous && before && preferredCocRifleKey(previous, before)
+  const hadCopies = previous && before && cocFirearmSlots(previous, before, savedRifle).some(slot => slot.keepRifle)
+  if (hadCopies && rifle !== savedRifle) return '本次点数调整会改变旧卡用于步枪检定的记录，请调整步枪点数'
   const seen = new Map<string, { label: string; unchanged: boolean }>()
   for (const row of cocSkillRows) {
     const key = row.key
@@ -254,9 +275,11 @@ export function cocSkillValidationError(values: SheetValues, points: CocSkillPoi
       (group === 'firearms_other' && ['手枪', '手槍', 'handgun', 'pistol'].includes(specialtyIdentity(group, name))))) {
       return `「${name}」已有固定技能栏，请使用该栏分配点数`
     }
+    const allowDuplicate = unchanged || Boolean(hadCopies && rifle === key && sameName)
     const prior = seen.get(id)
-    if (prior && !(unchanged && prior.unchanged)) return `「${prior.label}」与「${row.workbookLabel}」使用了相同的专长「${name}」`
-    seen.set(id, { label: row.workbookLabel, unchanged: Boolean(prior?.unchanged || unchanged) })
+    if (prior && !(allowDuplicate && prior.unchanged)) return `「${prior.label}」与「${row.workbookLabel}」使用了相同的专长「${name}」`
+    seen.set(id, { label: row.workbookLabel, unchanged: allowDuplicate })
+    if (hadCopies && key !== rifle && isCocRifleRow(row, values)) continue
     if (!occupation || !row.specialty || (!points.parts[key]?.[0] && !selected.length)) continue
     if (unchanged && previous?.coc_occupation_preset === values.coc_occupation_preset) continue
     const hint = getCocOccupationSpecialtyHint(occupation, row.workbookLabel)
@@ -269,7 +292,7 @@ export function cocSkillValidationError(values: SheetValues, points: CocSkillPoi
 }
 
 /** Write stable final totals for linked checks alongside compact authoring metadata. */
-export function writeCocSkillPoints(values: SheetValues, state: CocSkillPoints, validate = true): SheetValues {
+export function writeCocSkillPoints(values: SheetValues, state: CocSkillPoints, validate = true, rifle = preferredCocRifleKey(values, state)): SheetValues {
   const next = { ...values }
   const parts: Record<string, [number, number]> = {}
   const bases: Record<string, number> = {}
@@ -279,6 +302,12 @@ export function writeCocSkillPoints(values: SheetValues, state: CocSkillPoints, 
   const originalInterest = numbers(values[interestField])
   for (const skill of cocSkillRows) {
     const key = skill.key
+    if (isCocRifleRow(skill, values) && key !== rifle) {
+      if (recorded[key]) parts[key] = recorded[key]
+      if (originalBases[key] !== undefined) bases[key] = originalBases[key]
+      if (originalInterest[key] !== undefined) interest[key] = originalInterest[key]
+      continue
+    }
     const [occupation, growth] = state.parts[key] ?? [0, 0]
     const base = state.bases[key] ?? getCocSkillBase(skill, values)
     const personal = state.interest[key] ?? 0
