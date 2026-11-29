@@ -1,4 +1,7 @@
 import type { SheetValues } from './characterSheetTypes'
+import { cocCardNumber } from './cocCharacterSheet'
+import { getCocOccupationChoiceGroups, getCocOccupationSpecialtyHint, type CocOccupationTemplate } from './cocOccupationLibrary'
+import { matchesSpecialtyHint, specialtyGroup, specialtyIdentity, specialtyRule } from './cocSpecialties'
 
 export interface CocSkillRow {
   key: string
@@ -17,9 +20,9 @@ const row = (key: string, label: string, base?: number, workbookLabel = label, s
 export const cocSkillRows: readonly CocSkillRow[] = [
   row('accounting', '会计', 5), row('anthropology', '人类学', 1), row('appraise', '估价', 5), row('archaeology', '考古学', 1),
   row('art_craft', '技艺', 5, '技艺①', true), row('art_craft_two', '技艺', 5, '技艺②', true), row('art_craft_three', '技艺', 5, '技艺③', true),
-  row('charm', '取悦', 15), row('climb', '攀爬', 20), row('computer_use', '计算机使用', 5, '计算机使用 Ω'),
+  row('charm', '取悦', 15), row('climb', '攀爬', 20), row('computer_use', '计算机使用（现代）', 5, '计算机使用 Ω'),
   row('credit_rating', '信用评级', 0), row('cthulhu_mythos', '克苏鲁神话', 0), row('disguise', '乔装', 5),
-  row('dodge', '闪避'), row('drive_auto', '汽车驾驶', 20), row('electrical_repair', '电气维修', 10), row('electronics', '电子学', 1, '电子学 Ω'),
+  row('dodge', '闪避'), row('drive_auto', '汽车驾驶', 20), row('electrical_repair', '电气维修', 10), row('electronics', '电子学（现代）', 1, '电子学 Ω'),
   row('fast_talk', '话术', 5), row('fighting_brawl', '格斗：斗殴', 25, '格斗：'),
   row('fighting_other', '其他格斗', 0, '格斗①', true), row('fighting_other_two', '其他格斗', 0, '格斗②', true), row('fighting_other_three', '其他格斗', 0, '格斗③', true),
   row('firearms_handgun', '射击：手枪', 20, '射击：'), row('firearms_other', '其他射击', 0, '射击①', true),
@@ -29,7 +32,7 @@ export const cocSkillRows: readonly CocSkillRow[] = [
   { ...row('language_own', '母语'), specialty: 'language_own_name' }, row('law', '法律', 5), row('library_use', '图书馆使用', 20), row('listen', '聆听', 20), row('locksmith', '锁匠', 1),
   row('mechanical_repair', '机械维修', 10), row('medicine', '医学', 1), row('natural_world', '博物学', 10), row('navigate', '导航', 10),
   row('occult', '神秘学', 5), row('operate_heavy_machinery', '操作重型机械', 1), row('persuade', '说服', 10),
-  row('pilot', '驾驶：飞行器', 1, '驾驶：', true), row('psychoanalysis', '精神分析', 1), row('psychology', '心理学', 10), row('ride', '骑术', 5),
+  row('pilot', '驾驶', 1, '驾驶：', true), row('psychoanalysis', '精神分析', 1), row('psychology', '心理学', 10), row('ride', '骑术', 5),
   row('science', '科学', 1, '科学①', true), row('science_two', '科学', 1, '科学②', true), row('science_three', '科学', 1, '科学③', true),
   row('sleight_of_hand', '妙手', 10), row('spot_hidden', '侦查', 25), row('stealth', '潜行', 20), row('survival', '生存', 10, '生存：', true),
   row('swim', '游泳', 20), row('throw', '投掷', 20), row('track', '追踪', 10), row('animal_handling', '动物驯养', 5), row('diving', '潜水', 1),
@@ -59,9 +62,7 @@ function nonnegative(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= cocSkillPointLimit
 }
 function entered(value?: string): number | undefined {
-  if (!value?.trim()) return undefined
-  const numeric = Number(value)
-  return nonnegative(numeric) ? numeric : undefined
+  return cocCardNumber(value, 0, cocSkillPointLimit)
 }
 function object(value?: string): Record<string, unknown> {
   if (!value) return {}
@@ -72,6 +73,13 @@ function object(value?: string): Record<string, unknown> {
 }
 function numbers(value?: string): Record<string, number> {
   return Object.fromEntries(Object.entries(object(value)).filter(([key, number]) => skillKeys.has(key) && nonnegative(number))) as Record<string, number>
+}
+
+export const careerChoicesField = 'coc_career_choices'
+
+export function readCocCareerChoices(values: SheetValues): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(object(values[careerChoicesField])).filter(([, keys]) =>
+    Array.isArray(keys) && keys.every(key => typeof key === 'string'))) as Record<string, string[]>
 }
 
 export function readRecordedCocSkillParts(value?: string): Record<string, [number, number]> {
@@ -85,9 +93,17 @@ export function readRecordedCocSkillParts(value?: string): Record<string, [numbe
 export function getCocSkillBase(skill: CocSkillRow, values: SheetValues): number {
   if (skill.key === 'dodge') return Math.floor((entered(values.dex) ?? 0) / 2)
   if (skill.key === 'language_own') return entered(values.edu) ?? 0
-  // The workbook grants mathematics a 10% base instead of the generic science 1%.
-  if (skill.key.startsWith('science') && skill.specialty && values[skill.specialty]?.trim() === '数学') return 10
+  if (skill.specialty) return specialtyRule(skill.key, values[skill.specialty] ?? '')?.base ?? skill.base ?? 0
   return skill.base ?? 0
+}
+
+export function eraAllowsSkill(key: string, era = '') {
+  return (key !== 'computer_use' && key !== 'electronics') ||
+    !/(?:19[0-2]\d|18\d{2}|古典|经典|經典|煤[气氣][灯燈]|gaslight|victorian|维多利亚|維多利亞|classic)/i.test(era.normalize('NFKC'))
+}
+
+export function hasSkillInvestment(key: string, points: CocSkillPoints) {
+  return Boolean(points.parts[key]?.some(Boolean) || points.interest[key] || points.bases[key] !== undefined)
 }
 
 /** Preserve saved totals without inventing historical point allocations. */
@@ -101,8 +117,6 @@ export function readCocSkillPoints(values: SheetValues, savedData?: SheetValues)
   for (const skill of cocSkillRows) {
     parts[skill.key] = storedParts[skill.key] ?? [0, 0]
   }
-  const occupied = Object.values(parts).reduce((sum, [occupation]) => sum + occupation, 0)
-  const budget = entered(source.occupation_points)
   for (const skill of cocSkillRows) {
     const key = skill.key
     const total = entered(source[key])
@@ -110,6 +124,13 @@ export function readCocSkillPoints(values: SheetValues, savedData?: SheetValues)
     if (total === undefined) continue
     const personal = interest[key] ?? 0
     const base = bases[key] ?? getCocSkillBase(skill, source)
+    const oldBase = skill.base
+    if (total < (bases[key] ?? 0) + parts[key][0] + personal) continue
+    if (bases[key] === undefined && oldBase !== undefined && oldBase < base && (storedParts[key]?.some(Boolean) || personal)
+      && total === oldBase + parts[key][0] + parts[key][1] + personal && total - oldBase + base <= cocSkillPointLimit) {
+      // A matching old breakdown identifies the omitted rule base. A manual total alone does not.
+      continue
+    }
     if (storedParts[key]) {
       const [occupation, growth] = parts[key]
       if (base + occupation + growth + personal !== total && total >= occupation + personal) {
@@ -126,13 +147,125 @@ export function readCocSkillPoints(values: SheetValues, savedData?: SheetValues)
       bases[key] = Math.max(0, total - personal)
       parts[key] = [0, 0]
     } else {
-      const unclassified = total - base - personal
-      // Older cards could only allocate occupation points to credit; preserve their original budget usage.
-      const creditIsSafe = key === 'credit_rating' && budget !== undefined && unclassified + occupied <= budget
-      parts[key] = creditIsSafe ? [unclassified, 0] : [0, unclassified]
+      parts[key] = [0, total - base - personal]
     }
   }
-  return { parts, bases, interest }
+  const state = { parts, bases, interest }
+  const credit = parts.credit_rating[1]
+  if (!storedParts.credit_rating && credit && /^\d{1,16}$/.test(source.occupation_points?.trim() ?? '')) {
+    // Older cards put occupation points directly in credit. Count an overlapping rifle proficiency once.
+    const budget = Number(source.occupation_points)
+    if (Number.isSafeInteger(budget) && credit + cocAllocatedSkillPoints(source, state).occupation <= budget) {
+      parts.credit_rating = [credit, 0]
+    }
+  }
+  return state
+}
+
+const rifleKey = 'firearms_rifle_shotgun'
+const rifleName = '步枪 / 霰弹枪'
+
+export function getCocSkillTotal(row: CocSkillRow, values: SheetValues, points: CocSkillPoints) {
+  const key = row.key
+  const base = points.bases[key] ?? getCocSkillBase(row, values)
+  const [job, growth] = points.parts[key] ?? [0, 0]
+  const interest = points.interest[key] ?? 0
+  const saved = entered(values[key])
+  if (saved !== undefined && saved < (points.bases[key] ?? 0) + job + interest) {
+    // A manual campaign total can fall below already-spent points. Keep both until that allocation changes.
+    const [oldJob, oldGrowth] = readRecordedCocSkillParts(values[cocSkillPartsField])[key] ?? [0, 0]
+    if (oldJob === job && oldGrowth === growth && (numbers(values[interestField])[key] ?? 0) === interest &&
+      numbers(values[cocSkillBasesField])[key] === points.bases[key]) return saved
+  }
+  return base + job + growth + interest
+}
+
+export function isCocRifleRow(row: CocSkillRow, values: SheetValues) {
+  return row.key === rifleKey || Boolean(row.specialty && specialtyRule(row.key, values[row.specialty] ?? '')?.name === rifleName)
+}
+
+/** Older cards can store a single rifle proficiency under both a fixed field and a specialty slot. */
+export function preferredCocRifleKey(values: SheetValues, points: CocSkillPoints) {
+  const recorded = readRecordedCocSkillParts(values[cocSkillPartsField])
+  const bases = numbers(values[cocSkillBasesField])
+  let winner: string | undefined, bestRank = -1, bestTotal = -1
+  for (const row of cocSkillRows) {
+    if (!isCocRifleRow(row, values)) continue
+    const key = row.key
+    if (key === rifleKey && entered(values[key]) === undefined && !hasSkillInvestment(key, points)) continue
+    const [job] = points.parts[key] ?? [0, 0]
+    const total = getCocSkillTotal(row, values, points)
+    const recordedAllocation = job > 0 || points.interest[key] > 0 || bases[key] !== undefined
+      || Boolean(recorded[key]?.some(Boolean)) || (total !== entered(values[key]) && hasSkillInvestment(key, points))
+    const rank = recordedAllocation ? 2 : total !== 25 ? 1 : 0
+    if (rank > bestRank || rank === bestRank && (total > bestTotal || total === bestTotal && key === rifleKey)) {
+      winner = key
+      bestRank = rank
+      bestTotal = total
+    }
+  }
+  return winner
+}
+
+export function cocAllocatedSkillPoints(values: SheetValues, points: CocSkillPoints) {
+  let occupation = 0, interest = 0
+  const rifle = preferredCocRifleKey(values, points)
+  for (const row of cocSkillRows) {
+    if (isCocRifleRow(row, values) && rifle !== row.key) continue
+    occupation += points.parts[row.key]?.[0] ?? 0
+    interest += points.interest[row.key] ?? 0
+  }
+  return { occupation, interest }
+}
+
+export function cocSkillValidationError(values: SheetValues, points: CocSkillPoints, occupation?: CocOccupationTemplate, previous?: SheetValues) {
+  const before = previous && readCocSkillPoints(previous)
+  const choices = readCocCareerChoices(values)
+  const groups = occupation && getCocOccupationChoiceGroups(occupation)
+  const priorChoices = previous ? readCocCareerChoices(previous) : {}
+  const seen = new Map<string, { label: string; unchanged: boolean }>()
+  for (const row of cocSkillRows) {
+    const key = row.key
+    const assigned = (state: CocSkillPoints) => [...(state.parts[key] ?? [0, 0]), state.interest[key] ?? 0, state.bases[key] ?? -1]
+    const priorParts = before && assigned(before)
+    const reduced = priorParts && assigned(points).every((value, index) => value <= priorParts[index])
+    const selected = Object.keys(choices).filter(group => choices[group].includes(key))
+    const selectionKept = selected.every(group => priorChoices[group]?.includes(key))
+    if (!eraAllowsSkill(key, values.era) && (hasSkillInvestment(key, points) || selected.length) &&
+      !(previous && !eraAllowsSkill(key, previous.era) && reduced && selectionKept)) {
+      return `「${row.label}」不适用于当前时代，请移除该技能的分配和职业选项，或修改时代`
+    }
+    let group: string, name: string
+    if (row.specialty) {
+      group = specialtyGroup(key)
+      name = values[row.specialty]?.trim() ?? ''
+    } else if (key === rifleKey && (entered(values[key]) !== undefined || hasSkillInvestment(key, points))) {
+      group = 'firearms_other'
+      name = rifleName
+    } else continue
+    const sameName = !row.specialty || name === (previous?.[row.specialty]?.trim() ?? '')
+    const unchanged = Boolean(previous && sameName && reduced && selectionKept && (row.specialty || entered(previous[key]) !== undefined))
+    if (!name) {
+      if ((hasSkillInvestment(key, points) || selected.length) && !unchanged) return `请填写「${row.workbookLabel}」的专长名称`
+      continue
+    }
+    const id = group + ':' + specialtyIdentity(group, name)
+    if (!unchanged && ((group === 'fighting_other' && ['斗殴', '鬥毆', 'brawl', 'brawling'].includes(specialtyIdentity(group, name))) ||
+      (group === 'firearms_other' && ['手枪', '手槍', 'handgun', 'pistol'].includes(specialtyIdentity(group, name))))) {
+      return `「${name}」已有固定技能栏，请使用该栏分配点数`
+    }
+    const prior = seen.get(id)
+    if (prior && !(unchanged && prior.unchanged)) return `「${prior.label}」与「${row.workbookLabel}」使用了相同的专长「${name}」`
+    seen.set(id, { label: row.workbookLabel, unchanged: Boolean(prior?.unchanged || unchanged) })
+    if (!occupation || !row.specialty || (!points.parts[key]?.[0] && !selected.length)) continue
+    if (unchanged && previous?.coc_occupation_preset === values.coc_occupation_preset) continue
+    const hint = getCocOccupationSpecialtyHint(occupation, row.workbookLabel)
+    // Arbitrary additional career picks can choose an unrelated specialty.
+    const unrestricted = groups?.some(group => !group.candidateLabels.length && selected.includes(group.id))
+    if (!unrestricted && hint && !matchesSpecialtyHint(key, name, hint, occupation.marks['技艺③'] === '类')) {
+      return `「${occupation.name}」的「${row.workbookLabel}」限于「${hint}」，请调整专长或职业点`
+    }
+  }
 }
 
 /** Write stable final totals for linked checks alongside compact authoring metadata. */
@@ -141,22 +274,32 @@ export function writeCocSkillPoints(values: SheetValues, state: CocSkillPoints, 
   const parts: Record<string, [number, number]> = {}
   const bases: Record<string, number> = {}
   const interest: Record<string, number> = {}
+  const recorded = readRecordedCocSkillParts(values[cocSkillPartsField])
+  const originalBases = numbers(values[cocSkillBasesField])
+  const originalInterest = numbers(values[interestField])
   for (const skill of cocSkillRows) {
     const key = skill.key
     const [occupation, growth] = state.parts[key] ?? [0, 0]
     const base = state.bases[key] ?? getCocSkillBase(skill, values)
     const personal = state.interest[key] ?? 0
+    if (!eraAllowsSkill(key, values.era) && !hasSkillInvestment(key, state)) {
+      delete next[key]
+      continue
+    }
     if (validate && ![base, occupation, growth, personal].every(nonnegative)) throw new Error(`「${skill.label}」的技能点须为 0–${cocSkillPointLimit} 的整数`)
     if (validate && key === 'cthulhu_mythos' && personal) throw new Error(`「${skill.label}」不能分配兴趣点`)
-    const total = base + occupation + growth + personal
+    const total = getCocSkillTotal(skill, values, state)
     if (validate && total > cocSkillPointLimit) throw new Error(`「${skill.label}」的技能全值不能超过 ${cocSkillPointLimit}%`)
-    if (occupation || growth) parts[key] = [occupation, growth]
-    if (state.bases[key] !== undefined) bases[key] = base
+    // Keep a manual legacy proficiency distinguishable from recorded allocations on later reads.
+    const manual = (skill.legacy || skill.specialty) && total === entered(values[key]) && !recorded[key]
+      && !occupation && originalBases[key] === undefined && personal === (originalInterest[key] ?? 0)
+    if (!manual && (occupation || growth)) parts[key] = [occupation, growth]
+    if (!manual && state.bases[key] !== undefined) bases[key] = base
     if (personal) interest[key] = personal
     // Dormant optional slots and the legacy rifle row remain optional until used or already saved.
     if (skill.specialty && key !== 'language_own' && !values[skill.specialty]?.trim() && !values[key] && !occupation && !growth && !personal && state.bases[key] === undefined) continue
     if (skill.legacy && !values[key] && !occupation && !growth && !personal && state.bases[key] === undefined) continue
-    if ((key === 'dodge' && entered(values.dex) === undefined || key === 'language_own' && entered(values.edu) === undefined)
+    if ((key === 'dodge' && !entered(values.dex) || key === 'language_own' && !entered(values.edu))
       && !values[key] && !occupation && !growth && !personal && state.bases[key] === undefined) continue
     next[key] = String(total)
   }

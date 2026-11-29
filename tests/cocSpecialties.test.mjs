@@ -10,7 +10,8 @@ const result = await build({
   },
   bundle: true, format: 'esm', write: false,
 })
-const { cocSpecialtyOptions, cocSkillRows } = await import(
+const { cocSpecialtyOptions, cocSkillRows, getCocSkillBase, readCocSkillPoints, writeCocSkillPoints, cocSkillValidationError,
+  preferredCocRifleKey, cocAllocatedSkillPoints } = await import(
   `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`
 )
 
@@ -22,6 +23,118 @@ test('each named specialty slot has distinct editable suggestions, including num
   }
   assert.deepEqual(cocSpecialtyOptions('art_craft_three'), cocSpecialtyOptions('art_craft'))
   assert.deepEqual(cocSpecialtyOptions('language_own'), cocSpecialtyOptions('language_other_two'))
+})
+
+const skill = key => cocSkillRows.find(row => row.key === key)
+const save = values => writeCocSkillPoints(values, readCocSkillPoints(values))
+
+test('all combat specialties use the printed percentage in every numbered slot', () => {
+  const expected = {
+    fighting_other: { 斧: 15, 链锯: 10, 连枷: 10, 绞索: 15, 矛: 20, 剑: 20, 鞭: 5 },
+    firearms_other: { 弓术: 15, 喷火器: 10, 重武器: 10, 机枪: 10, '步枪 / 霰弹枪': 25, 冲锋枪: 15 },
+  }
+  for (const [group, options] of Object.entries(expected)) {
+    assert.deepEqual(Object.keys(options).sort(), [...cocSpecialtyOptions(group)].sort())
+    for (const suffix of ['', '_two', '_three']) {
+      const row = skill(group + suffix)
+      for (const [name, base] of Object.entries(options)) assert.equal(getCocSkillBase(row, { [row.specialty]: name }), base)
+      assert.equal(getCocSkillBase(row, { [row.specialty]: '自定义' }), 0)
+    }
+  }
+  for (const name of ['数学', '數學', 'ＭＡＴＨＳ', 'Mathematics']) assert.equal(getCocSkillBase(skill('science_two'), { science_two_specialty: name }), 10)
+  for (const name of ['密码学', '取证科学', '气象学']) {
+    assert.ok(cocSpecialtyOptions('science').includes(name))
+    assert.equal(getCocSkillBase(skill('science'), { science_specialty: name }), 1)
+  }
+})
+
+test('only a matching historical allocation earns the omitted base and migration is idempotent', () => {
+  for (const [key, name, oldBase, newBase] of [['firearms_other_two', 'Shotgun', 0, 25], ['science', '數學', 1, 10]]) {
+    const data = { [key + '_specialty']: name, [key]: String(oldBase + 12), coc_skill_parts: JSON.stringify({ [key]: [3, 5] }),
+      coc_interest_allocations: JSON.stringify({ [key]: 4 }) }
+    const migrated = save(data)
+    assert.equal(migrated[key], String(newBase + 12))
+    assert.deepEqual(JSON.parse(migrated.coc_skill_parts)[key], [3, 5])
+    assert.deepEqual(save(migrated), migrated)
+    const interestOnly = save({ [key + '_specialty']: name, [key]: String(oldBase + 4), coc_interest_allocations: data.coc_interest_allocations })
+    assert.equal(interestOnly[key], String(newBase + 4))
+    const manual = { [key + '_specialty']: name, [key]: '12' }
+    assert.equal(save(manual)[key], '12')
+    assert.deepEqual(save(save(manual)), save(manual))
+    assert.equal(save({ ...data, coc_skill_bases: JSON.stringify({ [key]: oldBase }) })[key], data[key])
+  }
+})
+
+test('classic era omits default modern skills and retains old investments', () => {
+  for (const era of ['1920 年代', '１９２６', '煤氣燈', 'Victorian']) {
+    const card = { era, computer_use: '5', electronics: '1' }
+    assert.equal(save(card).computer_use, undefined)
+    assert.equal(save(card).electronics, undefined)
+    const old = { ...card, electronics: '30' }
+    assert.equal(save(old).electronics, '30')
+    assert.equal(cocSkillValidationError(old, readCocSkillPoints(old), undefined, old), undefined)
+    const points = readCocSkillPoints(old)
+    points.interest.electronics = 1
+    assert.match(cocSkillValidationError(old, points, undefined, old), /时代/)
+  }
+  for (const era of ['', '现代', '自定义世界']) {
+    assert.equal(save({ era }).computer_use, '5')
+    assert.equal(save({ era }).electronics, '1')
+  }
+})
+
+test('a manual campaign total below historical spending remains usable without refunding points', () => {
+  const old = { firearms_other_specialty: '步枪', firearms_other: '10', coc_skill_parts: '{"firearms_other":[30,2]}' }
+  const saved = save(old)
+  assert.equal(saved.firearms_other, '10')
+  assert.deepEqual(JSON.parse(saved.coc_skill_parts), { firearms_other: [30, 2] })
+  assert.deepEqual(save(saved), saved)
+  const updated = readCocSkillPoints(saved)
+  updated.parts.firearms_other[0] = 32
+  assert.equal(writeCocSkillPoints(saved, updated).firearms_other, '59')
+})
+
+test('named specialty validation respects choices, occupational restrictions, and legacy rows', () => {
+  const data = { coc_occupation_preset: 'photographer', art_craft_specialty: '木工' }
+  const photographer = { id: 'photographer', name: '摄影师', marks: { '技艺①': '摄影', '科学①': '生物' }, groups: [] }
+  const points = readCocSkillPoints(data)
+  points.parts.art_craft = [10, 0]
+  assert.match(cocSkillValidationError(data, points, photographer), /摄影/)
+  assert.equal(cocSkillValidationError({ ...data, art_craft_specialty: '攝影' }, points, photographer), undefined)
+  assert.match(cocSkillValidationError({ ...data, art_craft_specialty: '' }, points, photographer), /请填写/)
+  assert.equal(cocSkillValidationError({ ...data, art_craft_specialty: '摄影', science_specialty: '生物学' }, points, photographer), undefined)
+  const duplicate = { firearms_other_specialty: '步枪', firearms_other_two_specialty: ' Shotgun ' }
+  assert.match(cocSkillValidationError(duplicate, readCocSkillPoints(duplicate)), /相同/)
+  assert.equal(cocSkillValidationError(duplicate, readCocSkillPoints(duplicate), undefined, duplicate), undefined)
+  const legacy = { ...data, art_craft_specialty: '', art_craft: '15', coc_skill_parts: '{"art_craft":[10,0]}' }
+  assert.equal(cocSkillValidationError(legacy, readCocSkillPoints(legacy), photographer, legacy), undefined)
+  assert.match(cocSkillValidationError({ coc_career_choices: '{"group-1":["science"]}' }, readCocSkillPoints({})), /请填写/)
+})
+
+test('legacy rifle aliases use one proficiency and one set of budget entries', () => {
+  const card = { firearms_rifle_shotgun: '48', firearms_other: '17', firearms_other_specialty: '来复枪',
+    coc_skill_parts: '{"firearms_other":[12,0],"firearms_rifle_shotgun":[20,0]}',
+    coc_interest_allocations: '{"firearms_other":5,"firearms_rifle_shotgun":3}' }
+  const points = readCocSkillPoints(card)
+  assert.equal(writeCocSkillPoints(card, points).firearms_other, '42')
+  assert.equal(preferredCocRifleKey(card, points), 'firearms_rifle_shotgun')
+  assert.deepEqual(cocAllocatedSkillPoints(card, points), { occupation: 20, interest: 3 })
+  const manual = { ...card, firearms_rifle_shotgun: '95', coc_skill_parts: '{"firearms_other":[12,0]}', coc_interest_allocations: '{"firearms_other":5}' }
+  assert.equal(preferredCocRifleKey(manual, readCocSkillPoints(manual)), 'firearms_other')
+  const saved = save(manual)
+  assert.equal(saved.firearms_rifle_shotgun, '95')
+  assert.equal(preferredCocRifleKey(saved, readCocSkillPoints(saved)), 'firearms_other')
+  const withCredit = { ...card, occupation_points: '50', credit_rating: '30' }
+  assert.deepEqual(readCocSkillPoints(withCredit).parts.credit_rating, [30, 0])
+})
+
+test('absent totals can be rebuilt from authoring metadata, while invalid characteristics provide no derived defaults', () => {
+  const card = { firearms_other_specialty: 'shotgun', coc_skill_parts: '{"firearms_other":[7,0]}', dex: '0', edu: '0x10' }
+  const rebuilt = save(card)
+  assert.equal(rebuilt.firearms_other, '32')
+  assert.equal(rebuilt.dodge, undefined)
+  assert.equal(rebuilt.language_own, undefined)
+  assert.equal(save({ dex: '62.0', edu: '7e1' }).dodge, '31')
 })
 
 test('occupation hints prioritize known suggestions without altering the shared list', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, describeError } from './api'
-import { initialPlayState, playFields, type PlaySystem } from './characterPlayState'
+import { carryPlayState, initialPlayState, playFields, type PlaySystem } from './characterPlayState'
 import type { SheetValues } from './characterSheetTypes'
 import { ErrorText, Field } from './ui'
 import { PlayCharacterChecks } from './PlayCharacterChecks'
@@ -100,7 +100,10 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
   const conflict = !readOnly && Boolean(draft && draft.revision !== (record?.revision ?? 0))
   const values = readOnly ? record?.values : draft?.values
   const dirty = Boolean(draft && (draft.revision === 0 || !sameValues(draft.values, draft.savedValues)))
-  const fields = system ? playFields(system) : []
+  const fields = system ? playFields(system, sheet) : []
+  const fieldMaximum = (key: string, max: number | undefined) =>
+    key.startsWith('san_') && max !== undefined && values?.[key] === record?.values[key]
+      ? Math.max(max, Math.min(99, Number(record?.values[key]) || 0)) : max
 
   useEffect(() => {
     if (!selectedSession || selectedSession.endedAt || !rows || !system || characterId === null || draft) return
@@ -141,7 +144,8 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
       if (field.kind === 'number' && value) {
         const number = Number(value)
         const validNumber = field.key === 'cash_current' ? /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(number) : Number.isSafeInteger(number)
-        if (!validNumber || (field.min !== undefined && number < field.min) || (field.max !== undefined && number > field.max)) {
+        const max = fieldMaximum(field.key, field.max)
+        if (!validNumber || (field.min !== undefined && number < field.min) || (max !== undefined && number > max)) {
           setError(`请输入范围内的${field.key === 'cash_current' ? '金额（最多两位小数）' : '整数'}作为「${field.label}」`); return
         }
         cleaned[field.key] = String(number)
@@ -194,14 +198,15 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
   }
 
   async function carryPrevious() {
-    if (pending || !previousSession || characterId === null || !draft) return
+    if (pending || !previousSession || characterId === null || !draft || !system) return
     setPending(true); setError(''); setNotice('')
     try {
       const previous = await api<PlayCharacter[]>(`${path}/${previousSession.id}/characters`)
       if (!alive.current) return
       const previousCharacter = previous.find(item => item.characterId === characterId)
       if (!previousCharacter) { setError('上一场没有保存此角色的状态，可直接填写本场状态。'); return }
-      setDrafts(current => ({ ...current, [draftKey]: { ...current[draftKey], values: { ...previousCharacter.values } } }))
+      setDrafts(current => ({ ...current, [draftKey]: { ...current[draftKey],
+        values: carryPlayState(system, previousCharacter.values, sheet, current[draftKey].values, current[draftKey].savedValues) } }))
       setNotice(`已沿用 ${sessionTime(previousSession.startedAt)} 场次的状态，请核对并保存。`)
     } catch (cause) { if (alive.current) setError(describeError(cause)) }
     finally { if (alive.current) setPending(false) }
@@ -265,7 +270,7 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
               {readOnly ? <div className="play-state-value"><span>{field.label}</span><p>{field.kind === 'select' ? field.options?.find(option => option.value === values[field.key])?.label ?? values[field.key] ?? '—' : values[field.key] || '—'}</p></div> : <Field label={field.label}>
                 {field.kind === 'select' ? <select value={values[field.key] ?? ''} onChange={event => update(field.key, event.target.value)}>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
                   : field.kind === 'textarea' ? <textarea value={values[field.key] ?? ''} rows={3} maxLength={4000} onChange={event => update(field.key, event.target.value)} />
-                    : <input type={field.kind === 'number' ? 'number' : 'text'} value={values[field.key] ?? ''} min={field.min} max={field.max} step={field.kind === 'number' ? field.key === 'cash_current' ? 0.01 : 1 : undefined} maxLength={4000} onChange={event => update(field.key, event.target.value)} />}
+                    : <input type={field.kind === 'number' ? 'number' : 'text'} value={values[field.key] ?? ''} min={field.min} max={fieldMaximum(field.key, field.max)} step={field.kind === 'number' ? field.key === 'cash_current' ? 0.01 : 1 : undefined} maxLength={4000} onChange={event => update(field.key, event.target.value)} />}
               </Field>}
             </div>)}
           </fieldset>

@@ -42,6 +42,9 @@
 .coc-builder-profile-fields .field input, .coc-builder-attribute-fields .field input, .coc-skill-search input { min-height: 33px; padding: 4px 8px; }
 .coc-builder-attributes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(115px, 150px); align-items: center; gap: 12px; }
 .coc-builder-attribute-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }
+.coc-age-deductions { display: flex; flex-wrap: wrap; gap: 8px; }
+.coc-age-deductions .field { flex: 1 1 100px; min-width: 0; }
+.coc-age-deductions input { width: 100%; }
 :is(.coc-builder, .coc-reader) .personal-card-radar-grid { stroke: var(--builder-line); }
 :is(.coc-builder, .coc-reader) .personal-card-radar-shape { fill: color-mix(in srgb, var(--builder-red) 22%, transparent); stroke: var(--builder-red); }
 :is(.coc-builder, .coc-reader) .personal-card-radar-labels { fill: var(--builder-subtle); }

@@ -1,4 +1,5 @@
 import type { SheetValues } from './characterSheetTypes'
+import { cocCardNumber } from './cocCharacterSheet'
 
 export interface CocOccupationTemplate {
   id: string
@@ -17,6 +18,7 @@ export interface CocOccupationTemplate {
 }
 
 export const cocOccupationFormulaField = 'coc_occupation_formula'
+export const cocOccupationAttributeField = 'coc_occupation_attribute'
 export const cocOccupationFormulaAttributes = [
   { key: 'str', label: '力量' }, { key: 'con', label: '体质' }, { key: 'siz', label: '体型' },
   { key: 'dex', label: '敏捷' }, { key: 'app', label: '外貌' }, { key: 'int', label: '智力' },
@@ -54,9 +56,8 @@ export function customCocOccupationPoints(values: SheetValues): number | undefin
   if (hasIncompleteCocOccupationFormula(values)) return undefined
   let total = 0
   for (const term of readCocOccupationFormula(values[cocOccupationFormulaField])) {
-    const raw = values[term.attribute]?.trim()
-    const reading = Number(raw)
-    if (!raw || !Number.isSafeInteger(reading) || reading < 0) return undefined
+    const reading = cocCardNumber(values[term.attribute], 0, 999)
+    if (reading === undefined) return undefined
     total += reading * Number(term.multiplier)
   }
   return Number.isSafeInteger(total) ? total : undefined
@@ -97,13 +98,6 @@ export function searchCocOccupations(library: readonly CocOccupationTemplate[], 
   })
 }
 
-function attribute(values: SheetValues, key: string): number | undefined {
-  const raw = values[key]?.trim()
-  if (!raw) return undefined
-  const value = Number(raw)
-  return Number.isSafeInteger(value) && value > 0 ? value : undefined
-}
-
 // The source workbook uses exactly these twelve formulas. Parse only this
 // grammar, never JavaScript/Excel evaluation, so imported text cannot run code.
 const formulas = new Set([
@@ -114,15 +108,23 @@ const formulas = new Set([
   'EDU*2+MAX(EDU*2,APP*2)', 'EDU*2+MAX(APP*2,DEX*2)',
 ])
 
+function formulaAttributes(formula: string) {
+  return [...formula.slice(6).matchAll(/(EDU|STR|DEX|APP|POW)\*2/g)].map(match => match[1].toLowerCase())
+}
+
+export function cocOccupationAttributeChoices(occupation: Pick<CocOccupationTemplate, 'formula'>) {
+  return formulas.has(occupation.formula) && occupation.formula.includes('MAX(') ? formulaAttributes(occupation.formula) : []
+}
+
 export function calculateCocOccupationPoints(occupation: Pick<CocOccupationTemplate, 'formula'>, values: SheetValues): number | undefined {
   if (!formulas.has(occupation.formula)) return undefined
-  const edu = attribute(values, 'edu')
+  const edu = cocCardNumber(values.edu, 1, 999)
   if (edu === undefined) return undefined
   if (occupation.formula === 'EDU*4') return edu * 4
-  const keys = [...occupation.formula.slice(6).matchAll(/(EDU|STR|DEX|APP|POW)\*2/g)].map(match => match[1].toLowerCase())
-  const scores = keys.map(key => attribute(values, key))
-  // Every MAX operand must be known: a blank value is not a zero or permission
-  // to pick the first formula alternative.
+  const selected = values[cocOccupationAttributeField]
+  const keys = selected && cocOccupationAttributeChoices(occupation).includes(selected) ? [selected] : formulaAttributes(occupation.formula)
+  const scores = keys.map(key => cocCardNumber(values[key], 1, 999))
+  // Automatic highest-value selection needs all operands. Explicit selection only needs that score.
   if (!scores.length || scores.some(value => value === undefined)) return undefined
   return edu * 2 + Math.max(...scores as number[]) * 2
 }

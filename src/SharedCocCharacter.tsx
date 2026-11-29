@@ -5,8 +5,8 @@ import { cocDetailReaderGroups } from './CocCardDetails'
 import { calculateCocDerivedValues, cocCharacterSheet, cocPortraitMaxLength } from './cocCharacterSheet'
 import { cocSkillTotal, customSkillsField, interestBudgetField, occupationPresetField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
 import { useCocOccupations } from './cocOccupationCache'
-import { cocOccupationFormulaAttributes, cocOccupationFormulaField, findCocOccupation, readCocOccupationFormula } from './cocOccupationLibrary'
-import { cocSkillPartsField, cocSkillRows, getCocSkillBase, readCocSkillPoints, readRecordedCocSkillParts, writeCocSkillPoints } from './cocSkillPoints'
+import { cocOccupationAttributeChoices, cocOccupationAttributeField, cocOccupationFormulaAttributes, cocOccupationFormulaField, findCocOccupation, readCocOccupationFormula } from './cocOccupationLibrary'
+import { cocSkillPartsField, cocSkillRows, getCocSkillBase, isCocRifleRow, preferredCocRifleKey, readCocSkillPoints, readRecordedCocSkillParts, writeCocSkillPoints } from './cocSkillPoints'
 import { isCocCareerSkill } from './CocSkillTable'
 import type { SheetSection, SheetValues } from './characterSheetTypes'
 import { ErrorText } from './ui'
@@ -82,10 +82,11 @@ export function CocShareControls({ id, initialToken, onPreview }: {
   </aside>
 }
 
-function savedFields(section: SheetSection, data: SheetValues) {
+function savedFields(section: SheetSection, data: SheetValues, withDetail = false) {
   return section.fields.flatMap(field => {
     const value = data[field.key]
-    return value?.trim() ? [{ label: field.label, value: field.options?.find(option => option.value === value)?.label ?? value }] : []
+    const detail = withDetail && field.detail?.(data)
+    return value?.trim() ? [{ label: field.label, value: detail ? `${value} · ${detail}` : field.options?.find(option => option.value === value)?.label ?? value }] : []
   })
 }
 
@@ -108,7 +109,9 @@ export function CocCharacterReader({ card, collapsible = false, actions, heading
   const totals = writeCocSkillPoints(data, points, false)
   const derived = calculateCocDerivedValues(totals)
   const recorded = readRecordedCocSkillParts(data[cocSkillPartsField])
+  const rifle = preferredCocRifleKey(data, points)
   const skills = cocSkillRows.flatMap(row => {
+    if (isCocRifleRow(row, data) && rifle !== row.key) return []
     const specialty = row.specialty ? data[row.specialty]?.trim() : ''
     const total = Number(totals[row.key])
     if (!Number.isSafeInteger(total) || total < 0) return []
@@ -131,12 +134,13 @@ export function CocCharacterReader({ card, collapsible = false, actions, heading
     { title: '基础信息', fields: [
       ...savedFields(profile, { ...data, occupation: '', era: '' }),
       ...(occupation || formula ? [{ label: '职业点数公式', value: occupation?.terms ?? formula }] : []),
+      ...(occupation && cocOccupationAttributeChoices(occupation).includes(data[cocOccupationAttributeField])
+        ? [{ label: '职业点公式选用的属性', value: data[cocOccupationAttributeField].toUpperCase() }] : []),
       ...(occupation ? [{ label: '职业信用评级范围', value: occupation.credit.join('–') }] : []),
       ...(data.occupation_notes ? [{ label: '职业备注', value: data.occupation_notes }] : []),
     ] },
     { title: attributes.title, fields: [
-      ...savedFields(attributes, data), ...savedFields(resources, data), ...cocCharacterSheet.metrics(totals).filter(metric => metric.value),
-      ...(data.movement_base ? [{ label: '基础移动率', value: data.movement_base }] : []),
+      ...savedFields(attributes, data, true), ...savedFields(resources, data), ...cocCharacterSheet.metrics(totals).filter(metric => metric.value),
     ] },
     { title: '技能表', fields: data.additional_skills ? [{ label: '其他技能备注', value: data.additional_skills }] : [] },
     { title: '装备与资产', fields: savedFields(equipment, data) },

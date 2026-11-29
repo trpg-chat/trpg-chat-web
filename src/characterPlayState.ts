@@ -37,8 +37,10 @@ const dndFields: SheetField[] = [
   numeric('pactSlotsRemaining', '契约魔法剩余法术位'),
 ]
 
-export function playFields(system: PlaySystem): SheetField[] {
-  return system === 'COC7' ? cocFields : dndFields
+export function playFields(system: PlaySystem, cardData?: SheetValues): SheetField[] {
+  if (system !== 'COC7') return dndFields
+  const cap = cardData && calculateCocDerivedValues(cardData).sanityMax
+  return cap === undefined ? cocFields : cocFields.map(field => field.key.startsWith('san_') ? { ...field, max: cap } : field)
 }
 
 function initialNumber(value: string | number | undefined, maximum = MAX_SCENE_VALUE) {
@@ -57,7 +59,7 @@ export function initialPlayState(system: PlaySystem, cardData: SheetValues): She
   const defaults = Object.fromEntries(playFields(system).map(field => [field.key, field.defaultValue ?? '']))
   if (system === 'COC7') {
     const derived = calculateCocDerivedValues(cardData)
-    const sanity = initialNumber(derived.sanityInitial, Math.min(99, derived.sanityMax ?? 99))
+    const sanity = initialNumber(derived.sanityInitial)
     return {
       ...defaults, hp_current: initialNumber(derived.hpMax), mp_current: initialNumber(derived.mpMax),
       san_current: sanity, san_session_start: sanity, luck_current: initialNumber(cardData.luck_initial, 99),
@@ -77,4 +79,14 @@ export function initialPlayState(system: PlaySystem, cardData: SheetValues): She
     })),
     pactSlotsRemaining: initialNumber(cardData.pactSlotsMax),
   }
+}
+
+export function carryPlayState(system: PlaySystem, previous: SheetValues, card: SheetValues | undefined, current: SheetValues, initial: SheetValues) {
+  const next = { ...current }
+  for (const field of playFields(system, card)) {
+    if ((current[field.key] ?? '') !== (initial[field.key] ?? '')) continue
+    const source = field.key === 'san_session_start' ? previous.san_current : previous[field.key]
+    if (source?.trim()) next[field.key] = field.key.startsWith('san_') ? initialNumber(source, field.max) : source
+  }
+  return next
 }
