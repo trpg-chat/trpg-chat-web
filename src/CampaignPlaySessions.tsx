@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, describeError } from './api'
-import { carryPlayState, initialPlayState, playFields, type PlaySystem } from './characterPlayState'
+import { carryPlayState, editablePlayState, initialPlayState, playFields, type PlaySystem } from './characterPlayState'
 import type { SheetValues } from './characterSheetTypes'
 import { ErrorText, Field } from './ui'
 import { PlayCharacterChecks } from './PlayCharacterChecks'
-import { CampaignSkillMarks, type CampaignSkillMark } from './CampaignSkillMarks'
+import { CampaignSkillMarks, KeeperSkillMarks, type CampaignSkillMark } from './CampaignSkillMarks'
 import { readCharacterGovernance } from './campaignCharacterBindings'
 import './CampaignPlaySessions.css'
 
-interface PlaySession { id: number; startedAt: string; endedAt: string | null }
+interface PlaySession { id: number; startedAt: string; endedAt: string | null; cocRulesVersion?: number; hasCocCharacters?: boolean }
 interface PlayCharacter { characterId: number; name: string; system: PlaySystem; revision: number; activeForChecks?: boolean; values: SheetValues }
 interface OwnCharacter { id: number; name: string; system: PlaySystem | 'CUSTOM'; data: SheetValues; legacyPlayState?: SheetValues }
 interface Draft { revision: number; values: SheetValues; savedValues: SheetValues }
+interface PreviousState { sessionId: number; startedAt: string; values: SheetValues }
 
 const sameValues = (left: SheetValues, right: SheetValues) => {
   const keys = new Set([...Object.keys(left), ...Object.keys(right)])
@@ -78,11 +79,13 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
   }, [path, isHost, sessionId, revision, refresh])
 
   const selectedSession = sessions?.find(item => item.id === sessionId)
+  const extendedCoc = (selectedSession?.cocRulesVersion ?? 0) >= 2
   const openSession = sessions?.find(item => !item.endedAt)
   const previousSession = selectedSession && sessions?.filter(item => item.id < selectedSession.id).sort((left, right) => right.id - left.id)[0]
   const readOnly = Boolean(selectedSession?.endedAt)
   const binding = !readOnly ? governance?.bindings.find(item => item.system === ruleSystem && item.userId === userId) : undefined
   const rows = records?.sessionId === sessionId ? records.rows : null
+  const showGrowth = ruleSystem === 'COC7' || (readOnly && (selectedSession?.hasCocCharacters || rows?.some(row => row.system === 'COC7')))
   const eligibleLibrary = (cards ?? []).filter(item => !governance || !ruleSystem || item.system === ruleSystem)
   const eligibleRows = (rows ?? []).filter(item => !governance || !ruleSystem || item.system === ruleSystem)
   const choices = binding ? [{ id: binding.characterId, name: binding.name }]
@@ -100,17 +103,47 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
   const conflict = !readOnly && Boolean(draft && draft.revision !== (record?.revision ?? 0))
   const values = readOnly ? record?.values : draft?.values
   const dirty = Boolean(draft && (draft.revision === 0 || !sameValues(draft.values, draft.savedValues)))
-  const fields = system ? playFields(system, sheet) : []
-  const fieldMaximum = (key: string, max: number | undefined) =>
-    key.startsWith('san_') && max !== undefined && values?.[key] === record?.values[key]
-      ? Math.max(max, Math.min(99, Number(record?.values[key]) || 0)) : max
+  const fields = system ? playFields(system, sheet).flatMap(field => {
+    if (!extendedCoc && ['credit_rating_current', 'san_day_loss'].includes(field.key)) return []
+    if (field.key === 'san_day_start' && (!extendedCoc || (readOnly && !record?.values.san_day_start && record?.values.san_session_start))) {
+      return [{ ...field, key: 'san_session_start', label: '本场开始时的理智（旧记录）' }]
+    }
+    return [field]
+  }) : []
 
   useEffect(() => {
     if (!selectedSession || selectedSession.endedAt || !rows || !system || characterId === null || draft) return
-    const initial = record?.values ?? (sheet ? initialPlayState(system, sheet) : null)
+    const initial = record ? editablePlayState(system, record.values, sheet) : sheet ? initialPlayState(system, sheet) : null
     if (!initial) return
-    setDrafts(current => current[draftKey] ? current : { ...current, [draftKey]: { revision: record?.revision ?? 0, values: { ...initial }, savedValues: { ...initial } } })
-  }, [selectedSession, rows, system, characterId, draft, record, sheet, draftKey])
+    const request = new AbortController()
+    async function previousCocState(): Promise<PreviousState | null> {
+      if (system !== 'COC7' || record || !previousSession || sessionId === null) return null
+      if (extendedCoc) {
+        try {
+          return await api<PreviousState | null>(`${path}/${sessionId}/characters/${characterId}/previous-state`, 'GET', undefined, request.signal)
+        } catch (cause) {
+          if (!(cause instanceof ApiError && cause.status === 404)) throw cause
+        }
+      }
+      // An older replica can still serve the room's historical reads during a rolling upgrade.
+      for (const older of (sessions ?? []).filter(item => item.endedAt && item.id < sessionId).sort((a, b) => b.id - a.id)) {
+        const rows = await api<PlayCharacter[]>(`${path}/${older.id}/characters`, 'GET', undefined, request.signal)
+        const found = rows.find(row => row.characterId === characterId && Object.values(row.values).some(value => value?.trim()))
+        if (found) return { sessionId: older.id, startedAt: older.startedAt, values: found.values }
+      }
+      return null
+    }
+    async function loadDraft() {
+      const previous = await previousCocState()
+      if (request.signal.aborted || !initial || !system) return
+      const values = previous ? carryPlayState(system, previous.values, sheet, initial, initial) : { ...initial }
+      if (system === 'COC7' && !extendedCoc && !record) values.san_session_start = values.san_current
+      setDrafts(current => current[draftKey] ? current : { ...current, [draftKey]: { revision: record?.revision ?? 0, values: { ...values }, savedValues: { ...values } } })
+      if (previous) setNotice(`已沿用 ${sessionTime(previous.startedAt)} 场次保存的状态。${previous.values.san_session_start && !previous.values.san_day_loss ? '来源场次没有日累计值，请核对游戏日基线和当日累计损失。' : ''}`)
+    }
+    void loadDraft().catch(cause => { if (!request.signal.aborted) setError(describeError(cause)) })
+    return () => request.abort()
+  }, [selectedSession, previousSession, sessions, rows, system, characterId, draft, record, sheet, draftKey, path, sessionId, refresh, extendedCoc])
 
   function update(key: string, value: string) {
     setNotice('')
@@ -144,7 +177,7 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
       if (field.kind === 'number' && value) {
         const number = Number(value)
         const validNumber = field.key === 'cash_current' ? /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(number) : Number.isSafeInteger(number)
-        const max = fieldMaximum(field.key, field.max)
+        const max = field.max
         if (!validNumber || (field.min !== undefined && number < field.min) || (max !== undefined && number > max)) {
           setError(`请输入范围内的${field.key === 'cash_current' ? '金额（最多两位小数）' : '整数'}作为「${field.label}」`); return
         }
@@ -153,7 +186,13 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
     }
     setPending(true)
     try {
-      const saved = await api<PlayCharacter>(`${path}/${sessionId}/characters/${characterId}`, 'PUT', { revision: draft.revision, values: cleaned })
+      const payload: Record<string, string | null> = { ...cleaned }
+      if (extendedCoc && system === 'COC7') {
+        for (const key of ['credit_rating_current', 'san_day_start', 'san_day_loss']) {
+          if (!cleaned[key] && draft.savedValues[key]) payload[key] = null
+        }
+      }
+      const saved = await api<PlayCharacter>(`${path}/${sessionId}/characters/${characterId}`, 'PUT', { revision: draft.revision, values: payload })
       if (!alive.current) return
       recordsGeneration.current += 1
       setDrafts(current => ({ ...current, [draftKey]: { revision: saved.revision, values: { ...saved.values }, savedValues: { ...saved.values } } }))
@@ -189,7 +228,7 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
       if (!alive.current) return
       recordsGeneration.current += 1
       const latestRecord = latest.find(item => item.characterId === characterId)
-      const initial = latestRecord?.values ?? (sheet ? initialPlayState(system, sheet) : {})
+      const initial = latestRecord ? editablePlayState(system, latestRecord.values, sheet) : sheet ? initialPlayState(system, sheet) : {}
       setRecords({ sessionId, rows: latest })
       setDrafts(current => ({ ...current, [draftKey]: { revision: latestRecord?.revision ?? 0, values: { ...initial }, savedValues: { ...initial } } }))
       setNotice('已用最新保存的状态替换此角色的草稿。')
@@ -205,8 +244,11 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
       if (!alive.current) return
       const previousCharacter = previous.find(item => item.characterId === characterId)
       if (!previousCharacter) { setError('上一场没有保存此角色的状态，可直接填写本场状态。'); return }
-      setDrafts(current => ({ ...current, [draftKey]: { ...current[draftKey],
-        values: carryPlayState(system, previousCharacter.values, sheet, current[draftKey].values, current[draftKey].savedValues) } }))
+      setDrafts(current => {
+        const draft = current[draftKey]
+        const values = carryPlayState(system, previousCharacter.values, sheet, draft.values, draft.savedValues)
+        return { ...current, [draftKey]: { ...draft, values } }
+      })
       setNotice(`已沿用 ${sessionTime(previousSession.startedAt)} 场次的状态，请核对并保存。`)
     } catch (cause) { if (alive.current) setError(describeError(cause)) }
     finally { if (alive.current) setPending(false) }
@@ -214,7 +256,7 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
 
   return <section className="campaign-play-sessions" aria-label={isHost ? '场次管理' : '场次角色状态'}>
     <h3>{isHost ? '场次管理' : '场次角色状态'}</h3>
-    {!isHost && <p className="muted">每个团及场次独立记录你的当前生命、理智、护甲、移动率、现金与弹药等资源，仅自己可见。开始或暂停跑团不会重置场次；新场次从角色卡初始值预填，保存当前状态不会改动人物卡。</p>}
+    {!isHost && <p className="muted">场次资源按团和角色分别记录。{ruleSystem === 'COC7' && 'CoC 新场次沿用这名角色在本团最近保存的状态，首次出场从人物卡预填。'}暂停跑团会保留场次。</p>}
     <ErrorText error={error} />
     {notice && <p role="status">{notice}</p>}
     <div className="campaign-actions">
@@ -235,7 +277,9 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
         {sessions.map(item => <option key={item.id} value={item.id}>{item.endedAt ? '历史 · ' : '进行中 · '}{sessionTime(item.startedAt)}</option>)}
       </select></Field>
       {selectedSession?.endedAt && <p className="muted">本场已于 {sessionTime(selectedSession.endedAt)} 结束。{!isHost && '以下为已保存的历史状态。'}</p>}
-      {!isHost && ruleSystem === 'COC7' && selectedSession && <CampaignSkillMarks marks={skillMarks} sessionId={selectedSession.id} ended={readOnly} />}
+      {!isHost && showGrowth && selectedSession && <CampaignSkillMarks marks={skillMarks} sessionId={selectedSession.id} ended={readOnly} />}
+      {canManage && extendedCoc && showGrowth && selectedSession && <KeeperSkillMarks key={selectedSession.id}
+        path={`${path}/${selectedSession.id}/skill-marks`} revision={revision + refresh} onChanged={() => setRefresh(value => value + 1)} />}
       {!isHost && !rows && !error && <p className="muted" role="status">正在读取本场角色状态…</p>}
       {!isHost && rows && cards && <>
         {binding ? <p><strong>本场出场角色</strong>　{binding.name} · v{binding.revision}</p>
@@ -260,9 +304,18 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
         {system && values && (!readOnly || record) && <form className="play-state-form" onSubmit={event => void save(event)}>
           <p><strong>{binding?.name ?? record?.name ?? card?.name}</strong> · {system === 'COC7' ? 'COC 7 版' : 'DND 2024'}{!readOnly && dirty ? ' · 未保存' : ''}</p>
           {conflict && <div className="play-session-confirm"><p role="alert">服务器上的状态已更新，你的草稿仍保留。核对后可用最新状态替换草稿。</p><button type="button" className="button subtle" disabled={pending} onClick={() => void replaceDraft()}>用最新状态替换草稿</button></div>}
-          {!readOnly && draft?.revision === 0 && previousSession && <div className="campaign-actions"><button type="button" className="button subtle" disabled={pending} onClick={() => void carryPrevious()}>沿用上一场状态</button></div>}
+          {!readOnly && system !== 'COC7' && draft?.revision === 0 && previousSession && <div className="campaign-actions"><button type="button" className="button subtle" disabled={pending} onClick={() => void carryPrevious()}>沿用上一场状态</button></div>}
           {!readOnly && draft?.revision === 0 && card?.legacyPlayState && Object.keys(card.legacyPlayState).length > 0 && <div className="play-session-legacy">
-            <p className="muted">旧卡保存过历史状态。确认适用于本场后，可手动填入。</p><button type="button" className="button subtle" disabled={pending} onClick={() => { const legacy = card.legacyPlayState!; setDrafts(current => ({ ...current, [draftKey]: { ...current[draftKey], values: { ...current[draftKey].values, ...Object.fromEntries(fields.filter(field => Object.hasOwn(legacy, field.key)).map(field => [field.key, legacy[field.key]])) } } })); setNotice('已填入旧卡状态，请核对并保存本场状态。') }}>填入旧卡状态</button>
+            <p className="muted">旧卡保存过历史状态。确认适用于本场后，可手动填入。</p><button type="button" className="button subtle" disabled={pending} onClick={() => {
+              const legacy = card.legacyPlayState!
+              setDrafts(current => {
+                const draft = current[draftKey]
+                const values = carryPlayState(system, legacy, sheet, draft.values, draft.values)
+                if (system === 'COC7' && !extendedCoc && legacy.san_session_start) values.san_session_start = values.san_day_start
+                return { ...current, [draftKey]: { ...draft, values } }
+              })
+              setNotice('已填入旧卡状态，请核对并保存本场状态。')
+            }}>填入旧卡状态</button>
           </div>}
           <fieldset className="play-state-fields" disabled={pending}>
             <legend>{readOnly ? '已保存状态' : '本场状态'}</legend>
@@ -270,10 +323,15 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
               {readOnly ? <div className="play-state-value"><span>{field.label}</span><p>{field.kind === 'select' ? field.options?.find(option => option.value === values[field.key])?.label ?? values[field.key] ?? '—' : values[field.key] || '—'}</p></div> : <Field label={field.label}>
                 {field.kind === 'select' ? <select value={values[field.key] ?? ''} onChange={event => update(field.key, event.target.value)}>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
                   : field.kind === 'textarea' ? <textarea value={values[field.key] ?? ''} rows={3} maxLength={4000} onChange={event => update(field.key, event.target.value)} />
-                    : <input type={field.kind === 'number' ? 'number' : 'text'} value={values[field.key] ?? ''} min={field.min} max={fieldMaximum(field.key, field.max)} step={field.kind === 'number' ? field.key === 'cash_current' ? 0.01 : 1 : undefined} maxLength={4000} onChange={event => update(field.key, event.target.value)} />}
+                    : <input type={field.kind === 'number' ? 'number' : 'text'} value={values[field.key] ?? ''} min={field.min} max={field.max} step={field.kind === 'number' ? field.key === 'cash_current' ? 0.01 : 1 : undefined} maxLength={4000} onChange={event => update(field.key, event.target.value)} />}
               </Field>}
             </div>)}
           </fieldset>
+          {!readOnly && extendedCoc && system === 'COC7' && <div>
+            <p className="muted">请按实际损失填写本游戏日累计值，恢复理智时保留已累计的损失。守秘人宣布进入下一游戏日后，可用当前理智重设基线并将累计损失归零。旧记录缺少累计值时请按跑团记录核对。</p>
+            {Number(values.san_day_start) > 0 && Number(values.san_day_loss) * 5 >= Number(values.san_day_start) && <p role="status">本游戏日累计理智损失已达到日初理智的五分之一，按不定期失常处理。</p>}
+            <button type="button" className="button subtle" disabled={pending || !values.san_current} onClick={() => { update('san_day_start', values.san_current); update('san_day_loss', '0') }}>开始新游戏日</button>
+          </div>}
           {!readOnly && <button type="submit" className="button primary" disabled={pending || conflict}>{pending ? '处理中…' : '保存本场状态'}</button>}
         </form>}
       </>}

@@ -64,6 +64,7 @@ test('legacy numeric readings, thresholds, sanity and session state use the same
   assert.equal(derived.sanityInitial, 68)
   assert.equal(derived.sanityMax, 68)
   assert.equal(calculateCocDerivedValues({ pow: '100' }).sanityInitial, 99)
+  assert.equal(calculateCocDerivedValues({ pow: '65', cthulhu_mythos: '100' }).sanityInitial, 0)
   assert.equal(calculateCocDerivedValues({ pow: '1200' }).sanityInitial, undefined)
   const dex = cocCharacterSheet.sections[1].fields.find(field => field.key === 'dex')
   assert.equal(dex.detail(sheet), '困难 38 · 极难 15')
@@ -72,11 +73,38 @@ test('legacy numeric readings, thresholds, sanity and session state use the same
   assert.match(dex.detail({ dex: '34.000000000000000001' }), /无法用于团内检定/)
   const initial = initialPlayState('COC7', sheet)
   assert.equal(initial.san_current, '68')
-  assert.equal(initial.san_session_start, '68')
+  assert.equal(initial.san_day_start, '68')
+  assert.equal(initial.san_day_loss, '0')
   assert.equal(playFields('COC7', sheet).find(field => field.key === 'san_current').max, 68)
   const next = carryPlayState('COC7', { san_current: '82', san_session_start: '90', hp_current: '2', luck_current: '11' },
     sheet, { ...initial, hp_current: '7' }, initial)
-  assert.deepEqual([next.san_current, next.san_session_start, next.hp_current, next.luck_current], ['68', '68', '7', '11'])
+  assert.deepEqual([next.san_current, next.san_day_start, next.san_day_loss, next.hp_current, next.luck_current], ['68', '90', '', '7', '11'])
+  const returned = carryPlayState('COC7', { hp_current: '14', mp_current: '32', san_day_start: '75', san_day_loss: '9', credit_rating_current: '99' }, sheet, initial, initial)
+  assert.deepEqual([returned.hp_current, returned.mp_current, returned.san_day_start, returned.san_day_loss, returned.credit_rating_current], ['9', '32', '75', '9', '99'])
+})
+
+test('Table II references keep the two periods, spending levels and card currency independent', async () => {
+  const { financeFields } = await load('cocFinances')
+  for (const [credit, classic, modern] of [
+    [0, ['0.5', '0', '0.5'], ['10', '0', '10']],
+    [9, ['9', '90', '2'], ['180', '1,800', '40']],
+    [49, ['98', '2,450', '10'], ['1,960', '49,000', '200']],
+    [89, ['445', '44,500', '50'], ['8,900', '890,000', '1,000']],
+    [98, ['1,960', '196,000', '250'], ['39,200', '3,920,000', '5,000']],
+    [99, ['50,000', '5,000,000+', '5,000'], ['1,000,000', '100,000,000+', '100,000']],
+  ]) {
+    for (const [era, expected] of [['1920s', classic], ['现代', modern]]) {
+      const result = financeFields({ era, credit_rating: String(credit) })
+      assert.deepEqual([result.referenceCash, result.referenceAssets, result.referenceSpending], expected.map(value => value + ' 美元'))
+    }
+  }
+  const card = Object.freeze({ era: '现代', currency: '人民币', credit_rating: '25', cash: '120', asset_home: '15', spending_level: '40' })
+  assert.equal(financeFields(card).referenceCash, '1,000 美元')
+  assert.equal(financeFields(card).remaining, undefined)
+  const converted = financeFields({ ...card, exchange_rate: '7' })
+  assert.equal(converted.referenceCash, '7,000 人民币')
+  assert.equal(converted.referenceSpending, '1,400 人民币')
+  assert.equal(converted.remaining, '174,985 人民币')
 })
 
 test('explicit occupation attribute choices may use the lower available score', () => {

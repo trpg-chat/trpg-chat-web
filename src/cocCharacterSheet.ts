@@ -69,7 +69,7 @@ export function calculateCocDerivedValues(values: SheetValues): CocDerivedValues
   const edu = score(values, 'edu', 1, 999)
   const int = score(values, 'int', 1, 999)
   const age = score(values, 'age', 1)
-  const sanityMax = 99 - (score(values, 'cthulhu_mythos', 0, 99) ?? 0)
+  const sanityMax = Math.max(0, 99 - (score(values, 'cthulhu_mythos', 0, 999) ?? 0))
   const result: CocDerivedValues = { sanityMax }
 
   if (con !== undefined && siz !== undefined) result.hpMax = Math.floor((con + siz) / 10)
