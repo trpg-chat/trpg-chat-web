@@ -1,5 +1,4 @@
-import { cocPortraitMaxLength } from './cocCharacterSheet'
-import { playFields } from './characterPlayState'
+import { cocFields, cocPortraitMaxLength } from './characterFields'
 import type { SheetValues } from './characterSheetTypes'
 
 const format = 'trpg-chat.coc-character'
@@ -11,7 +10,7 @@ const jpegBase64 = /^[A-Za-z0-9+/]+={0,2}$/
 const jpegFrameMarkers = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf])
 const maxPortraitEdge = 2048
 const excludedFields = new Set([
-  ...playFields('COC7').map(field => field.key),
+  ...cocFields.map(field => field.key),
   'id', 'owner', 'ownerId', 'owner_id', 'revision', 'shareToken', 'share_token',
   'sessionId', 'session_id', 'channelId', 'channel_id', 'serverId', 'server_id', 'legacyPlayState', 'legacy_play_state',
   'constructor', 'prototype',

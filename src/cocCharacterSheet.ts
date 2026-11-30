@@ -1,6 +1,6 @@
 import type { CharacterTemplate, SheetField, SheetValues } from './characterSheetTypes'
 
-export const cocPortraitMaxLength = 60000
+export { cocPortraitMaxLength } from './characterFields'
 
 // References: Chaosium's official investigator sheets and secondary attributes guide.
 // https://www.chaosium.com/40th-anniversary-investigator-sheets/
