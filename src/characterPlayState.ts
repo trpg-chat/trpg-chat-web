@@ -12,8 +12,10 @@ const cocFields: SheetField[] = [
   numeric('hp_current', '当前生命 HP'),
   numeric('mp_current', '当前魔法 MP'),
   numeric('san_current', '当前理智 SAN', 99),
-  numeric('san_session_start', '本场开始时的理智', 99),
+  numeric('san_day_start', '本游戏日开始时的理智', 99),
+  numeric('san_day_loss', '本游戏日累计理智损失'),
   numeric('luck_current', '当前幸运', 99),
+  numeric('credit_rating_current', '当前信用评级', 99),
   numeric('armor_current', '当前护甲'),
   numeric('movement_current', '当前移动率 MOV'),
   numeric('cash_current', '当前现金'),
@@ -37,8 +39,15 @@ const dndFields: SheetField[] = [
   numeric('pactSlotsRemaining', '契约魔法剩余法术位'),
 ]
 
-export function playFields(system: PlaySystem): SheetField[] {
-  return system === 'COC7' ? cocFields : dndFields
+export function playFields(system: PlaySystem, cardData?: SheetValues): SheetField[] {
+  if (system !== 'COC7') return dndFields
+  if (!cardData) return cocFields
+  const { hpMax, sanityMax } = calculateCocDerivedValues(cardData)
+  return cocFields.map(field => {
+    if (field.key === 'hp_current' && hpMax !== undefined) return { ...field, max: hpMax }
+    if (field.key === 'san_current') return { ...field, max: sanityMax }
+    return field
+  })
 }
 
 function initialNumber(value: string | number | undefined, maximum = MAX_SCENE_VALUE) {
@@ -57,10 +66,11 @@ export function initialPlayState(system: PlaySystem, cardData: SheetValues): She
   const defaults = Object.fromEntries(playFields(system).map(field => [field.key, field.defaultValue ?? '']))
   if (system === 'COC7') {
     const derived = calculateCocDerivedValues(cardData)
-    const sanity = initialNumber(derived.sanityInitial, Math.min(99, derived.sanityMax ?? 99))
+    const sanity = initialNumber(derived.sanityInitial)
     return {
       ...defaults, hp_current: initialNumber(derived.hpMax), mp_current: initialNumber(derived.mpMax),
-      san_current: sanity, san_session_start: sanity, luck_current: initialNumber(cardData.luck_initial, 99),
+      san_current: sanity, san_day_start: sanity, san_day_loss: '0', luck_current: initialNumber(cardData.luck_initial, 99),
+      credit_rating_current: initialNumber(cardData.credit_rating || '0', 99),
       armor_current: initialNumber(cardData.armor_base), movement_current: initialNumber(cardData.movement_base) || initialNumber(derived.move),
       cash_current: initialCash(cardData.cash), ammo_current: initialNumber(cardData.ammo_initial),
     }
@@ -77,4 +87,27 @@ export function initialPlayState(system: PlaySystem, cardData: SheetValues): She
     })),
     pactSlotsRemaining: initialNumber(cardData.pactSlotsMax),
   }
+}
+
+export function carryPlayState(system: PlaySystem, previous: SheetValues, card: SheetValues | undefined, current: SheetValues, initial: SheetValues) {
+  const next = { ...current }
+  for (const field of playFields(system, card)) {
+    if ((current[field.key] ?? '') !== (initial[field.key] ?? '')) continue
+    const source = previous[field.key] ?? (field.key === 'san_day_start' ? previous.san_session_start : undefined)
+    if (source?.trim()) next[field.key] = ['san_current', 'hp_current', 'san_day_start'].includes(field.key) ? initialNumber(source, field.max) : source
+  }
+  if (system === 'COC7' && !previous.san_day_loss && previous.san_session_start) next.san_day_loss = ''
+  return next
+}
+
+export function editablePlayState(system: PlaySystem, saved: SheetValues, card: SheetValues | undefined): SheetValues {
+  if (system !== 'COC7') return { ...saved }
+  const next = { ...saved }
+  for (const field of playFields(system, card)) {
+    if ((field.key === 'san_current' || field.key === 'hp_current') && next[field.key]?.trim()) {
+      next[field.key] = initialNumber(next[field.key], field.max)
+    }
+  }
+  if (!next.san_day_start && next.san_session_start) next.san_day_start = initialNumber(next.san_session_start, 99)
+  return next
 }

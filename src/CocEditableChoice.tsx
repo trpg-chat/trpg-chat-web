@@ -5,12 +5,13 @@ import './CocEditableChoice.css'
 
 export interface CocChoice { id: string; label: string }
 
-export function CocEditableChoice({ label, value, selectedId, placeholder, maxLength, options, onChoose, onText, draftText, onDraftText }: {
+export function CocEditableChoice({ label, value, selectedId, placeholder, maxLength, options, onChoose, onText, draftText, onDraftText, disabled }: {
   label: string
   value: string
   selectedId?: string
   placeholder?: string
   maxLength?: number
+  disabled?: boolean
   options: (query: string) => readonly CocChoice[]
   onChoose: (id: string, query: string) => void
   onText: (value: string) => void
@@ -83,7 +84,7 @@ export function CocEditableChoice({ label, value, selectedId, placeholder, maxLe
   }
 
   return <div className="coc-editable-choice" ref={box}>
-    <input ref={input} role="combobox" aria-label={label} aria-autocomplete="list" aria-expanded={open}
+    <input ref={input} disabled={disabled} role="combobox" aria-label={label} aria-autocomplete="list" aria-expanded={open}
       aria-controls={open ? id : undefined} aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
       autoComplete="off" maxLength={maxLength} placeholder={placeholder} value={draft ?? value}
       onBlur={commitText} onChange={event => {
@@ -110,7 +111,7 @@ export function CocEditableChoice({ label, value, selectedId, placeholder, maxLe
           close()
         }
       }} />
-    <button type="button" tabIndex={-1} aria-label={`选择${label}`} aria-expanded={open}
+    <button type="button" disabled={disabled} tabIndex={-1} aria-label={`选择${label}`} aria-expanded={open}
       onMouseDown={event => event.preventDefault()} onClick={() => { input.current?.focus({ preventScroll: true }); setActive(-1); setOpen(!open) }}>
       <ChevronDown size={14} aria-hidden="true" />
     </button>

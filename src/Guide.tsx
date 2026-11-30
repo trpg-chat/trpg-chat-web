@@ -71,7 +71,7 @@ export default function Guide() {
             <div><dt><code>/roll dnd attack 15 5 adv</code></dt><dd>D&D 2024，对护甲等级 15 进行有优势的攻击，调整值 +5</dd></div>
             <div><dt><code>/roll dnd damage 2d6+3 critical</code></dt><dd>D&D 重击伤害，将伤害骰数量加倍，固定加值保持不变</dd></div>
           </dl>
-          <p>CoC 检定可指定难度与奖惩骰。D&amp;D 指令支持检定、豁免、攻击、先攻、死亡豁免与伤害。结果由服务器掷骰并保存，普通消息仍可编辑，掷骰结果不能修改。</p>
+          <p>CoC 技能和属性检定可指定难度与奖惩骰。D&amp;D 指令支持检定、豁免、攻击、先攻、死亡豁免与伤害。结果由服务器掷骰并保存，普通消息仍可编辑，掷骰结果不能修改。</p>
           <p>跑团已指定规则并选好角色时，可直接输入检定名称，例如 <code>/roll 幸运</code>。具体设置见<a href="#characters">角色卡与场次检定</a>。</p>
           <p>从消息旁的「⋯」菜单可以回复或举报消息，也可以编辑自己的消息。要查阅置顶内容，在频道右上角的「频道操作」中选「查看频道置顶」。</p>
         </section>
@@ -99,7 +99,7 @@ export default function Guide() {
             <li>由主持或跑团管理员在「团务」指定 CoC 或 D&amp;D。保存本场状态后，从「我的当前检定角色」选一张符合规则的卡，展开「角色检定指令」即可查看可用名称。</li>
             <li>在主聊天输入指令并发送。CoC 的 <code>/roll 幸运</code> 读取本场幸运值，<code>/roll 侦查 hard 1</code> 进行有一颗奖励骰的困难侦查。D&amp;D 的 <code>/roll 察觉 15 adv</code> 读取角色的察觉加值，对难度 15 进行有优势的检定。</li>
           </ol>
-          <p>角色卡检定使用已保存的卡面和本场状态。修改数值后，请先保存再掷骰。已有的自定义角色卡仍可在「我的角色卡」中查看。</p>
+          <p>CoC 理智与幸运检定通常只掷一次百分骰。恐怖事件可输入 <code>/roll 理智 0/1d6</code>，由守秘人核对损失并记录本游戏日累计值。普通对抗可输入 <code>/roll 侦查 对抗</code>；守秘人比较双方等级后勾选胜方符合成长条件且未使用奖励骰的技能。角色卡检定使用已保存的卡面和本场状态。修改数值后，请先保存再掷骰。已有的自定义角色卡仍可在「我的角色卡」中查看。</p>
         </section>
         <section id="coc-tutorial" tabIndex={-1} aria-labelledby="guide-coc-tutorial">
           <h2 id="guide-coc-tutorial">{chapters['coc-tutorial']}</h2>

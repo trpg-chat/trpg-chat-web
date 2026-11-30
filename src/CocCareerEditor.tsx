@@ -3,7 +3,7 @@ import type { SheetValues } from './characterSheetTypes'
 import { occupationPresetField } from './cocCustomSkills'
 import type { CocOccupationCatalog } from './cocOccupationCache'
 import {
-  cocOccupationFormulaAttributes, cocOccupationFormulaField,
+  cocOccupationAttributeChoices, cocOccupationAttributeField, cocOccupationFormulaAttributes, cocOccupationFormulaField,
   findCocOccupation, hasIncompleteCocOccupationFormula, readCocOccupationFormula, searchCocOccupations,
   type CocOccupationFormulaTerm, type CocOccupationTemplate,
 } from './cocOccupationLibrary'
@@ -26,7 +26,10 @@ function optionLabel(occupation: CocOccupationTemplate) {
 }
 
 function presetExpression(occupation: CocOccupationTemplate, values: SheetValues) {
-  return occupation.formula.replace(/EDU|STR|CON|SIZ|DEX|APP|INT|POW/g, key => {
+  const choice = values[cocOccupationAttributeField]
+  const formula = cocOccupationAttributeChoices(occupation).includes(choice)
+    ? `EDU*2+${choice.toUpperCase()}*2` : occupation.formula
+  return formula.replace(/EDU|STR|CON|SIZ|DEX|APP|INT|POW/g, key => {
     const attribute = cocOccupationFormulaAttributes.find(item => item.key === key.toLowerCase())
     return `${attribute?.label ?? key} ${values[key.toLowerCase()]?.trim() || '—'}`
   }).replace(/MAX\(/g, '取最大值（').replace(/\)/g, '）').replace(/\*/g, ' × ').replace(/\+/g, ' ＋ ').replace(/,/g, '，')
@@ -36,6 +39,7 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
   const customDraft = useRef<SheetValues | null>(null)
   const savedPreset = values[occupationPresetField]?.trim() ?? ''
   const current = occupation ?? findCocOccupation(savedPreset, catalog.occupations)
+  const choices = current ? cocOccupationAttributeChoices(current) : []
   const unavailablePreset = Boolean(savedPreset && savedPreset !== 'custom' && !current)
   const custom = savedPreset === 'custom' || !savedPreset && Boolean(values.occupation?.trim() || values.occupation_points?.trim())
   const terms = readCocOccupationFormula(values[cocOccupationFormulaField])
@@ -61,6 +65,7 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
     if (selected) {
       update({
         [occupationPresetField]: selected.id,
+        [cocOccupationAttributeField]: '',
         occupation: selected.name,
         occupation_skills: selected.skills,
         coc_career_choices: '',
@@ -73,9 +78,10 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
         }),
         ...(name !== undefined ? { occupation: name } : {}),
         [occupationPresetField]: 'custom',
+        [cocOccupationAttributeField]: '',
       })
     } else if (!id) {
-      update({ [occupationPresetField]: '', occupation: '', occupation_skills: '', occupation_points: '', coc_career_choices: '', [cocOccupationFormulaField]: '' })
+      update({ [occupationPresetField]: '', occupation: '', occupation_skills: '', occupation_points: '', coc_career_choices: '', [cocOccupationFormulaField]: '', [cocOccupationAttributeField]: '' })
     }
   }
 
@@ -128,6 +134,11 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
       </details>
     </> : current ? <div className="coc-career-template">
       <div className="coc-career-recipe"><strong>{current.terms}</strong><span>信用评级 {current.credit.join('–')}</span></div>
+      {choices.length > 0 && <label className="field"><span>职业点公式选用的属性</span>
+        <select value={values[cocOccupationAttributeField] ?? ''} onChange={event => update({ [cocOccupationAttributeField]: event.target.value })}>
+          <option value="">自动取最高值</option>
+          {choices.map(key => <option key={key} value={key}>{cocOccupationFormulaAttributes.find(item => item.key === key)?.label} {key.toUpperCase()}</option>)}
+        </select></label>}
       <output className="coc-career-expression">{presetExpression(current, values)} = {budget ?? '—'}</output>
       <p>{current.skills}</p>
       {current.description && <details><summary>职业介绍{current.variant ? ` · ${current.variant}` : ''}</summary><p>{current.description}</p></details>}

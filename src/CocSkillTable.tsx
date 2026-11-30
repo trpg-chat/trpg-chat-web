@@ -5,26 +5,13 @@ import { CocLongTextField } from './CocCardDetails'
 import { CocTutorialButton } from './CocCharacterTutorial'
 import type { DrawerDraftControl } from './CharacterCardDraft'
 import { cocOccupationLabelsMatch, getCocOccupationChoiceGroups, getCocOccupationSkillStatus, getCocOccupationSpecialtyHint, type CocOccupationTemplate } from './cocOccupationLibrary'
-import { cocSkillPointLimit, cocSkillRows, getCocSkillBase, getCocSkillTotalLimit, readCocSkillPoints } from './cocSkillPoints'
+import { careerChoicesField, cocSkillSlots, proficiencyId, type CocProficiencies, cocSkillPointLimit, cocSkillRows, eraAllowsSkill, getCocSkillBase, getCocSkillTotal, getCocSkillTotalLimit, hasSkillInvestment, readCocCareerChoices, readCocSkillPoints, rifleName } from './cocSkillPoints'
 import type { SheetValues } from './characterSheetTypes'
-import { cocSpecialtyOptions } from './cocSpecialties'
+import { canonicalSpecialty, matchesSpecialtySearch, searchCocSpecialties } from './cocSpecialties'
 
 type Points = ReturnType<typeof readCocSkillPoints>
 type Skill = typeof cocSkillRows[number]
-export const careerChoicesField = 'coc_career_choices'
-
-function readChoices(values: SheetValues): Record<string, string[]> {
-  try {
-    const parsed: unknown = JSON.parse(values[careerChoicesField] || '{}')
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return Object.fromEntries(Object.entries(parsed).filter(([, keys]) =>
-        Array.isArray(keys) && keys.every(key => typeof key === 'string')))
-    }
-  } catch {
-    // Older cards do not contain an explicit choice list.
-  }
-  return {}
-}
+export { careerChoicesField }
 
 function skillStatus(row: Skill, occupation: CocOccupationTemplate) {
   const status = getCocOccupationSkillStatus(occupation, row.workbookLabel)
@@ -37,12 +24,13 @@ function skillStatus(row: Skill, occupation: CocOccupationTemplate) {
 export function isCocCareerSkill(row: Skill, occupation: CocOccupationTemplate | undefined, values: SheetValues) {
   if (row.key === 'credit_rating') return Boolean(occupation || values.occupation)
   if (row.key === 'cthulhu_mythos') return false
-  return Object.values(readChoices(values)).some(keys => keys.includes(row.key)) ||
+  return Object.values(readCocCareerChoices(values)).some(keys => keys.includes(row.key)) ||
     Boolean(occupation && skillStatus(row, occupation) === 'fixed')
 }
 
-export function CocSkillTable({ values, occupation, points, setPoints, updateValue, drafts, setDrafts, jobSpent, budget, interestSpent, interestBudget, historicalBudget, choiceText, onDraftText, drawerDraft }: {
+export function CocSkillTable({ values, previous, occupation, points, setPoints, updateValue, drafts, setDrafts, jobSpent, budget, interestSpent, interestBudget, historicalBudget, choiceText, onDraftText, drawerDraft, proficiencies }: {
   values: SheetValues
+  previous?: SheetValues
   occupation?: CocOccupationTemplate
   points: Points
   setPoints: (next: Points) => void
@@ -57,21 +45,60 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
   choiceText?: SheetValues
   onDraftText?: (field: string, text?: string) => void
   drawerDraft?: DrawerDraftControl
+  proficiencies: CocProficiencies
 }) {
   const [filter, setFilter] = useState('')
-  const choices = readChoices(values)
+  const [specialtyError, setSpecialtyError] = useState('')
+  const choices = readCocCareerChoices(values)
+  const selectedKeys = new Set(Object.values(choices).flat())
   const groups = occupation ? getCocOccupationChoiceGroups(occupation) : []
-  const rows = cocSkillRows.filter(row => !row.legacy || values[row.key] || points.parts[row.key]?.some(Boolean) || points.interest[row.key])
+  const rows = cocSkillRows.filter(row => !row.legacy &&
+    (eraAllowsSkill(row.key, values.era) || hasSkillInvestment(row.key, points) || selectedKeys.has(row.key)))
+  const slots = cocSkillSlots(values, points, proficiencies)
+  const occupiedByHistory = new Set(slots.filter(slot => slot.frozen || slot.source !== slot.key).map(slot => slot.key))
   const careerKeys = new Set(rows.filter(row => isCocCareerSkill(row, occupation, values)).map(row => row.key))
   const search = filter.trim().toLowerCase()
-  const visible = [...rows].filter(row => [row.label, row.workbookLabel, row.specialty ? values[row.specialty] : '']
-    .some(value => value?.toLowerCase().includes(search)))
+  const used = new Map<string, string>()
+  for (const row of rows) {
+    const id = proficiencyId(row.key, row.specialty ? values[row.specialty] ?? '' : '')
+    if (id) used.set(id, row.key)
+  }
+  if (proficiencies.has('firearms_rifle_shotgun')) used.set(proficiencyId('firearms_other', rifleName)!, 'firearms_rifle_shotgun')
+  const visible = rows.filter(row => {
+    if ([row.label, row.workbookLabel].some(label => label.toLowerCase().includes(search))) return true
+    const slot = slots.find(slot => slot.key === row.key)
+    if (!slot || slot.frozen) return false
+    if (!row.specialty) {
+      const fixed = row.key === 'fighting_brawl' ? ['fighting_other', '斗殴'] : ['firearms_other', '手枪']
+      return matchesSpecialtySearch(fixed[0], fixed[1], search)
+    }
+    const current = slot.rifle ? rifleName : values[row.specialty] ?? ''
+    if (current && matchesSpecialtySearch(row.key, current, search)) return true
+    return !slot.locked && searchCocSpecialties(row.key, search, occupation && getCocOccupationSpecialtyHint(occupation, row.workbookLabel))
+      .some(name => !used.has(proficiencyId(row.key, name)!))
+  })
     .sort((a, b) => Number(careerKeys.has(b.key)) - Number(careerKeys.has(a.key)))
 
   function select(group: string, key: string, index: number) {
     const next = [...(choices[group] ?? [])]
     next[index] = key
     updateValue(careerChoicesField, JSON.stringify({ ...choices, [group]: Array.from(next, value => value || '') }))
+  }
+
+  function setSpecialty(row: Skill, name: string) {
+    if (!row.specialty) return
+    const slot = slots.find(entry => entry.key === row.key)
+    const id = proficiencyId(row.key, name)
+    const oldId = proficiencyId(row.key, values[row.specialty] ?? '')
+    if (id && id !== oldId && used.has(id)) {
+      if (slot?.rifle && id === proficiencyId('firearms_other', rifleName)) return
+      const canonical = canonicalSpecialty(row.key, name)
+      setSpecialtyError(canonical === rifleName ? '这张卡已记录步枪 / 霰弹枪，两者共用同一项射击专长。' : `这张卡已记录「${canonical}」，请在已有技能栏分配点数。`)
+      return
+    }
+    if (id !== oldId) name = canonicalSpecialty(row.key, name)
+    setSpecialtyError('')
+    updateValue(row.specialty, name)
   }
 
   function updatePoint(key: string, column: 'bases' | 'interest' | 'occupation' | 'growth', input: HTMLInputElement) {
@@ -116,14 +143,15 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
       {groups.map(group => {
         const selected = choices[group.id] ?? []
         const otherChoices = new Set(Object.entries(choices).filter(([id]) => id !== group.id).flatMap(([, keys]) => keys))
-        const options = rows.filter(row => !row.legacy && row.key !== 'credit_rating' && row.key !== 'cthulhu_mythos' &&
+        const options = rows.filter(row => row.key !== 'credit_rating' && row.key !== 'cthulhu_mythos' &&
+          (eraAllowsSkill(row.key, values.era) || selected.includes(row.key)) &&
           (group.candidateLabels.length ? group.candidateLabels.some(label => cocOccupationLabelsMatch(label, row.workbookLabel)) : !occupation || skillStatus(row, occupation) !== 'fixed'))
         return <fieldset key={group.id} className="coc-skill-choice-group"><legend>{group.label} · {selected.filter(Boolean).length}/{group.count}</legend>
           {Array.from({ length: group.count }, (_, index) => <label key={index}>
             <span className="sr-only">{group.label}第 {index + 1} 项</span>
             <select value={selected[index] ?? ''} onChange={event => select(group.id, event.target.value, index)}>
               <option value="">选择技能</option>
-              {options.map(row => <option key={row.key} value={row.key} disabled={selected[index] !== row.key && (otherChoices.has(row.key) || selected.includes(row.key))}>
+              {options.map(row => <option key={row.key} value={row.key} disabled={selected[index] !== row.key && (otherChoices.has(row.key) || selected.includes(row.key) || occupiedByHistory.has(row.key))}>
                 {row.specialty ? row.workbookLabel.replace(/[:：]$/, '') : row.label}{occupation && getCocOccupationSpecialtyHint(occupation, row.workbookLabel) ? ` · ${getCocOccupationSpecialtyHint(occupation, row.workbookLabel)}` : ''}
               </option>)}
             </select>
@@ -131,53 +159,62 @@ export function CocSkillTable({ values, occupation, points, setPoints, updateVal
         </fieldset>
       })}
       {!occupation && <div className="coc-skill-manual">
-        {rows.filter(row => !row.legacy && row.key !== 'credit_rating' && row.key !== 'cthulhu_mythos').map(row => {
+        {rows.filter(row => row.key !== 'credit_rating' && row.key !== 'cthulhu_mythos' &&
+          (eraAllowsSkill(row.key, values.era) || choices.manual?.includes(row.key))).map(row => {
           const selected = choices.manual ?? []
           const active = selected.includes(row.key)
-          return <button className="button subtle" type="button" aria-pressed={active} key={row.key} onClick={() => {
+          return <button className="button subtle" type="button" aria-pressed={active} key={row.key} disabled={!active && occupiedByHistory.has(row.key)} onClick={() => {
             updateValue(careerChoicesField, JSON.stringify({ ...choices, manual: active ? selected.filter(key => key !== row.key) : [...selected, row.key] }))
           }}>{row.specialty ? row.workbookLabel.replace(/[:：]$/, '') : row.label}</button>
         })}
       </div>}
     </details>}
+    {specialtyError && <p role="status">{specialtyError}</p>}
     <div className="coc-skill-scroll" tabIndex={0} role="region" aria-label="可滚动的技能列表">
       <table className="coc-skill-table">
         <thead><tr><th scope="col">技能</th><th scope="col">基础</th><th scope="col">职业</th><th scope="col">兴趣</th><th scope="col">成长</th><th scope="col">全值</th><th scope="col">半值</th><th scope="col">五分之一</th></tr></thead>
         <tbody>{visible.map(row => {
-          const [job, growth] = points.parts[row.key] ?? [0, 0]
-          const interest = points.interest[row.key] ?? 0
-          const base = points.bases[row.key] ?? getCocSkillBase(row, values)
-          const total = (base ?? 0) + job + interest + growth
+          const slot = slots.find(slot => slot.key === row.key)
+          const frozen = Boolean(slot?.frozen && previous)
+          const source = slot?.source !== undefined && slot.source !== row.key ? cocSkillRows.find(skill => skill.key === slot.source)! : row
+          const [job, growth] = points.parts[source.key] ?? [0, 0]
+          const interest = points.interest[source.key] ?? 0
+          const base = points.bases[source.key] ?? getCocSkillBase(source, values)
+          const total = getCocSkillTotal(source, values, points)
           const creditRange = row.key === 'credit_rating' ? occupation?.credit : undefined
           const limit = creditRange?.[1] ?? (row.key === 'credit_rating' ? 99 : getCocSkillTotalLimit(row.key))
           const belowCreditMinimum = creditRange && job < creditRange[0]
-          const career = careerKeys.has(row.key)
+          const career = isCocCareerSkill(source, occupation, values)
+          const eraAllowed = eraAllowsSkill(row.key, values.era)
           const hint = occupation && getCocOccupationSpecialtyHint(occupation, row.workbookLabel)
           const specialtyLabel = /[①②③]$/.test(row.workbookLabel) ? row.workbookLabel : row.label
           function input(label: string, value: number | undefined, column: 'bases' | 'interest' | 'occupation' | 'growth', editable = true) {
-            return editable ? <input aria-label={`${row.label}${label}`} type="number" min={0} max={cocSkillPointLimit} inputMode="numeric" value={value ?? ''}
-              onChange={event => updatePoint(row.key, column, event.currentTarget)} /> : <span className="coc-skill-na">{value || '—'}</span>
+            return editable ? <input aria-label={`${slot ? row.workbookLabel : row.label}${label}`} type="number" min={0} max={cocSkillPointLimit} inputMode="numeric" value={value ?? ''}
+              onChange={event => updatePoint(source.key, column, event.currentTarget)} /> : <span className="coc-skill-na">{value || '—'}</span>
           }
           return <tr key={row.key}>
-            <th scope="row"><span>{row.label}</span>{career ? <small>本职</small> : job > 0 && <small>需调整</small>}
+            <th scope="row"><span>{row.label}</span>{!frozen && (career ? <small>本职</small> : job > 0 && <small>需调整</small>)}
+              {!eraAllowed && <small>当前时代仅保留已有分配</small>}
               {creditRange && <span className="coc-skill-limit">职业范围 {creditRange.join('–')}%，职业点至少 {creditRange[0]}</span>}
               {row.specialty && <div className="coc-skill-specialty">
-                <CocEditableChoice label={`${specialtyLabel}专长`} maxLength={80} placeholder={hint || '选择或输入'}
-                  value={values[row.specialty] ?? ''} selectedId={values[row.specialty]}
+                <CocEditableChoice label={`${specialtyLabel}专长`} maxLength={80} disabled={frozen || Boolean(slot?.locked && previous)}
+                  placeholder={frozen ? '旧卡已占用此栏' : hint || '选择或输入'}
+                  value={frozen ? '' : slot?.rifle ? rifleName : values[row.specialty] ?? ''} selectedId={slot?.rifle ? rifleName : values[row.specialty]}
                   draftText={choiceText?.[row.specialty]} onDraftText={onDraftText && (text => onDraftText(row.specialty!, text))}
-                  options={query => cocSpecialtyOptions(row.key, hint).filter(text => text.includes(query.trim()))
+                  options={query => searchCocSpecialties(row.key, query, hint)
                     .map(text => ({ id: text, label: text }))}
-                  onChoose={text => updateValue(row.specialty!, text)} onText={text => updateValue(row.specialty!, text)} />
+                  onChoose={text => setSpecialty(row, text)} onText={text => setSpecialty(row, text)} />
               </div>}
             </th>
-            <td>{input('基础值', base, 'bases', false)}</td>
-            <td>{input('职业点', job || undefined, 'occupation', career || job > 0)}</td>
-            <td>{input('兴趣点', interest || undefined, 'interest', row.key !== 'cthulhu_mythos')}</td>
-            <td>{input('成长点', growth || undefined, 'growth', row.key !== 'credit_rating' || growth > 0)}</td>
+            {frozen ? <td colSpan={7} className="muted">该栏的历史点数已保存在原卡中。</td> : <><td>{input('基础值', base, 'bases', false)}</td>
+            <td>{input('职业点', job || undefined, 'occupation', eraAllowed && career || job > 0)}</td>
+            <td>{input('兴趣点', interest || undefined, 'interest', row.key !== 'cthulhu_mythos' && (eraAllowed || interest > 0))}</td>
+            <td>{input('成长点', growth || undefined, 'growth', (eraAllowed || growth > 0) && (row.key !== 'credit_rating' || growth > 0) && (row.key !== 'cthulhu_mythos' || Boolean(previous)))}</td>
             <td className="coc-skill-total">{total}
+              {total !== base + job + interest + growth && <small>保留手工全值</small>}
               {total > limit && <span className="coc-skill-limit" data-over="true">上限 {limit}%</span>}
               {belowCreditMinimum && <span className="coc-skill-limit" data-over="true">职业点不足 {creditRange[0]}</span>}
-            </td><td>{Math.floor(total / 2)}</td><td>{Math.floor(total / 5)}</td>
+            </td><td>{Math.floor(total / 2)}</td><td>{Math.floor(total / 5)}</td></>}
           </tr>
         })}</tbody>
       </table>

@@ -8,11 +8,20 @@ export const cocPortraitMaxLength = 60000
 // The official auto-fill sheet includes the full STR/DEX/SIZ and age MOV calculation;
 // the introductory wiki instead simplifies every human investigator's MOV to 8.
 
-function score(values: SheetValues, key: string, min = 0): number | undefined {
-  const input = values[key]?.trim()
-  if (!input) return undefined
+export function cocCardNumber(raw: string | undefined, min = 0, max = Number.MAX_SAFE_INTEGER): number | undefined {
+  const input = raw?.trim()
+  if (!input || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(input)) return undefined
   const value = Number(input)
-  return Number.isSafeInteger(value) && value >= min ? value : undefined
+  if (!Number.isSafeInteger(value) || value < min || value > max) return undefined
+  // BigDecimal.intValueExact on the server rejects fractional digits even if JS rounds them away.
+  const [mantissa, exponent = '0'] = input.toLowerCase().split('e')
+  const fraction = (mantissa.split('.')[1]?.length ?? 0) - Number(exponent)
+  if (fraction > 0 && /[1-9]/.test(mantissa.replace('.', '').slice(-fraction))) return undefined
+  return value
+}
+
+function score(values: SheetValues, key: string, min = 0, max = Number.MAX_SAFE_INTEGER) {
+  return cocCardNumber(values[key], min, max)
 }
 
 function rollDetail(value: number | undefined): string | undefined {
@@ -20,7 +29,9 @@ function rollDetail(value: number | undefined): string | undefined {
 }
 
 function characteristic(key: string, label: string): SheetField {
-  return { key, label, kind: 'number', min: 1, detail: values => rollDetail(score(values, key, 1)) }
+  return { key, label, kind: 'number', min: 1, max: 999, detail: values =>
+    rollDetail(score(values, key, 1, 999)) ?? (values[key]?.trim()
+      ? '此值无法用于团内检定。旧卡可保留原值，修改时请填 1–999 的整数。' : undefined) }
 }
 
 function skill(key: string, label: string, base?: number): SheetField {
@@ -50,23 +61,22 @@ export interface CocDerivedValues {
 
 /** Derived values only: current resources are always recorded independently by the player. */
 export function calculateCocDerivedValues(values: SheetValues): CocDerivedValues {
-  const str = score(values, 'str', 1)
-  const con = score(values, 'con', 1)
-  const siz = score(values, 'siz', 1)
-  const dex = score(values, 'dex', 1)
-  const pow = score(values, 'pow', 1)
-  const edu = score(values, 'edu', 1)
-  const int = score(values, 'int', 1)
+  const str = score(values, 'str', 1, 999)
+  const con = score(values, 'con', 1, 999)
+  const siz = score(values, 'siz', 1, 999)
+  const dex = score(values, 'dex', 1, 999)
+  const pow = score(values, 'pow', 1, 999)
+  const edu = score(values, 'edu', 1, 999)
+  const int = score(values, 'int', 1, 999)
   const age = score(values, 'age', 1)
-  const mythos = score(values, 'cthulhu_mythos')
-  const result: CocDerivedValues = {}
+  const sanityMax = Math.max(0, 99 - (score(values, 'cthulhu_mythos', 0, 999) ?? 0))
+  const result: CocDerivedValues = { sanityMax }
 
   if (con !== undefined && siz !== undefined) result.hpMax = Math.floor((con + siz) / 10)
   if (pow !== undefined) {
     result.mpMax = Math.floor(pow / 5)
-    result.sanityInitial = pow
+    result.sanityInitial = Math.min(pow, sanityMax)
   }
-  if (mythos !== undefined && mythos <= 99) result.sanityMax = 99 - mythos
   if (dex !== undefined) result.dodgeBase = Math.floor(dex / 2)
   if (edu !== undefined) result.ownLanguageBase = edu
   if (int !== undefined) result.interestPoints = int * 2
@@ -86,7 +96,7 @@ export function calculateCocDerivedValues(values: SheetValues): CocDerivedValues
   }
 
   // Age is required: a missing age must not silently give an older investigator full MOV.
-  if (str !== undefined && siz !== undefined && dex !== undefined && age !== undefined) {
+  if (str !== undefined && siz !== undefined && dex !== undefined && age !== undefined && age < 90) {
     const base = str < siz && dex < siz ? 7 : str > siz && dex > siz ? 9 : 8
     const agePenalty = age < 40 ? 0 : Math.min(5, Math.floor(age / 10) - 3)
     result.move = base - agePenalty
@@ -182,7 +192,7 @@ export const cocCharacterSheet: CharacterTemplate = {
         ...specialty('language_other', '外语', 1),
         ...specialty('art_craft', '艺术 / 手艺', 5),
         ...specialty('science', '科学', 1),
-        ...specialty('pilot', '驾驶：飞行器', 1),
+        ...specialty('pilot', '驾驶', 1),
         ...specialty('survival', '生存', 10),
         { key: 'additional_skills', label: '其他技能 / 更多专长', kind: 'textarea',
           detail: () => '可检定的技能请每行填写一个，例如「科学（药学）45%」。' },
@@ -225,7 +235,7 @@ export const cocCharacterSheet: CharacterTemplate = {
       { label: '魔法上限 MP', value: display(derived.mpMax) },
       { label: '建卡初始理智 SAN', value: display(derived.sanityInitial) },
       { label: '理智上限', value: display(derived.sanityMax) },
-      { label: '移动率 MOV', value: display(derived.move) },
+      { label: '移动率 MOV', value: display(score(values, 'movement_base', 0, 2147483647) ?? derived.move) },
       { label: '体格 Build', value: display(derived.build) },
       { label: '伤害加值 DB', value: display(derived.damageBonus) },
     ]
