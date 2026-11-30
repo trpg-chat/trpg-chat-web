@@ -8,7 +8,7 @@ import { CampaignRoster, type RosterPerson } from './CampaignRoomInfo'
 import { PublicCampaignRoomPanel } from './PublicCampaignRoom'
 import type { PublicCampaignDetail } from './PublicCampaigns'
 import { FlyingBarrage } from './FlyingBarrage'
-import { MapViewer } from './MapViewer'
+import { MapViewer, type MapSceneLayers } from './MapViewer'
 
 const panelLabels = { CHAT: '主聊天', INFO: '跑团信息', APPLICATIONS: '入团申请', CAMPAIGN: '团务', FILES: '资料', ANNOUNCEMENTS: '公告' }
 const panelIcons = { CHAT: MessagesSquare, INFO: BookOpen, APPLICATIONS: ClipboardList, CAMPAIGN: Settings2, FILES: FolderOpen, ANNOUNCEMENTS: FileText }
@@ -39,6 +39,7 @@ interface Barrage {
 interface TabletopData {
   panels: Panel[]
   mapFileId: number | null
+  mapScene?: MapSceneLayers | null
   files: TabletopFile[]
   barrage: Barrage[]
 }
@@ -363,25 +364,36 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
       {mapTrigger && <MapViewer trigger={mapTrigger} restoreFocus={restoreMapFocus}
         onClose={() => setMapTrigger(null)}
         scene={tools.includes('MAP') && mapFile ? { name: mapFile.name, url: filePath(mapFile) } : undefined}
+        layers={state?.mapScene?.fileId === mapFile?.id ? state?.mapScene : undefined}
+        edit={canManage && mapFile && state?.mapScene?.fileId === mapFile.id ? async (method, endpoint, body) => {
+          const signal = lifetime.current?.signal
+          await api(`${path}/maps/${mapFile.id}${endpoint}`, method, body, signal)
+          await reload()
+        } : undefined}
         notice={error && state ? '暂时无法刷新频道地图，正在显示上次加载的场景。' : ''}
         status={!state ? '当前无法访问频道地图。' : !tools.includes('MAP') ? '本频道未启用地图。' : '当前未设置地图。'} />}
-      {upload && canUpload && <Modal title={upload === 'map' ? '上传地图' : '上传文件'} onClose={() => setUpload(null)}>
+      {upload && canUpload && (upload !== 'map' || canManage) && <Modal title={upload === 'map' ? '上传地图' : '上传文件'} onClose={() => setUpload(null)}>
         <ActionForm onDone={() => setUpload(null)} submitLabel="上传" onSubmit={async form => {
           const file = form.get('file')
           if (!(file instanceof File) || !file.size) throw new Error('请选择非空文件。')
-          if (file.size > maxFileSize) throw new Error('文件大小不能超过 8 MB。')
-          const saved = await api<TabletopFile>(`${path}/files`, 'POST', form)
-          if (upload === 'map') {
-            try {
-              if (!imageFile(saved)) throw new Error('文件已上传，但不是有效的 PNG 或 JPEG 地图。')
-              await api(path, 'PATCH', { mapFileId: saved.id })
-            } catch (cause) {
-              setActionError(describeError(cause))
+          if (file.size > maxFileSize) throw new Error('文件大小不能超过 8 MiB。')
+          const signal = lifetime.current?.signal
+          if (upload === 'map' && state?.mapScene !== undefined) {
+            await api(`${path}/maps`, 'POST', form, signal)
+          } else {
+            const saved = await api<TabletopFile>(`${path}/files`, 'POST', form, signal)
+            if (upload === 'map') {
+              try {
+                if (!imageFile(saved)) throw new Error('文件已上传，但不是有效的 PNG 或 JPEG 地图。')
+                await api(path, 'PATCH', { mapFileId: saved.id }, signal)
+              } catch (cause) {
+                if (!signal?.aborted) setActionError(describeError(cause))
+              }
             }
           }
           await reload()
         }}>
-          <Field label={upload === 'map' ? 'PNG 或 JPEG 地图（最多 8 MB）' : '文件（最多 8 MB）'}>
+          <Field label={upload === 'map' ? 'PNG 或 JPEG 地图（最多 8 MiB）' : '文件（最多 8 MiB）'}>
             <input name="file" type="file" accept={upload === 'map' ? 'image/png,image/jpeg' : undefined} required />
           </Field>
         </ActionForm>
