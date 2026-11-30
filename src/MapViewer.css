@@ -27,7 +27,7 @@
 
 .map-viewer-heading { justify-content: space-between; }
 .map-viewer-tools { flex-wrap: wrap; }
-.map-viewer-tools button[aria-pressed="true"] { background: var(--accent); outline: 2px solid var(--primary); outline-offset: -2px; }
+:is(.map-viewer-tools, .map-editor) button[aria-pressed="true"] { background: var(--accent); outline: 2px solid var(--primary); outline-offset: -2px; }
 .map-viewer-heading h2 {
   min-width: 0;
   overflow: hidden;
@@ -62,8 +62,9 @@
 
 .map-viewer-canvas:focus-visible { outline-offset: -3px; }
 .map-viewer-canvas[data-loaded="true"] { cursor: grab; }
+.map-viewer-canvas[data-tool] { cursor: crosshair; }
+.map-viewer-canvas[data-tool="align"] { cursor: move; }
 .map-viewer-canvas[data-dragging="true"] { cursor: grabbing; }
-.map-viewer-canvas[data-tool="true"] { cursor: crosshair; }
 
 .map-viewer-plane {
   position: absolute;
@@ -114,6 +115,9 @@
 .map-token[data-color="red"] { --token-color: #b91c1c; }
 .map-token[data-color="violet"] { --token-color: #6d28d9; }
 .map-token[aria-pressed="true"] { z-index: 1; outline: 2px solid #fde047; outline-offset: 1px; }
+button.map-token { cursor: grab; }
+.map-viewer-canvas[data-dragging="true"] button.map-token { cursor: grabbing; }
+.map-token[data-moving="true"] { z-index: 2; }
 
 .map-editor {
   display: flex;
@@ -132,6 +136,7 @@
 .map-editor input[type="number"] { width: 6rem; }
 .map-editor input:not([type="checkbox"]), .map-editor select { max-width: 12rem; }
 .map-tool-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.map-tool-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .map-viewer-status {
   display: grid;

@@ -83,7 +83,8 @@ export default function Guide() {
             <li>主持开始跑团后，主持、跑团管理员和玩家可以在主聊天发言和掷骰。</li>
           </ol>
           <p>频道面板会按设置和权限显示地图、资料、公告或弹幕等功能。</p>
-          <p>点开跑团侧栏的地图即可全屏查看和测距。有配置频道工具权限的成员可在「场景编辑」调整网格和标记，同一场景的配置会随地图保存并同步给频道成员。</p>
+          <p>点开跑团侧栏的地图即可全屏查看。测距时依次点选起点和转折点，可以查看路线总长。</p>
+          <p>有配置频道工具权限的成员可以直接拖动标记，也可以在「场景编辑」中使用「拖动对齐」调整网格，再点「保存网格」同步给频道成员。</p>
         </section>
         <section id="characters" tabIndex={-1} aria-labelledby="guide-characters">
           <h2 id="guide-characters">{chapters.characters}</h2>
