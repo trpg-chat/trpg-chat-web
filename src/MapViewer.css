@@ -1,0 +1,97 @@
+.modal.map-viewer {
+  position: fixed;
+  inset: var(--keyboard-top, 0px) 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: var(--keyboard-height, 100dvh);
+  max-height: 100dvh;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  border-radius: 0;
+  transform: none;
+  overflow: hidden;
+}
+
+.modal.map-viewer[open] { display: flex; flex-direction: column; }
+
+.map-viewer-heading, .map-viewer-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.map-viewer-heading { justify-content: space-between; }
+.map-viewer-heading h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+}
+
+.map-viewer-heading .icon-button, .map-viewer-tools :is(.icon-button, .button) {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.map-viewer-tools output {
+  min-width: 4.5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-viewer-canvas {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--muted);
+  touch-action: none;
+  user-select: none;
+}
+
+.map-viewer-canvas:focus-visible { outline-offset: -3px; }
+.map-viewer-canvas[data-loaded="true"] { cursor: grab; }
+.map-viewer-canvas[data-dragging="true"] { cursor: grabbing; }
+
+.map-viewer-canvas img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  pointer-events: none;
+}
+
+.map-viewer-status {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  flex: 1;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.map-viewer-notice {
+  flex: none;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+.map-viewer-help {
+  flex: none;
+  padding: 5px 12px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-align: center;
+}

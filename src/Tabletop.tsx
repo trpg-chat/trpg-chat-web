@@ -8,6 +8,7 @@ import { CampaignRoster, type RosterPerson } from './CampaignRoomInfo'
 import { PublicCampaignRoomPanel } from './PublicCampaignRoom'
 import type { PublicCampaignDetail } from './PublicCampaigns'
 import { FlyingBarrage } from './FlyingBarrage'
+import { MapViewer } from './MapViewer'
 
 const panelLabels = { CHAT: '主聊天', INFO: '跑团信息', APPLICATIONS: '入团申请', CAMPAIGN: '团务', FILES: '资料', ANNOUNCEMENTS: '公告' }
 const panelIcons = { CHAT: MessagesSquare, INFO: BookOpen, APPLICATIONS: ClipboardList, CAMPAIGN: Settings2, FILES: FolderOpen, ANNOUNCEMENTS: FileText }
@@ -78,7 +79,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const [actionError, setActionError] = useState('')
   const [pending, setPending] = useState(false)
   const [settings, setSettings] = useState(false)
-  const [mapOpen, setMapOpen] = useState(false)
+  const [mapTrigger, setMapTrigger] = useState<HTMLButtonElement | null>(null)
   const [upload, setUpload] = useState<'map' | 'files' | null>(null)
   const [draft, setDraft] = useState('')
   const [removeFile, setRemoveFile] = useState<TabletopFile | null>(null)
@@ -99,6 +100,8 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const refreshTimer = useRef<number | undefined>(undefined)
   const seenRevision = useRef(revision)
   const tabList = useRef<HTMLDivElement>(null)
+  const mapSection = useRef<HTMLButtonElement>(null)
+  const railToggle = useRef<HTMLButtonElement>(null)
   const barrageLog = useRef<HTMLDivElement>(null)
   const barrageInput = useRef<HTMLInputElement>(null)
   const followBarrage = useRef(true)
@@ -128,6 +131,12 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const latestBarrage = state?.barrage.at(-1)?.id
   const barrageMessages = state?.panels.includes('BARRAGE') ? state.barrage : undefined
   const drawerOpen = narrow && drawer
+  const restoreMapFocus = useCallback(() => {
+    for (const target of [mapSection.current, railToggle.current, tabList.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')]) {
+      target?.focus({ preventScroll: true })
+      if (target && document.activeElement === target) break
+    }
+  }, [])
 
   const reload = useCallback(async () => {
     if (!lifetime.current || lifetime.current.signal.aborted) return
@@ -219,9 +228,9 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
     if (panel === 'MAP') return <>
       {mapFile && <div className="tabletop-section-heading">
         <div><h3>{mapFile.name}</h3><p>当前场景</p></div>
-        <button type="button" className="icon-button" aria-label="放大地图" title="放大地图" onClick={() => setMapOpen(true)}><Maximize2 size={16} /></button>
+        <button type="button" className="icon-button" aria-haspopup="dialog" aria-label="放大地图" title="放大地图" onClick={event => setMapTrigger(event.currentTarget)}><Maximize2 size={16} /></button>
       </div>}
-      {mapFile ? <button type="button" className="tabletop-map" aria-label={`放大地图 ${mapFile.name}`} onClick={() => setMapOpen(true)}>
+      {mapFile ? <button type="button" className="tabletop-map" aria-haspopup="dialog" aria-label={`放大地图 ${mapFile.name}`} onClick={event => setMapTrigger(event.currentTarget)}>
         <img src={filePath(mapFile)} alt={mapFile.name} />
       </button> : <p className="muted">当前未设置地图。</p>}
       {canManage && <div className="tabletop-map-controls">
@@ -281,7 +290,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
     const Icon = railIcons[section]
     const count = section === 'MEMBERS' ? campaign?.campaign?.roster?.length : undefined
     return <section className={`room-rail-section${section === 'BARRAGE' ? ' room-rail-barrage' : ''}`}>
-      <h2><button type="button" aria-expanded={expanded[section]} aria-controls={`${prefix}-rail-${section}`} onClick={() => setExpanded(current => ({ ...current, [section]: !current[section] }))}>
+      <h2><button ref={section === 'MAP' ? mapSection : undefined} type="button" aria-expanded={expanded[section]} aria-controls={`${prefix}-rail-${section}`} onClick={() => setExpanded(current => ({ ...current, [section]: !current[section] }))}>
         <Icon size={17} aria-hidden="true" /><span>{railLabels[section]}</span>{count !== undefined && <small aria-hidden="true">{count}</small>}<ChevronDown className="rail-chevron" size={16} aria-hidden="true" />
       </button></h2>
       <div className="room-rail-content" id={`${prefix}-rail-${section}`} hidden={!expanded[section]}>
@@ -327,7 +336,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
             <Icon size={15} aria-hidden="true" />{panelLabels[panel]}{panel === 'APPLICATIONS' && pendingApplications > 0 && <small>{pendingApplications}</small>}
           </button>
         })}
-      </div>{narrow && <button className="rail-open" type="button" aria-label="打开跑团侧栏" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}><PanelRight size={17} /><span>侧栏</span></button>}</div>
+      </div>{narrow && <button ref={railToggle} className="rail-open" type="button" aria-label="打开跑团侧栏" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}><PanelRight size={17} /><span>侧栏</span></button>}</div>
       <div className="room-layout"><div className="room-pages">
         {tabs.map(panel => <section key={panel} id={`${prefix}-panel-${panel}`} aria-labelledby={`${prefix}-tab-${panel}`}
           className={`room-page room-page-${panel.toLowerCase()}`} role="tabpanel" hidden={active !== panel}>
@@ -351,9 +360,11 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
         await api(`/channels/${channel.id}/campaign/players/${removePlayer.id}`, 'PUT', { action: 'REMOVE' })
         refreshCampaign(); refreshServer()
       }}><p>{publicRoom ? `移除「${removePlayer.name}」？此玩家将失去本团的房间访问权限。` : `移除「${removePlayer.name}」的本团玩家身份？`}</p></ActionForm></Modal>}
-      {mapOpen && mapFile && <Modal title={mapFile.name} onClose={() => setMapOpen(false)}>
-        <img className="tabletop-expanded-map" src={filePath(mapFile)} alt={mapFile.name} />
-      </Modal>}
+      {mapTrigger && <MapViewer trigger={mapTrigger} restoreFocus={restoreMapFocus}
+        onClose={() => setMapTrigger(null)}
+        scene={tools.includes('MAP') && mapFile ? { name: mapFile.name, url: filePath(mapFile) } : undefined}
+        notice={error && state ? '暂时无法刷新频道地图，正在显示上次加载的场景。' : ''}
+        status={!state ? '当前无法访问频道地图。' : !tools.includes('MAP') ? '本频道未启用地图。' : '当前未设置地图。'} />}
       {upload && canUpload && <Modal title={upload === 'map' ? '上传地图' : '上传文件'} onClose={() => setUpload(null)}>
         <ActionForm onDone={() => setUpload(null)} submitLabel="上传" onSubmit={async form => {
           const file = form.get('file')

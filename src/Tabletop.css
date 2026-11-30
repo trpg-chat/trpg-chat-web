@@ -97,8 +97,6 @@
 }
 .tabletop-map-controls { display: grid; gap: 10px; margin-top: 13px; }
 .tabletop-map-controls .button { justify-self: start; }
-.tabletop-expanded-map { display: block; width: 100%; max-height: 69dvh; object-fit: contain; }
-.modal:has(.tabletop-expanded-map) { width: min(860px, calc(100% - 30px)); }
 .tabletop-files { margin: 0; padding: 0; list-style: none; }
 .tabletop-files li {
   display: flex;
