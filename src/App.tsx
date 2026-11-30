@@ -154,7 +154,10 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
   const [servers, setServers] = useState<Server[]>([])
   const [serverId, setServerId] = useState<number | null>(() => initialId('server'))
   const [channelId, setChannelId] = useState<number | null>(() => initialId('channel'))
-  const [publicBoard, setPublicBoard] = useState(() => initialParam('publicCampaigns') === '1' || initialId('campaign') !== null)
+  const [publicBoard, setPublicBoard] = useState(() => {
+    const board = initialParam('publicCampaigns')
+    return board === '1' || initialId('campaign') !== null || (serverId === null && board !== '0')
+  })
   const [publicCampaignId, setPublicCampaignId] = useState(() => initialId('campaign'))
   const [publicRoom, setPublicRoom] = useState<PublicCampaignDetail | null>(null)
   const [publicRoomError, setPublicRoomError] = useState('')
@@ -337,6 +340,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
     if (serverId) url.searchParams.set('server', String(serverId))
     else url.searchParams.delete('server')
     if (publicBoard || standalone) url.searchParams.set('publicCampaigns', '1')
+    else if (serverId === null) url.searchParams.set('publicCampaigns', '0')
     else url.searchParams.delete('publicCampaigns')
     const roomId = standalone ?? publicCampaignId
     if ((publicBoard || standalone) && roomId) url.searchParams.set('campaign', String(roomId))
