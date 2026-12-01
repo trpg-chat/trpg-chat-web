@@ -1,14 +1,17 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { SheetValues } from './characterSheetTypes'
 import { occupationPresetField } from './cocCustomSkills'
 import type { CocOccupationCatalog } from './cocOccupationCache'
 import {
   cocOccupationAttributeChoices, cocOccupationAttributeField, cocOccupationFormulaAttributes, cocOccupationFormulaField,
-  findCocOccupation, hasIncompleteCocOccupationFormula, readCocOccupationFormula, searchCocOccupations,
+  findCocOccupation, getCocOccupationChoiceGroups, getCocOccupationSkillStatus, getCocOccupationSpecialtyHint,
+  hasIncompleteCocOccupationFormula, readCocOccupationFormula, searchCocOccupations,
   type CocOccupationFormulaTerm, type CocOccupationTemplate,
 } from './cocOccupationLibrary'
 import { CocEditableChoice } from './CocEditableChoice'
 import { CocTutorialButton } from './CocCharacterTutorial'
+import { Modal } from './ui'
 import './CocCareerEditor.css'
 
 export interface CocCareerEditorProps {
@@ -37,6 +40,7 @@ function presetExpression(occupation: CocOccupationTemplate, values: SheetValues
 
 export function CocCareerEditor({ values, update, occupation, budget, catalog, draftText, onDraftText }: CocCareerEditorProps) {
   const customDraft = useRef<SheetValues | null>(null)
+  const [preview, setPreview] = useState(false)
   const savedPreset = values[occupationPresetField]?.trim() ?? ''
   const current = occupation ?? findCocOccupation(savedPreset, catalog.occupations)
   const choices = current ? cocOccupationAttributeChoices(current) : []
@@ -69,6 +73,7 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
         occupation: selected.name,
         occupation_skills: selected.skills,
         coc_career_choices: '',
+        ...(selected.id !== current?.id ? { coc_credit_kp_exception: '' } : {}),
       })
     } else if (id === 'custom') {
       update({
@@ -79,9 +84,10 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
         ...(name !== undefined ? { occupation: name } : {}),
         [occupationPresetField]: 'custom',
         [cocOccupationAttributeField]: '',
+        coc_credit_kp_exception: '',
       })
     } else if (!id) {
-      update({ [occupationPresetField]: '', occupation: '', occupation_skills: '', occupation_points: '', coc_career_choices: '', [cocOccupationFormulaField]: '', [cocOccupationAttributeField]: '' })
+      update({ [occupationPresetField]: '', occupation: '', occupation_skills: '', occupation_points: '', coc_career_choices: '', [cocOccupationFormulaField]: '', [cocOccupationAttributeField]: '', coc_credit_kp_exception: '' })
     }
   }
 
@@ -98,13 +104,18 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
     <div className="field"><span>职业模板</span>
       <CocEditableChoice label="职业模板" placeholder="选择职业，或输入自定义名称" maxLength={200}
         draftText={draftText} onDraftText={onDraftText}
+        preserveDraftOnBlur={target => target instanceof HTMLElement && Boolean(target.closest('.coc-career-preview'))}
         value={current ? optionLabel(current) : values.occupation ?? ''} selectedId={current?.id ?? savedPreset}
         options={query => [
-          ...searchCocOccupations(catalog.occupations, query).map(item => ({ id: item.id, label: optionLabel(item) })),
+          ...searchCocOccupations(catalog.occupations, query).map(item => ({ id: item.id, label: optionLabel(item), preview: item.skills })),
           { id: 'custom', label: query.trim() ? `自定义职业 · ${query.trim()}` : '自定义职业' },
         ]} onChoose={(id, query) => selectOccupation(id, id === 'custom' && query.trim() ? query.trim() : undefined)}
         onText={text => selectOccupation(text.trim() ? 'custom' : '', text.trim())} />
     </div>
+    {catalog.occupations.length > 0 && <div className="personal-card-actions">
+      <button type="button" className="button subtle coc-career-preview" aria-haspopup="dialog" onClick={() => setPreview(true)}>查看职业技能</button>
+    </div>}
+    {preview && createPortal(<OccupationPreview occupations={catalog.occupations} initial={current?.id} onClose={() => setPreview(false)} />, document.body)}
     {catalog.loading && <small className="coc-career-muted" role="status">正在加载职业资料…</small>}
     {catalog.error && <div className="coc-career-load-error" role="status"><span>{catalog.error}。已保存职业和点数会保留，可继续填写其他内容或选择自定义职业。</span>
       <button type="button" onClick={catalog.reload}>重新加载</button></div>}
@@ -149,4 +160,33 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
     {!formulaIncomplete && !unavailablePreset && (current || custom) && budget === undefined &&
       <p className="coc-career-muted" role="status">请填写公式所需的属性。</p>}
   </section>
+}
+
+function OccupationPreview({ occupations, initial, onClose }: {
+  occupations: readonly CocOccupationTemplate[]; initial?: string; onClose: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState(initial)
+  const matches = searchCocOccupations(occupations, query)
+  const current = matches.find(item => item.id === selected) ?? matches[0]
+  const fixed = current ? [...new Set(Object.keys(current.marks).flatMap(label => {
+    if (getCocOccupationSkillStatus(current, label) !== 'fixed') return []
+    const hint = getCocOccupationSpecialtyHint(current, label)
+    return [hint ? `${label} · ${hint}` : label.replace(/[①②③]$/, '')]
+  }))] : []
+  return <Modal title="查看职业技能" className="coc-career-preview" onClose={onClose}>
+    <label className="field"><span>按职业名称或技能搜索</span>
+      <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
+    </label>
+    {current ? <>
+      <label className="field"><span>预览职业</span><select value={current.id} onChange={event => setSelected(event.target.value)}>
+        {matches.map(item => <option key={item.id} value={item.id}>{optionLabel(item)}</option>)}
+      </select></label>
+      <p>{current.skills}</p>
+      {fixed.length > 0 && <p>固定技能 · {fixed.join('、')}</p>}
+      {getCocOccupationChoiceGroups(current).map(group => <p key={group.id}>
+        {group.label} · 选 {group.count} 项{group.candidateLabels.length ? `（${group.candidateLabels.join('、')}）` : ''}
+      </p>)}
+    </> : <p role="status">没有找到匹配的职业。</p>}
+  </Modal>
 }

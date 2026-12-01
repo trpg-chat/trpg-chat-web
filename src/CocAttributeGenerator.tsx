@@ -13,7 +13,8 @@ export function CocAttributeGenerator({ age, apply }: { age: string | undefined;
     const years = /^\d+$/.test(age?.trim() ?? '') ? Number(age) : NaN
     const next = rollCocInvestigator(years, sides => 1 + Math.floor(Math.random() * sides))
     if (!next) {
-      setMessage(years >= 90 ? '90 岁及以上的调查员请与守秘人商定属性，再手动填写。' : '请先填写调查员年龄（至少 15 岁）。')
+      setMessage(!Number.isSafeInteger(years) || years < 1 ? '请先填写有效的调查员年龄。'
+        : '低于 15 岁或 90 岁及以上的调查员，请与守秘人商定属性、起始幸运和移动率，再手动填写。')
       return
     }
     setRollAge(years)

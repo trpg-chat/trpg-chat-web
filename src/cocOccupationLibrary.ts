@@ -92,8 +92,9 @@ export function searchCocOccupations(library: readonly CocOccupationTemplate[], 
 
   const compact = normalized.replace(/\s+/g, '')
   const terms = normalized.replace(/\s*([*+(),])\s*/g, '$1').split(/\s+/)
-  return library.filter(({ name, variant, terms: formulaLabel, formula }) => {
-    const searchable = normalizeOccupationSearch(`${name} ${variant ?? ''} ${formulaLabel} ${formula}`).replace(/\s+/g, '')
+  return library.filter(({ name, variant, terms: formulaLabel, formula, skills, marks }) => {
+    const skillLabels = Object.entries(marks ?? {}).filter(([, mark]) => mark.trim()).map(([label, mark]) => `${label} ${mark}`)
+    const searchable = normalizeOccupationSearch(`${name} ${variant ?? ''} ${formulaLabel} ${formula} ${skills ?? ''} ${skillLabels.join(' ')}`).replace(/\s+/g, '')
     return searchable.includes(compact) || terms.every(term => searchable.includes(term))
   })
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { CocEditableChoice } from './CocEditableChoice'
 import { CocCustomSkillEditor, type CocSkillDraft } from './CocCustomSkillEditor'
 import { CocLongTextField } from './CocCardDetails'
@@ -49,6 +49,21 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
 }) {
   const [filter, setFilter] = useState('')
   const [specialtyError, setSpecialtyError] = useState('')
+  const fullscreen = useRef<HTMLDialogElement>(null)
+  const scrollArea = useRef<HTMLDivElement>(null)
+  const fullscreenButton = useRef<HTMLButtonElement>(null)
+  const heading = useId()
+
+  function toggleFullscreen() {
+    const dialog = fullscreen.current
+    if (!dialog) return
+    const scroll = scrollArea.current
+    const top = scroll?.scrollTop ?? 0
+    if (dialog.open) dialog.close()
+    else dialog.showModal()
+    if (scroll) scroll.scrollTop = top
+    fullscreenButton.current?.focus({ preventScroll: true })
+  }
   const choices = readCocCareerChoices(values)
   const selectedKeys = new Set(Object.values(choices).flat())
   const groups = occupation ? getCocOccupationChoiceGroups(occupation) : []
@@ -115,13 +130,24 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
     }
   }
 
-  return <section className="coc-builder-panel" aria-label="技能表">
+  return <dialog ref={fullscreen} className="coc-skill-fullscreen" aria-labelledby={heading}
+    onCancel={event => { event.preventDefault(); toggleFullscreen() }}>
+    <section className="coc-builder-panel" aria-labelledby={heading}>
     <div className="coc-builder-title">
-      <div className="coc-builder-title-actions"><h3>技能表</h3><CocTutorialButton topic="skills" /></div>
+      <div className="coc-builder-title-actions"><h3 id={heading}>技能表</h3><CocTutorialButton topic="skills" />
+        <button ref={fullscreenButton} type="button" className="button subtle coc-skill-toggle" onClick={toggleFullscreen}>
+          <span className="coc-skill-expand">全屏技能表</span><span className="coc-skill-collapse">退出全屏</span>
+        </button>
+      </div>
       <label className="coc-skill-search"><span className="sr-only">搜索技能</span>
         <input type="search" placeholder="搜索技能或专长" value={filter}
           onKeyDown={event => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault()
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Enter') event.preventDefault()
+            if (event.key === 'Escape' && fullscreen.current?.open) {
+              event.preventDefault()
+              toggleFullscreen()
+            }
           }}
           onChange={event => setFilter(event.target.value)} />
       </label>
@@ -170,7 +196,7 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
       </div>}
     </details>}
     {specialtyError && <p role="status">{specialtyError}</p>}
-    <div className="coc-skill-scroll" tabIndex={0} role="region" aria-label="可滚动的技能列表">
+    <div ref={scrollArea} className="coc-skill-scroll" tabIndex={0} role="region" aria-label="可滚动的技能列表">
       <table className="coc-skill-table">
         <thead><tr><th scope="col">技能</th><th scope="col">基础</th><th scope="col">职业</th><th scope="col">兴趣</th><th scope="col">成长</th><th scope="col">全值</th><th scope="col">半值</th><th scope="col">五分之一</th></tr></thead>
         <tbody>{visible.map(row => {
@@ -182,8 +208,9 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
           const base = points.bases[source.key] ?? getCocSkillBase(source, values)
           const total = getCocSkillTotal(source, values, points)
           const creditRange = row.key === 'credit_rating' ? occupation?.credit : undefined
-          const limit = creditRange?.[1] ?? (row.key === 'credit_rating' ? 99 : getCocSkillTotalLimit(row.key))
-          const belowCreditMinimum = creditRange && job < creditRange[0]
+          const creditException = values.coc_credit_kp_exception === '1'
+          const limit = row.key === 'credit_rating' ? (!creditException ? creditRange?.[1] ?? 99 : 99) : getCocSkillTotalLimit(row.key)
+          const belowCreditMinimum = !creditException && creditRange && job < creditRange[0]
           const career = isCocCareerSkill(source, occupation, values)
           const eraAllowed = eraAllowsSkill(row.key, values.era)
           const hint = occupation && getCocOccupationSpecialtyHint(occupation, row.workbookLabel)
@@ -195,7 +222,11 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
           return <tr key={row.key}>
             <th scope="row"><span>{row.label}</span>{!frozen && (career ? <small>本职</small> : job > 0 && <small>需调整</small>)}
               {!eraAllowed && <small>当前时代仅保留已有分配</small>}
-              {creditRange && <span className="coc-skill-limit">职业范围 {creditRange.join('–')}%，职业点至少 {creditRange[0]}</span>}
+              {creditRange && <>
+                <span className="coc-skill-limit">建议 {creditRange.join('–')}%，其中前 {creditRange[0]} 点用职业点</span>
+                <label className="coc-credit-exception"><input type="checkbox" checked={creditException}
+                  onChange={event => updateValue('coc_credit_kp_exception', event.target.checked ? '1' : '')} />守秘人已同意范围例外</label>
+              </>}
               {row.specialty && <div className="coc-skill-specialty">
                 <CocEditableChoice label={`${specialtyLabel}专长`} maxLength={80} disabled={frozen || Boolean(slot?.locked && previous)}
                   placeholder={frozen ? '旧卡已占用此栏' : hint || '选择或输入'}
@@ -224,5 +255,6 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
       <CocCustomSkillEditor drafts={drafts} update={setDrafts} />
       <CocLongTextField label="其他技能备注" draftKey="additional_skills" drawerDraft={drawerDraft} value={values.additional_skills ?? ''} onChange={value => updateValue('additional_skills', value)} />
     </details>
-  </section>
+    </section>
+  </dialog>
 }

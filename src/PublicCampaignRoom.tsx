@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { api, type User } from './api'
 import type { CampaignInfo } from './Campaign'
 import { CampaignCharacterGovernance } from './CampaignCharacterGovernance'
+import { CampaignCocSpells } from './CampaignCocSpells'
 import { CampaignPlaySessions } from './CampaignPlaySessions'
 import { ApplicationForm, applicationStatusNames, PublicCampaignInformation, PublicCampaignManagement, type PublicCampaignDetail } from './PublicCampaigns'
 import { ActionForm, ErrorText, Modal } from './ui'
@@ -50,6 +51,7 @@ export function PublicCampaignRoomPanel({ panel, room, campaign, user, revision,
     {room.canManage && <PublicCampaignManagement campaign={room} onUpdate={onUpdate} section="recruitment" />}
     {channelId != null && state && state.myRole !== 'AUDIENCE' && <>
       {state.characterBindingsEnabled && <CampaignCharacterGovernance channelId={channelId} userId={user.id} revision={revision} ruleSystem={state.ruleSystem} hostId={state.host?.id ?? null} onChanged={refreshCampaign} />}
+      {state.ruleSystem === 'COC7' && <CampaignCocSpells channelId={channelId} />}
       {state.playSessionsEnabled && <CampaignPlaySessions channelId={channelId} userId={user.id} started={started} ruleSystem={state.ruleSystem}
         canManage={state.canManage} isHost={state.myRole === 'HOST'} revision={revision} onEditCard={onEditCard} />}
     </>}

@@ -118,6 +118,8 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
     const detail = field.detail?.(values)
     return <Field label={field.label} key={field.key}><input
       type="text" maxLength={4000} aria-label={field.label} aria-describedby={detail ? `${id}-${field.key}-detail` : undefined}
+      list={field.key === 'era' ? `${id}-era-choices` : undefined}
+      placeholder={field.key === 'era' ? '例如 1920 年代或现代' : undefined}
       inputMode={field.kind === 'number' ? 'numeric' : undefined}
       value={values[field.key] ?? ''} onChange={event => updateValue(field.key, event.target.value)} />
       {detail && <small id={`${id}-${field.key}-detail`}>{detail}</small>}</Field>
@@ -189,17 +191,19 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
     }
     const credit = Number(rendered.credit_rating || 0)
     const jobCredit = points.parts.credit_rating?.[0] ?? 0
+    const creditException = values.coc_credit_kp_exception === '1'
     const previousCredit = card && Number(card.data.credit_rating || 0) === credit
       && (findCocOccupation(card.data[occupationPresetField], catalog.occupations)?.id ?? initialValues(card)[occupationPresetField] ?? '') === (occupation?.id ?? preset ?? '')
       && jobCredit === (initialPoints.parts.credit_rating?.[0] ?? 0)
       && (points.interest.credit_rating ?? 0) === (initialPoints.interest.credit_rating ?? 0)
-    if (!previousCredit && occupation && jobCredit < occupation.credit[0]) {
+      && creditException === (card.data.coc_credit_kp_exception === '1')
+    if (!previousCredit && !creditException && occupation && jobCredit < occupation.credit[0]) {
       setTab(1)
-      throw new Error(`「${occupation.name}」的信用评级至少需要 ${occupation.credit[0]} 个职业点，达到下限后可用兴趣点提高`)
+      throw new Error(`「${occupation.name}」的信用评级通常至少需要 ${occupation.credit[0]} 个职业点`)
     }
-    if (!previousCredit && credit > (occupation?.credit[1] ?? 99)) {
+    if (!previousCredit && credit > (creditException ? 99 : occupation?.credit[1] ?? 99)) {
       setTab(1)
-      throw new Error(occupation ? `「${occupation.name}」的信用评级范围为 ${occupation.credit.join('–')}` : '信用评级最高为 99%')
+      throw new Error(occupation && !creditException ? `「${occupation.name}」的信用评级通常为 ${occupation.credit.join('–')}%` : '信用评级最高为 99%')
     }
     const data = Object.fromEntries(Object.entries(writeCocSkillPoints(values, points, true, proficiencies)).flatMap(([key, value]) => value?.trim() ? [[key, value.trim()]] : []))
     if (card && historical) for (const row of cocSkillRows) {
@@ -265,6 +269,7 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
                 <div className="coc-builder-profile-fields">
                   <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} value={name} onChange={event => setName(event.target.value)} /></Field>
                   {['era', 'age', 'pronouns', 'birthplace', 'residence'].map(key => profile.fields.find(item => item.key === key)!).map(field)}
+                  <datalist id={`${id}-era-choices`}><option value="1920 年代" /><option value="现代" /></datalist>
                 </div>
               </div>
               <CocCareerEditor values={values} update={update} occupation={occupation} budget={budget} catalog={catalog}
@@ -284,7 +289,9 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
                 <div className="coc-builder-attribute-fields">{[...attributes.fields, ...resources.fields].map(field)}</div>
                 <CocAttributeRadar values={values} />
               </div>
-              {(Number(values.age) >= 90 || values.movement_base) && field(manualMovement)}
+              {((Number(values.age) > 0 && Number(values.age) < 15) || Number(values.age) >= 90 || values.movement_base) && field(manualMovement)}
+              {Number(values.age) > 0 && Number(values.age) < 15 &&
+                <p className="coc-skill-limit muted">请与守秘人确认低龄建卡规则，手动填写属性、起始幸运和移动率。</p>}
               <dl className="coc-builder-metrics" aria-label="建卡初始值">
                 {cocCharacterSheet.metrics(rendered).map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value || '—'}</dd></div>)}
               </dl>

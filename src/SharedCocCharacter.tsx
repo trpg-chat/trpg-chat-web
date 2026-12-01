@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode, type Ref } from 'react'
 import { api, ApiError, describeError } from './api'
 import { CocAttributeRadar } from './CocAttributeRadar'
-import { cocDetailReaderGroups } from './CocCardDetails'
+import { cocDetailReaderGroups, cocKeyConnection } from './CocCardDetails'
 import { calculateCocDerivedValues, cocCharacterSheet, cocPortraitMaxLength } from './cocCharacterSheet'
 import { cocSkillTotal, customSkillsField, interestBudgetField, occupationPresetField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
 import { useCocOccupations } from './cocOccupationCache'
@@ -146,7 +146,7 @@ export function CocCharacterReader({ card, collapsible = false, actions, heading
     ] },
     { title: '技能表', fields: data.additional_skills ? [{ label: '其他技能备注', value: data.additional_skills }] : [] },
     { title: '装备与资产', fields: savedFields(equipment, data) },
-    { title: background.title, fields: savedFields(background, data) },
+    { title: background.title, fields: savedFields(background, { ...data, key_connection: cocKeyConnection(data) }) },
     ...cocDetailReaderGroups(data),
   ].filter(group => group.fields.length > 0 || group.title === '技能表' && skillRows.length > 0)
 

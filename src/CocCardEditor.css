@@ -72,6 +72,8 @@ span.coc-skill-limit { display: block; color: var(--builder-subtle); font-size: 
 .coc-skill-table tbody th { font-weight: 600; }
 .coc-skill-table tbody th small { margin-inline-start: 5px; font-size: 10px; font-weight: 500; white-space: nowrap; color: var(--builder-red); }
 .coc-skill-table input { width: 100%; max-width: 76px; min-height: 28px; padding: 1px 4px; border-radius: 5px; text-align: center; }
+.coc-credit-exception { display: flex; align-items: center; gap: 4px; font-size: 0.85em; font-weight: 400; }
+.coc-credit-exception input[type="checkbox"] { width: auto; min-height: 0; flex: none; }
 .coc-skill-specialty { max-width: 145px; margin-top: 2px; }
 .coc-skill-total { font-weight: 700; }
 .coc-skill-na { color: var(--builder-subtle); }
@@ -79,6 +81,15 @@ span.coc-skill-limit { display: block; color: var(--builder-subtle); font-size: 
 .coc-reader-nav { display: none; }
 .coc-reader-point-summary { margin: 0; color: var(--builder-subtle); font-size: 13px; }
 .coc-reader-portrait { width: 88px; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+.coc-skill-fullscreen:not([open]) { display: contents; }
+.coc-skill-fullscreen[open] {
+  position: fixed; inset: 0; margin: 0; width: 100%; max-width: none; height: 100%; max-height: none;
+  padding: 0; border: 0; overflow: auto; overscroll-behavior: contain; background: var(--builder-paper); color: var(--builder-ink);
+}
+.coc-skill-fullscreen[open] > section { min-height: 100%; align-content: start; border: 0; border-radius: 0; }
+.coc-skill-fullscreen[open] .coc-skill-scroll { max-height: 68dvh; overflow: auto; }
+.coc-skill-fullscreen[open] .coc-skill-expand,
+.coc-skill-fullscreen:not([open]) .coc-skill-collapse { display: none; }
 
 @media (max-width: 680px) {
   .coc-builder { padding-bottom: 54px; }

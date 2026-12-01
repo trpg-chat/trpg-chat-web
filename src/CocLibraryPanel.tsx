@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, describeError } from './api'
 import { cocLibraryKinds, cocRecordDefinitions, type CocLibraryEntry, type CocLibraryKind, type CocRecordField } from './cocCardRecords'
+import { cocBuiltInSpells } from './cocBuiltInSpells'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
 import './CocLibraryPanel.css'
 
@@ -144,9 +145,13 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
   const { entries, error, refresh } = useLibraryEntries()
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState(false)
+  const [spellSource, setSpellSource] = useState<'builtin' | 'personal'>('builtin')
+  const [query, setQuery] = useState('')
   const checking = useRef<AbortController | null>(null)
   const label = cocLibraryKinds[kind].name
-  const visible = entries?.filter(entry => entry.kind === kind)
+  const builtin = kind === 'SPELL' && spellSource === 'builtin'
+  const matches = (builtin ? cocBuiltInSpells : entries)?.filter(entry => entry.kind === kind)
+  const visible = matches?.filter(entry => entry.data.name.normalize('NFKC').toLowerCase().includes(query.trim().normalize('NFKC').toLowerCase()))
 
   useEffect(() => () => checking.current?.abort(), [])
 
@@ -157,6 +162,10 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
 
   async function add(entry: CocLibraryEntry) {
     if (checking.current) return
+    if (builtin) {
+      try { onAdd(entry); close() } catch (cause) { setMessage(describeError(cause)) }
+      return
+    }
     const request = new AbortController()
     checking.current = request
     setMessage('')
@@ -183,12 +192,20 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
     }
   }
 
-  return <Modal title={`从个人资料库加入${label}`} onClose={close}>
+  return <Modal title={kind === 'SPELL' ? '从法术库加入法术' : `从个人资料库加入${label}`} onClose={close}>
     <p className="muted">将选中的内容复制到当前卡片草稿，保存角色卡后生效。</p>
-    <ErrorText error={message || error} />
-    {error && <button type="button" className="button subtle" onClick={refresh}>重新读取资料库</button>}
-    {!entries && !error && <p className="muted" role="status">正在读取{label}资料…</p>}
-    {visible?.length === 0 && <p className="muted">还没有{label}资料，可在「我的角色卡」打开 CoC 个人资料库新增。</p>}
+    {kind === 'SPELL' && <>
+      <div className="personal-card-actions" role="group" aria-label="法术来源">
+        <button type="button" aria-pressed={builtin} onClick={() => { setSpellSource('builtin'); setMessage('') }} disabled={pending}>内置示例</button>
+        <button type="button" aria-pressed={!builtin} onClick={() => { setSpellSource('personal'); setMessage('') }} disabled={pending}>个人资料库</button>
+      </div>
+      <Field label="搜索法术名称"><input type="search" value={query} onChange={event => setQuery(event.target.value)} /></Field>
+      {builtin && <p className="muted">专为营火编写的示例法术，由守秘人决定是否采用。</p>}
+    </>}
+    <ErrorText error={message || (!builtin ? error : '')} />
+    {!builtin && error && <button type="button" className="button subtle" onClick={refresh}>重新读取资料库</button>}
+    {!builtin && !entries && !error && <p className="muted" role="status">正在读取{label}资料…</p>}
+    {visible?.length === 0 && <p className="muted">{query.trim() ? '没有匹配的法术。' : `还没有${label}资料，可在「我的角色卡」打开 CoC 个人资料库新增。`}</p>}
     <div className="coc-library-entries">{visible?.map(entry => <details key={entry.id} className="personal-card-panel coc-library-entry">
       <summary>{entry.data.name}</summary>
       <EntryDetails entry={entry} />

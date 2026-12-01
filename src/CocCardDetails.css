@@ -5,6 +5,9 @@
 .coc-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .coc-detail-grid label, .coc-long-field { min-width: 0; display: grid; align-content: start; gap: 4px; }
 .coc-detail-grid label > span, .coc-long-field > span { color: var(--muted-foreground, #786756); font-size: 12px; }
+.coc-background-entry { display: grid; min-width: 0; gap: 4px; }
+.coc-background-entry > label { display: flex; align-items: center; }
+.coc-background-entry input[type="checkbox"] { width: auto; }
 .coc-card-details input, .coc-long-field > button { min-width: 0; width: 100%; }
 .coc-long-field > button { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; min-height: 38px; padding: 7px 9px; }
 .coc-long-field > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -20,6 +23,7 @@
 .coc-detail-block { display: grid; min-width: 0; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border, #dfd0bb); }
 .coc-record-list { display: grid; gap: 10px; min-width: 0; }
 .coc-record-list > button { justify-self: start; }
+.coc-attribute-changes { margin-top: 10px; }
 .coc-detail-record { min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--border, #dfd0bb); border-radius: 6px; }
 .coc-detail-record legend { font-size: 13px; padding: 0 5px; max-width: 100%; overflow-wrap: anywhere; }
 .coc-record-remove { margin-top: 10px; font-size: 12px; }

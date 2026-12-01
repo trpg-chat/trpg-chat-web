@@ -3,6 +3,7 @@ import { api, describeError, type Member } from './api'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
 import { CampaignPlaySessions } from './CampaignPlaySessions'
 import { CampaignCharacterGovernance } from './CampaignCharacterGovernance'
+import { CampaignCocSpells } from './CampaignCocSpells'
 import { ChannelRoomInformation, type RoomInfo, type RosterPerson } from './CampaignRoomInfo'
 import { playSystemNames, type PlaySystem } from './characterPlayState'
 import './Campaign.css'
@@ -92,6 +93,7 @@ export function CampaignPanel({ channelId, channelName, userId, panel, revision,
         : <p>本团规则：{state.ruleSystem ? playSystemNames[state.ruleSystem] : '未指定'}</p>)}
       <p className="muted">开团后，主持、管理员和玩家可在主聊天发言。</p>
       {state.characterBindingsEnabled && state.myRole !== 'AUDIENCE' && <CampaignCharacterGovernance key={channelId} channelId={channelId} userId={userId} ruleSystem={state.ruleSystem} hostId={state.host?.id ?? null} revision={revision} onChanged={refreshCampaign} />}
+      {state.ruleSystem === 'COC7' && state.myRole !== 'AUDIENCE' && <CampaignCocSpells channelId={channelId} />}
     </>}
     {state && panel === 'APPLICATIONS' && <>
       <h3>入团申请</h3>

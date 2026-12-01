@@ -5,7 +5,9 @@ import type { SheetValues } from './characterSheetTypes'
 import type { DrawerDraftControl } from './CharacterCardDraft'
 import { CocTutorialButton } from './CocCharacterTutorial'
 import { calculateCocDerivedValues, cocPortraitMaxLength } from './cocCharacterSheet'
-import { cocLibraryKinds, cocRecordDefinitions as recordDefinitions, cocRecordField, type CocDetailRecord,
+import { cocCharacterCreation } from './cocCharacterCreation'
+import { cocExperiencePacks } from './cocExperiencePacks'
+import { cocLibraryKinds, cocRecordDefinitions as recordDefinitions, cocRecordField, readCocRecords as readRecords, type CocDetailRecord,
   type CocLibraryEntry, type CocLibraryKind, type CocRecordField, type CocRecordKind } from './cocCardRecords'
 import './CocCardDetails.css'
 
@@ -138,14 +140,43 @@ export function CocPortraitField({ value, onChange, maxLength = cocPortraitMaxLe
 
 const CocLibraryPicker = lazy(() => import('./CocLibraryPanel').then(module => ({ default: module.CocLibraryPicker })))
 const libraryKindByRecord: Partial<Record<CocRecordKind, CocLibraryKind>> = { item: 'ITEM', combat: 'WEAPON', spell: 'SPELL' }
+const linkableBackground = [
+  ['personal_description', '形象描述'], ['ideology_beliefs', '思想与信念'], ['significant_people', '重要之人'],
+  ['meaningful_locations', '重要之地'], ['treasured_possessions', '宝贵之物'], ['traits', '特质'],
+] as const
 
-function readRecords(raw: string): CocDetailRecord[] | null {
-  if (!raw) return []
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.every(item => item && typeof item === 'object' && typeof item.id === 'string'
-      && Object.values(item).every(value => typeof value === 'string')) ? parsed as CocDetailRecord[] : null
-  } catch { return null }
+export function cocKeyConnection(values: SheetValues): string {
+  const selected = linkableBackground.find(([key]) => key === values.coc_key_connection_field)
+  return selected && values[selected[0]]?.trim() ? `${selected[1]} · ${values[selected[0]]}` : values.key_connection ?? ''
+}
+
+function AttributeChanges({ value, onChange }: { value: string; onChange: (next: string) => boolean }) {
+  const changes = readRecords(value)
+  if (!changes) return <p>{value}</p>
+  const update = (id: string, key: string, next: string) =>
+    onChange(JSON.stringify(changes.map(change => change.id === id ? { ...change, [key]: next } : change)))
+  return <div className="coc-record-list coc-attribute-changes">
+    {changes.map((change, index) => <fieldset className="coc-detail-record" key={change.id}>
+      <legend>属性变动 {index + 1}</legend>
+      <div className="coc-detail-grid">
+        <label><span>属性</span><select value={change.attribute} onChange={event => update(change.id, 'attribute', event.target.value)}>
+          <option value="">选择属性</option>
+          {cocCharacterCreation.abilities.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        {([['before', '变动前'], ['after', '变动后']] as const).map(([key, label]) =>
+          <label key={key}><span>{label}</span><input type="number" min={1} max={999} step={1} value={change[key]}
+            onChange={event => update(change.id, key, event.target.value)} /></label>)}
+        <label><span>变动原因</span><input maxLength={200} value={change.reason} onChange={event => update(change.id, 'reason', event.target.value)} /></label>
+      </div>
+      <button type="button" className="coc-record-remove" onClick={() => {
+        const remaining = changes.filter(item => item.id !== change.id)
+        onChange(remaining.length ? JSON.stringify(remaining) : '')
+      }}>移除属性变动</button>
+    </fieldset>)}
+    <button type="button" onClick={() => onChange(JSON.stringify([...changes, {
+      id: crypto.randomUUID(), attribute: '', before: '', after: '', reason: '',
+    }]))}>添加属性变动</button>
+  </div>
 }
 
 function RecordEditor({ kind, value, onChange, drawerDraft }: {
@@ -156,8 +187,10 @@ function RecordEditor({ kind, value, onChange, drawerDraft }: {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [picking, setPicking] = useState(false)
+  const [experiencePack, setExperiencePack] = useState('')
   const pickerButton = useRef<HTMLButtonElement>(null)
   const libraryKind = libraryKindByRecord[kind]
+  const addLabel = kind === 'combat' ? '添加武器' : `添加${definition.title}`
 
   function closePicker() {
     setPicking(false)
@@ -183,22 +216,40 @@ function RecordEditor({ kind, value, onChange, drawerDraft }: {
   return <div className="coc-record-list">
     {records.map((record, index) => <fieldset className="coc-detail-record" key={record.id}>
       <legend>{record[definition.name]?.trim() || `未命名${definition.title}`}</legend>
-      <div className="coc-detail-grid">{(definition.fields as readonly CocRecordField[]).map(([key, label, long]) => {
+      <div className="coc-detail-grid">{(definition.fields as readonly CocRecordField[]).map(([key, label, long, numeric]) => {
         const change = (next: string) => save(records.map((item, position) => position === index ? { ...item, [key]: next } : item))
         const contentBudget = Math.max(record[key]?.length ?? 0, 4000 - JSON.stringify(records).length + (record[key]?.length ?? 0))
         return long ? <CocLongTextField key={key} label={label} value={record[key] ?? ''} maxLength={Math.min(4000, contentBudget)} onChange={change}
           draftKey={`${kind}:${record.id}:${key}`} drawerDraft={drawerDraft} />
-          : <label key={key}><span>{label}</span><input value={record[key] ?? ''} maxLength={1000} onChange={event => change(event.target.value)} /></label>
+          : <label key={key}><span>{label}</span><input type={numeric ? 'number' : 'text'} min={numeric ? 0 : undefined}
+            step={numeric ? 1 : undefined} value={record[key] ?? ''} maxLength={1000} onChange={event => change(event.target.value)} /></label>
       })}</div>
+      {kind === 'experience' && <>
+        {record.pack && <p className="coc-detail-hint">来源 · 《调查员手册》英文版第 61–62 页</p>}
+        <AttributeChanges value={record.attribute_changes ?? ''} onChange={attribute_changes =>
+          save(records.map((item, position) => position === index ? { ...item, attribute_changes } : item))} />
+      </>}
       <button type="button" className="coc-record-remove" aria-label={`移除${record[definition.name]?.trim() || definition.title}`}
         onClick={() => save(records.filter((_, position) => position !== index))}>移除{definition.title}</button>
     </fieldset>)}
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="muted" role="status">{notice}</p>}
+    {kind === 'experience' && !records.some(record => record.pack) && <details>
+      <summary>查看可选经历包</summary>
+      <p className="coc-detail-hint">《调查员手册》英文版第 61–62 页。经守秘人同意可采用一种，具体条件、点数与理智变化按书页和本团裁定填写。</p>
+      <label className="field"><span>经历包</span><select value={experiencePack} onChange={event => setExperiencePack(event.target.value)}>
+        <option value="">选择经历包</option>
+        {cocExperiencePacks.map(pack => <option value={pack.id} key={pack.id}>{pack.name}</option>)}
+      </select></label>
+      {cocExperiencePacks.filter(pack => pack.id === experiencePack).map(pack => <div key={pack.id} className="coc-record-list">
+        <p>{pack.eligibility}</p><p>{pack.effect}</p>
+        <button type="button" onClick={() => save([...records, { id: crypto.randomUUID(), name: pack.name, pack: pack.id }])}>加入经历记录</button>
+      </div>)}
+    </details>}
     <div className="personal-card-actions">
-      <button type="button" onClick={() => save([...records, { id: crypto.randomUUID(), name: '' }])}>添加{definition.title}</button>
+      <button type="button" onClick={() => save([...records, { id: crypto.randomUUID(), name: '' }])}>{addLabel}</button>
       {libraryKind && <button ref={pickerButton} type="button" className="button subtle" aria-haspopup="dialog" onClick={() => { setError(''); setPicking(true) }}>
-        从资料库加入{cocLibraryKinds[libraryKind].name}
+        {kind === 'spell' ? '从法术库加入法术' : `从资料库加入${cocLibraryKinds[libraryKind].name}`}
       </button>}
     </div>
     {libraryKind && picking && createPortal(<Suspense fallback={<p role="status">正在打开个人资料库…</p>}>
@@ -210,8 +261,12 @@ function RecordEditor({ kind, value, onChange, drawerDraft }: {
 export function CocCardDetails({ values, updateValue, drawerDraft }: {
   values: SheetValues; updateValue: ChangeValue; drawerDraft?: DrawerDraftControl
 }) {
+  const [legacyArmor] = useState(() => Boolean(values.armor_type || values.armor_coverage))
   function text(key: string, label: string) {
-    return <CocLongTextField key={key} label={label} value={values[key] ?? ''} onChange={value => updateValue(key, value)}
+    return <CocLongTextField key={key} label={label} value={values[key] ?? ''} onChange={value => {
+      if (!value.trim() && values.coc_key_connection_field === key) updateValue('coc_key_connection_field', '')
+      updateValue(key, value)
+    }}
       draftKey={key} drawerDraft={drawerDraft} />
   }
   function input(key: string, label: string, numeric = false, integer = false) {
@@ -228,7 +283,7 @@ export function CocCardDetails({ values, updateValue, drawerDraft }: {
     <div className="coc-builder-title"><h3>装备与资产</h3><CocTutorialButton topic="details" /></div>
     <dl className="coc-detail-facts"><div><dt>信用评级</dt><dd>{values.credit_rating || '0'}%</dd></div><div><dt>生活水平</dt><dd>{finance.living ?? '—'}</dd></div>
       <div><dt>伤害加值</dt><dd>{derived.damageBonus ?? '—'}</dd></div><div><dt>体格</dt><dd>{derived.build ?? '—'}</dd></div><div><dt>闪避</dt><dd>{values.dodge || (derived.dodgeBase ?? '—')}%</dd></div></dl>
-    <dl className="coc-detail-facts"><div><dt>参考现金</dt><dd>{finance.referenceCash ?? '—'}</dd></div>
+    <dl className="coc-detail-facts"><div><dt>参考现金</dt><dd aria-live="polite">{finance.referenceCash ?? <small>{finance.referenceCashHint}</small>}</dd></div>
       <div><dt>参考资产</dt><dd>{finance.referenceAssets ?? '—'}</dd></div><div><dt>参考日常开销</dt><dd>{finance.referenceSpending ?? '—'}</dd></div></dl>
     <div className="coc-detail-grid">{input('cash', '起始现金')}{input('spending_level', '日常开销')}{input('currency', '货币单位')}{input('exchange_rate', '自定义汇率（每 1 美元折合）', true)}
       {text('assets', '资产与财产')}{text('equipment', '随身装备与物品')}</div>
@@ -236,11 +291,29 @@ export function CocCardDetails({ values, updateValue, drawerDraft }: {
       <dl className="coc-detail-facts"><div><dt>资产合计</dt><dd>{finance.totalAssets}</dd></div><div><dt>剩余资产值</dt><dd>{finance.remaining ?? '—'}</dd></div></dl>
       <p className="coc-detail-hint">1920 年代和现代参考金额取自《守秘人规则书》第 47 页，原表单位为美元。使用其他币种时，可填写每 1 美元兑换的卡面币种数量以换算参考值；未填汇率时仅显示美元参考。</p>{records('item')}</details>
     <details><summary>战斗与武器</summary>{text('weapons', '武器记录')}<div className="coc-detail-grid">{input('ammo_initial', '起始弹药', true, true)}</div><p className="coc-detail-hint">徒手斗殴基础伤害 1D3 + DB；枪械通常不加 DB。可手动补充武器与战斗记录。</p>{records('combat')}</details>
-    <details><summary>护甲（可选）</summary><div className="coc-detail-grid">{input('armor_type', '护甲类型')}{input('armor_base', '基础护甲值', true, true)}{input('armor_coverage', '护甲覆盖部位')}</div></details>
+    <details><summary>护甲（可选）</summary>
+      {legacyArmor && <fieldset className="coc-detail-record"><legend>原护甲记录</legend><div className="coc-detail-grid">
+        {input('armor_type', '护甲类型')}{input('armor_coverage', '护甲覆盖部位')}
+      </div></fieldset>}
+      {records('armor')}
+      <div className="coc-detail-grid">{input('armor_base', '团内起始护甲值', true, true)}</div>
+      <p className="coc-detail-hint">按守秘人裁定填写团内起始护甲值。装备清单中的护甲值各自记录。</p>
+    </details>
     <section className="coc-detail-block"><h4>神话相关</h4><div className="coc-detail-grid">{text('tomes_spells', '神话典籍、法术与研究')}{text('mythos_effects', '神话知识与长期影响')}{text('strange_encounters', '神话接触与奇异经历')}</div>{records('mythos')}</section>
     <section className="coc-detail-block"><h4>法术一览</h4>{records('spell')}</section>
     <details><summary>背景与经历</summary><div className="coc-detail-grid">
-      {([['personal_description', '形象描述'], ['ideology_beliefs', '思想与信念'], ['significant_people', '重要之人'], ['meaningful_locations', '重要之地'], ['treasured_possessions', '宝贵之物'], ['traits', '特质'], ['key_connection', '关键背景联系'], ['injuries_scars', '伤口与疤痕'], ['phobias_manias', '恐惧症与躁狂症'], ['story_notes', '个人故事与成长记录']]).map(([key, label]) => text(key, label))}
+      {linkableBackground.map(([key, label]) => {
+        const selected = values.coc_key_connection_field === key
+        return <div className="coc-background-entry" key={key}>
+          {text(key, label)}
+          <label><input type="checkbox" checked={selected} disabled={!selected && !values[key]?.trim()}
+            onChange={event => updateValue('coc_key_connection_field', event.target.checked ? key : '')} />
+            <span>{label}为关键背景联系</span>
+          </label>
+        </div>
+      })}
+      {text('key_connection', values.coc_key_connection_field ? '另填的关键背景联系（备选）' : '关键背景联系')}
+      {([['injuries_scars', '伤口与疤痕'], ['phobias_manias', '恐惧症与躁狂症'], ['story_notes', '个人故事与成长记录']]).map(([key, label]) => text(key, label))}
     </div></details>
     <details><summary>调查员经历与成长</summary>{records('experience')}</details>
     <details><summary>调查员伙伴</summary>{text('fellow_investigators', '伙伴与关系')}{records('companion')}</details>
@@ -263,8 +336,14 @@ export function cocDetailReaderGroups(values: SheetValues): { title: string; fie
     const records = readRecords(raw)
     groups.push({ title: definition.title, fields: records ? records.map(record => ({
       label: record[definition.name]?.trim() || `未命名${definition.title}`,
-      value: (definition.fields as readonly CocRecordField[]).filter(([key]) => key !== definition.name && record[key]?.trim())
-        .map(([key, label]) => `${label}：${record[key]}`).join('\n') || '未填写详情',
+      value: [
+        ...(definition.fields as readonly CocRecordField[]).filter(([key]) => key !== definition.name && record[key]?.trim())
+          .map(([key, label]) => `${label}：${record[key]}`),
+        ...(kind === 'experience' && record.attribute_changes ? (readRecords(record.attribute_changes)?.map(change => {
+          const attribute = cocCharacterCreation.abilities.find(item => item.key === change.attribute)?.label ?? '待填写属性'
+          return `${attribute}：${change.before || '—'} → ${change.after || '—'}${change.reason ? `（${change.reason}）` : ''}`
+        }) ?? [record.attribute_changes]) : []),
+      ].join('\n') || '未填写详情',
     })) : [{ label: definition.title, value: raw }] })
   }
   if (values.mythos_effects?.trim()) {
