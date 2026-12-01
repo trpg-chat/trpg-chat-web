@@ -1,3 +1,15 @@
+.map-viewer {
+  --trpg-map-top: var(--keyboard-top, 0px);
+  --trpg-map-height: var(--keyboard-height, 100dvh);
+  --trpg-map-background: var(--background);
+  --trpg-map-surface: var(--muted);
+  --trpg-map-text: var(--foreground);
+  --trpg-map-subtle-text: var(--muted-foreground);
+  --trpg-map-primary: var(--primary);
+  --trpg-map-accent: var(--accent);
+  --trpg-map-border: var(--border);
+  font-family: inherit;
+}
 .channel-read-only {
   padding-block: 12px;
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;

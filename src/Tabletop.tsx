@@ -1,5 +1,7 @@
 import { BookOpen, ChevronDown, ClipboardList, Download, FileText, FolderOpen, Map, Maximize2, MessagesSquare, PanelRight, Send, Settings2, Trash2, Upload, Users } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { MapViewer, type MapSceneLayers } from 'trpg-chat-map-viewer/source'
+import 'trpg-chat-map-viewer/style.css'
 import { api, ApiError, apiUrl, describeError, formatTime, hasPermission, type Channel, type Member, type User } from './api'
 import { ActionForm, Avatar, ErrorText, Field, Modal } from './ui'
 import './Tabletop.css'
@@ -8,7 +10,6 @@ import { CampaignRoster, type RosterPerson } from './CampaignRoomInfo'
 import { PublicCampaignRoomPanel } from './PublicCampaignRoom'
 import type { PublicCampaignDetail } from './PublicCampaigns'
 import { FlyingBarrage } from './FlyingBarrage'
-import { MapViewer, type MapSceneLayers } from './MapViewer'
 
 const panelLabels = { CHAT: '主聊天', INFO: '跑团信息', APPLICATIONS: '入团申请', CAMPAIGN: '团务', FILES: '资料', ANNOUNCEMENTS: '公告' }
 const panelIcons = { CHAT: MessagesSquare, INFO: BookOpen, APPLICATIONS: ClipboardList, CAMPAIGN: Settings2, FILES: FolderOpen, ANNOUNCEMENTS: FileText }
@@ -39,7 +40,7 @@ interface Barrage {
 interface TabletopData {
   panels: Panel[]
   mapFileId: number | null
-  mapScene?: MapSceneLayers | null
+  mapScene?: (MapSceneLayers & { fileId: number }) | null
   files: TabletopFile[]
   barrage: Barrage[]
 }
@@ -365,9 +366,23 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
         onClose={() => setMapTrigger(null)}
         scene={tools.includes('MAP') && mapFile ? { name: mapFile.name, url: filePath(mapFile) } : undefined}
         layers={state?.mapScene?.fileId === mapFile?.id ? state?.mapScene : undefined}
-        edit={canManage && mapFile && state?.mapScene?.fileId === mapFile.id ? async (method, endpoint, body) => {
+        onEdit={canManage && mapFile && state?.mapScene?.fileId === mapFile.id ? async request => {
           const signal = lifetime.current?.signal
-          await api(`${path}/maps/${mapFile.id}${endpoint}`, method, body, signal)
+          const mapPath = `${path}/maps/${mapFile.id}`
+          switch (request.type) {
+            case 'update-grid':
+              await api(`${mapPath}/grid`, 'PUT', request.grid, signal)
+              break
+            case 'add-token':
+              await api(`${mapPath}/tokens`, 'POST', request.token, signal)
+              break
+            case 'move-token':
+              await api(`${mapPath}/tokens/${request.id}`, 'PATCH', request.position, signal)
+              break
+            case 'delete-token':
+              await api(`${mapPath}/tokens/${request.id}`, 'DELETE', undefined, signal)
+              break
+          }
           await reload()
         } : undefined}
         notice={error && state ? '暂时无法刷新频道地图，正在显示上次加载的场景。' : ''}
