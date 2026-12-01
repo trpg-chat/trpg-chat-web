@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, describeError } from './api'
 import { cocLibraryKinds, cocRecordDefinitions, type CocLibraryEntry, type CocLibraryKind, type CocRecordField } from './cocCardRecords'
-import { cocBuiltInSpells } from './cocBuiltInSpells'
+import { cocResourceName, cocStarterResources } from './cocResourceGroups'
+import { CocLibraryGroups } from './CocLibraryGroups'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
 import './CocLibraryPanel.css'
 
@@ -53,17 +54,21 @@ export default function CocLibraryPanel() {
   const [kind, setKind] = useState<CocLibraryKind>('ITEM')
   const [dialog, setDialog] = useState<LibraryDialog | null>(null)
   const [notice, setNotice] = useState('')
+  const [entryName, setEntryName] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const opener = useRef<HTMLButtonElement | null>(null)
   const active = useRef<LibraryDialog | null>(null)
   const label = cocLibraryKinds[kind].name
   const visible = entries?.filter(entry => entry.kind === kind)
+  const nameUsed = Boolean(entryName.trim()) && visible?.some(entry => entry.id !== (dialog?.action === 'edit' ? dialog.entry.id : undefined)
+    && cocResourceName(entry.data.name) === cocResourceName(entryName))
 
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [])
 
   function open(next: LibraryDialog, trigger: HTMLButtonElement) {
     setNotice('')
+    setEntryName(next.action === 'add' ? '' : next.entry.data.name)
     opener.current = trigger
     active.current = next
     setDialog(next)
@@ -108,6 +113,8 @@ export default function CocLibraryPanel() {
       </div>
     </details>)}</div>
 
+    <CocLibraryGroups entries={entries} onImported={refresh} />
+
     {dialog?.action === 'delete' && <Modal title={`删除${label}`} onClose={() => close(dialog)}>
       <ActionForm danger submitLabel="确认删除" onDone={() => close(dialog, true)} onSubmit={async () => {
         await api(`${path}/${dialog.entry.id}?revision=${dialog.entry.revision}`, 'DELETE')
@@ -128,9 +135,11 @@ export default function CocLibraryPanel() {
         setNotice(`已保存「${entry.data.name}」。`)
         refresh()
       }}>
+        {nameUsed && <p className="notice" role="status">资料库已有同类同名条目，保存会保留两条独立资料。</p>}
         <div className="coc-library-form">{fields(kind).map(([key, title, long]) => <Field key={key} label={key === 'name' ? `${label}名称` : title}>
           {long ? <textarea name={key} rows={3} maxLength={4000} defaultValue={dialog.action === 'edit' ? dialog.entry.data[key] : undefined} />
-            : <input name={key} maxLength={1000} required={key === 'name'} defaultValue={dialog.action === 'edit' ? dialog.entry.data[key] : undefined} />}
+            : <input name={key} maxLength={1000} required={key === 'name'} defaultValue={dialog.action === 'edit' ? dialog.entry.data[key] : undefined}
+                onChange={key === 'name' ? event => setEntryName(event.target.value) : undefined} />}
         </Field>)}</div>
       </ActionForm>
     </Modal>}
@@ -145,12 +154,13 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
   const { entries, error, refresh } = useLibraryEntries()
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState(false)
-  const [spellSource, setSpellSource] = useState<'builtin' | 'personal'>('builtin')
+  const [source, setSource] = useState<'builtin' | 'personal'>(kind === 'SPELL' ? 'builtin' : 'personal')
   const [query, setQuery] = useState('')
   const checking = useRef<AbortController | null>(null)
   const label = cocLibraryKinds[kind].name
-  const builtin = kind === 'SPELL' && spellSource === 'builtin'
-  const matches = (builtin ? cocBuiltInSpells : entries)?.filter(entry => entry.kind === kind)
+  const hasStarter = kind !== 'ITEM'
+  const builtin = hasStarter && source === 'builtin'
+  const matches = (builtin ? cocStarterResources : entries)?.filter(entry => entry.kind === kind)
   const visible = matches?.filter(entry => entry.data.name.normalize('NFKC').toLowerCase().includes(query.trim().normalize('NFKC').toLowerCase()))
 
   useEffect(() => () => checking.current?.abort(), [])
@@ -194,18 +204,18 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
 
   return <Modal title={kind === 'SPELL' ? '从法术库加入法术' : `从个人资料库加入${label}`} onClose={close}>
     <p className="muted">将选中的内容复制到当前卡片草稿，保存角色卡后生效。</p>
-    {kind === 'SPELL' && <>
-      <div className="personal-card-actions" role="group" aria-label="法术来源">
-        <button type="button" aria-pressed={builtin} onClick={() => { setSpellSource('builtin'); setMessage('') }} disabled={pending}>内置示例</button>
-        <button type="button" aria-pressed={!builtin} onClick={() => { setSpellSource('personal'); setMessage('') }} disabled={pending}>个人资料库</button>
+    {hasStarter && <>
+      <div className="personal-card-actions" role="group" aria-label={`${label}来源`}>
+        <button type="button" aria-pressed={builtin} onClick={() => { setSource('builtin'); setMessage('') }} disabled={pending}>内置示例</button>
+        <button type="button" aria-pressed={!builtin} onClick={() => { setSource('personal'); setMessage('') }} disabled={pending}>个人资料库</button>
       </div>
-      <Field label="搜索法术名称"><input type="search" value={query} onChange={event => setQuery(event.target.value)} /></Field>
-      {builtin && <p className="muted">专为营火编写的示例法术，由守秘人决定是否采用。</p>}
+      <Field label={`搜索${label}名称`}><input type="search" value={query} onChange={event => setQuery(event.target.value)} /></Field>
+      {builtin && <p className="muted">营火原创示例，由守秘人决定是否采用。</p>}
     </>}
     <ErrorText error={message || (!builtin ? error : '')} />
     {!builtin && error && <button type="button" className="button subtle" onClick={refresh}>重新读取资料库</button>}
     {!builtin && !entries && !error && <p className="muted" role="status">正在读取{label}资料…</p>}
-    {visible?.length === 0 && <p className="muted">{query.trim() ? '没有匹配的法术。' : `还没有${label}资料，可在「我的角色卡」打开 CoC 个人资料库新增。`}</p>}
+    {visible?.length === 0 && <p className="muted">{query.trim() ? `没有匹配的${label}。` : `还没有${label}资料，可在「我的角色卡」打开 CoC 个人资料库新增。`}</p>}
     <div className="coc-library-entries">{visible?.map(entry => <details key={entry.id} className="personal-card-panel coc-library-entry">
       <summary>{entry.data.name}</summary>
       <EntryDetails entry={entry} />
