@@ -1,37 +1,31 @@
 import { Check, Move } from 'lucide-react'
-import { type CSSProperties, type FormEvent } from 'react'
+import { type FormEvent } from 'react'
+import type { MapGrid } from './MapViewer'
+import { MapGridModeField } from './MapGridModeField'
 import './MapGridEditor.css'
 
-type Grid = { cellSize: number; offsetX: number; offsetY: number; visible: boolean }
-
-export function MapGridEditor({ grid, preview, dirty, disabled, aligning, onChange, onAlign, onSubmit }: {
-  grid: Grid
-  preview: Grid | null
+export function MapGridEditor({ grid, preview, dirty, disabled, aligning, onModeChange, onChange, onAlign, onSubmit }: {
+  grid: MapGrid
+  preview: MapGrid | null
   dirty: boolean
   disabled: boolean
   aligning: boolean
-  onChange: (next: Grid) => void
+  onModeChange: (enabled: boolean, visible: boolean) => void
+  onChange: (next: MapGrid) => void
   onAlign: (enabled: boolean) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }) {
   const sizeValid = Number.isInteger(grid.cellSize) && grid.cellSize >= 8 && grid.cellSize <= 2000
   const offsetValid = [grid.offsetX, grid.offsetY].every(value => Number.isInteger(value) && value >= 0 && value < grid.cellSize)
   const sample = preview ?? grid
-  const sampleStyle = {
-    '--grid-shift-x': `${sample.offsetX / (sample.cellSize || 1) * 12}px`,
-    '--grid-shift-y': `${sample.offsetY / (sample.cellSize || 1) * 12}px`,
-  } as CSSProperties
+  const enabled = grid.enabled ?? grid.visible
+  const mode = !enabled ? 'off' : grid.visible ? 'overlay' : 'embedded'
 
   return <form className="map-grid-editor" onSubmit={onSubmit}>
-    <label className="map-grid-visible">
-      <span className="map-grid-swatch" aria-hidden="true" data-on={grid.visible} style={sampleStyle} />
-      <span>显示网格</span>
-      <input type="checkbox" checked={grid.visible} disabled={disabled} onChange={event => {
-        if (!event.target.checked && aligning) onAlign(false)
-        onChange({ ...grid, visible: event.target.checked })
-      }} />
-    </label>
-    <div className="map-grid-fields">
+    <MapGridModeField value={mode} disabled={disabled} allowEmbedded={grid.enabled !== undefined}
+      onChange={next => onModeChange(next !== 'off', next === 'overlay')} />
+    {mode === 'embedded' && <small>按底图的格距校准测距与吸附。拖动对齐时可预览辅助线。</small>}
+    {enabled && <><div className="map-grid-fields">
       <label className="map-grid-field">每格边长
         <span className="map-grid-number">
           <input type="number" aria-label="每格边长（像素）" min={8} max={2000} step={1} value={grid.cellSize || ''}
@@ -54,11 +48,9 @@ export function MapGridEditor({ grid, preview, dirty, disabled, aligning, onChan
       {!sizeValid ? '每格边长须为 8–2000 像素的整数' : `偏移须为 0–${grid.cellSize - 1} 像素的整数`}
     </p>}
     <div className="map-grid-actions">
-      <button type="button" aria-pressed={aligning} disabled={disabled || !sizeValid} onClick={() => {
-        if (!aligning && !grid.visible) onChange({ ...grid, visible: true })
-        onAlign(!aligning)
-      }}><Move size={15} aria-hidden="true" />拖动对齐</button>
+      <button type="button" aria-pressed={aligning} disabled={disabled || !sizeValid} onClick={() => onAlign(!aligning)}>
+        <Move size={15} aria-hidden="true" />{aligning ? '结束对齐' : '拖动对齐'}</button>
       <button type="submit" disabled={disabled || !dirty || !sizeValid || !offsetValid}><Check size={16} aria-hidden="true" />保存网格</button>
-    </div>
+    </div></>}
   </form>
 }

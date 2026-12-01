@@ -74,7 +74,7 @@
   position: absolute; top: 50%; left: 50%; isolation: isolate;
   box-shadow: 0 0 0 1px #f7efcf33,0 8px 28px #0c18127a;
 }
-.map-viewer-plane img, .map-layer-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.map-viewer-plane > img, .map-layer-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .map-measure-layer { z-index: 4; }
 .map-token {
   position: absolute; display: grid; place-items: center; min-width: 32px; min-height: 32px; max-width: 10rem;
@@ -137,6 +137,7 @@ button.map-token[data-movable="true"] { cursor: grab; }
 .map-piece-action-row .icon-button { margin-left: auto; color: #875044; }
 .map-snap-setting { display: flex; align-items: center; gap: 7px; min-height: 42px; margin-top: 14px; border-top: 1px solid var(--map-line); font-size: 13px; }
 .map-snap-setting input { margin-left: auto; accent-color: #365742; }
+.map-snap-setting small { display: block; margin-top: 2px; color: #626c5f; font-size: 11px; }
 .map-panel-empty { font-size: 13px; color: var(--muted-foreground); }
 @media (max-width: 760px) {
   .map-viewer-heading { min-height: 52px; padding: 4px 9px; gap: 8px; }

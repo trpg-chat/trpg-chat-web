@@ -1,4 +1,4 @@
-import { ChevronRight, Flag, Heart, Pencil, Play, Shield, SkipForward, Square } from 'lucide-react'
+import { ChevronRight, Flag, Pencil, Play, Shield, SkipForward, Square } from 'lucide-react'
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import './MapTokenInspector.css'
 
@@ -6,17 +6,27 @@ export const tokenColors = { blue: '蓝色', green: '绿色', amber: '黄色', r
 export type TokenColor = keyof typeof tokenColors
 export type MapToken = {
   id: number; label: string; color: TokenColor; x: number; y: number
-  sizeCells?: number; hp?: number | null; maxHp?: number | null
+  sizeCells?: number
   statusText?: string; initiative?: number | null; activeRound?: number | null; profileVersion?: number
   controllerId?: number | null
+  imageFileId?: number | null; imageUrl?: string
 }
 type Save = (method: 'PUT', path: string, body: object) => Promise<boolean>
 type Controller = { id: number; name: string }
-type DetailProps = { token: MapToken; pending: boolean; save?: Save; members?: Controller[] }
+type ImageActions = { canUpload: boolean; change: (token: MapToken, file: File | null) => Promise<boolean> }
+type DetailProps = { token: MapToken; pending: boolean; save?: Save; members?: Controller[]; imageActions?: ImageActions }
 
-function healthText(token: MapToken) {
-  if (token.hp == null) return token.maxHp == null ? '' : `生命上限 ${token.maxHp}`
-  return `生命 ${token.hp}${token.maxHp == null ? '' : ' / ' + token.maxHp}`
+export function TokenPortrait({ token }: { token: MapToken }) {
+  const [failed, setFailed] = useState<string>()
+  return token.imageUrl && failed !== token.imageUrl
+    ? <img src={token.imageUrl} className="map-token-art" alt="" draggable={false} onError={() => setFailed(token.imageUrl)} />
+    : Array.from(token.label)[0]
+}
+
+export function checkTokenFile(file: File) {
+  if (file.size === 0 || file.size > 8 * 1024 * 1024) return '棋子 PNG 大小须在 1 字节至 8 MiB 之间'
+  if (file.type ? file.type !== 'image/png' : !/\.png$/i.test(file.name)) return '请选择 PNG 图片'
+  return ''
 }
 
 export function tokenFootprintStyle(token: MapToken, screenCellSize: number): CSSProperties {
@@ -26,27 +36,20 @@ export function tokenFootprintStyle(token: MapToken, screenCellSize: number): CS
 }
 
 export function MapTokenFace({ token }: { token: MapToken }) {
-  const health = healthText(token)
   const glyph = Array.from(token.label)[0]
-  const title = [token.label, token.activeRound && `第 ${token.activeRound} 轮行动中`, health, token.statusText].filter(Boolean).join(' · ')
+  const title = [token.label, token.activeRound && `第 ${token.activeRound} 轮行动中`, token.statusText].filter(Boolean).join(' · ')
   return <>
-    {token.sizeCells != null && <span className="map-token-glyph" aria-hidden="true" title={title}>{glyph}</span>}
-    <span className="map-token-name" data-glyph-only={token.sizeCells != null && glyph === token.label} title={title}>{token.label}</span>
-    <span className="sr-only">{[health, token.statusText, token.activeRound && '行动中'].filter(Boolean).join('，')}</span>
+    {token.sizeCells != null && <span className="map-token-glyph" aria-hidden="true" title={title}><TokenPortrait token={token} /></span>}
+    <span className="map-token-name" data-glyph-only={!token.imageUrl && token.sizeCells != null && glyph === token.label} title={title}>{token.label}</span>
+    <span className="sr-only">{[token.statusText, token.activeRound && '行动中'].filter(Boolean).join('，')}</span>
     {!!token.activeRound && <Flag className="map-token-active" size={13} aria-hidden="true" />}
-    <HealthBar token={token} />
   </>
 }
 
-function HealthBar({ token }: { token: MapToken }) {
-  if (token.hp == null || !token.maxHp) return null
-  const percent = Math.max(0, Math.min(100, token.hp / token.maxHp * 100))
-  return <span className="map-token-hp" data-low={percent <= 25} aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>
-}
-
-export function MapTokenInspector({ tokens, selectedId, onSelect, pending, save, members }: {
+export function MapTokenInspector({ tokens, selectedId, onSelect, pending, save, members, imageActions }: {
   tokens: MapToken[]; selectedId: number | null; onSelect: (id: number) => void; pending: boolean; save?: Save
   members?: Controller[]
+  imageActions?: ImageActions
 }) {
   const ordered = tokens.filter(token => token.initiative != null)
     .sort((a, b) => b.initiative! - a.initiative! || a.id - b.id)
@@ -72,11 +75,12 @@ export function MapTokenInspector({ tokens, selectedId, onSelect, pending, save,
         <button className="map-initiative-row" type="button" aria-pressed={selected?.id === token.id} aria-current={token.id === active?.id ? 'step' : undefined}
           onClick={() => onSelect(token.id)} disabled={pending}>
           <b className="map-initiative-roll" aria-label={`先攻 ${token.initiative}`}>{token.initiative}</b>
-          <span className="map-initiative-identity"><i className="map-token-dot" data-token-color={token.color} aria-hidden="true" /><strong>{token.label}</strong></span>
+          <span className="map-initiative-identity">{token.imageUrl ? <span className="map-token-thumb" data-token-color={token.color} aria-hidden="true"><TokenPortrait token={token} /></span>
+            : <i className="map-token-dot" data-token-color={token.color} aria-hidden="true" />}<strong>{token.label}</strong></span>
           {token.id === active?.id ? <small className="map-turn-now"><Flag size={11} aria-hidden="true" />行动中</small>
             : token.id === next?.id ? <small>下一位</small> : <ChevronRight size={14} aria-hidden="true" />}
         </button>
-        {selected?.id === token.id && <MapTokenDetails token={token} pending={pending} save={save} members={members} />}
+        {selected?.id === token.id && <MapTokenDetails token={token} pending={pending} save={save} members={members} imageActions={imageActions} />}
       </li>)}
     </ol> : <p className="map-encounter-empty">{save ? '为棋子填写先攻，即可加入行动顺序。' : '当前没有棋子加入先攻顺序。'}</p>}
     {unranked.length > 0 && <label className="map-token-choice">未加入先攻
@@ -85,7 +89,7 @@ export function MapTokenInspector({ tokens, selectedId, onSelect, pending, save,
         {unranked.map(token => <option value={token.id} key={token.id}>{token.label}</option>)}
       </select>
     </label>}
-    {selected && selected.initiative == null && <MapTokenDetails token={selected} pending={pending} save={save} members={members} />}
+    {selected && selected.initiative == null && <MapTokenDetails token={selected} pending={pending} save={save} members={members} imageActions={imageActions} />}
   </section>
 }
 
@@ -93,26 +97,36 @@ export function MapTokenDetails(props: DetailProps) {
   return <TokenDetails key={props.token.id} {...props} />
 }
 
-function TokenDetails({ token, pending, save, members }: DetailProps) {
+function TokenDetails({ token, pending, save, members, imageActions }: DetailProps) {
   const [editing, setEditing] = useState(false)
-  const health = healthText(token)
   const controller = members?.find(member => member.id === token.controllerId)
   return <section className="map-token-details" aria-label={`${token.label}的棋子资料`}>
     <header className="map-token-detail-heading">
-      <span className="map-detail-avatar" data-token-color={token.color} aria-hidden="true">{Array.from(token.label)[0]}</span>
+      <span className="map-detail-avatar" data-token-color={token.color} aria-hidden="true"><TokenPortrait token={token} /></span>
       <div><h4>{token.label}</h4><p>{token.sizeCells ?? 1} × {token.sizeCells ?? 1} 格{token.initiative != null && ` · 先攻 ${token.initiative}`}</p></div>
       {save && token.profileVersion != null && <button className="button map-detail-edit" type="button" disabled={pending} aria-expanded={editing}
         onClick={() => setEditing(current => !current)}><Pencil size={13} />{editing ? '收起编辑' : '编辑资料'}</button>}
     </header>
-    {health && <div className="map-token-vitals">
-      <div><Heart size={13} aria-hidden="true" /><span>{token.hp == null ? '生命上限' : '生命'}</span>
-        <strong>{token.hp ?? token.maxHp}{token.hp != null && token.maxHp != null && <small> / {token.maxHp}</small>}</strong></div>
-      <HealthBar token={token} />
-    </div>}
     {token.statusText && <p className="map-detail-status"><Shield size={13} aria-label="状态" /><span>{token.statusText}</span></p>}
     {token.controllerId != null && <p className="map-detail-controller">移动权 · {controller?.name ?? `成员 #${token.controllerId}`}</p>}
     {save && token.profileVersion != null && <div hidden={!editing}>
       <TokenProfile token={token} pending={pending} save={save} members={members} onSaved={() => setEditing(false)} />
+      {imageActions && (imageActions.canUpload || token.imageFileId != null) && <div className="map-token-image-tools">
+        {imageActions.canUpload && <label>{token.imageFileId == null ? '上传棋子 PNG' : '更换棋子 PNG'}
+          <input type="file" accept="image/png,.png" disabled={pending} onChange={event => {
+            const input = event.currentTarget
+            const file = input.files?.[0]
+            if (!file) return
+            const error = checkTokenFile(file)
+            input.setCustomValidity(error)
+            if (error) input.reportValidity()
+            else void imageActions.change(token, file)
+            input.value = ''
+          }} />
+        </label>}
+        {token.imageFileId != null && <button type="button" className="button subtle" disabled={pending}
+          onClick={() => void imageActions.change(token, null)}>清除图片</button>}
+      </div>}
     </div>}
   </section>
 }
@@ -120,7 +134,7 @@ function TokenDetails({ token, pending, save, members }: DetailProps) {
 function profileFields(token: MapToken) {
   return {
     label: token.label, color: token.color, sizeCells: String(token.sizeCells ?? 1), statusText: token.statusText ?? '',
-    hp: String(token.hp ?? ''), maxHp: String(token.maxHp ?? ''), initiative: String(token.initiative ?? ''),
+    initiative: String(token.initiative ?? ''),
     controller: String(token.controllerId ?? ''),
     profileVersion: token.profileVersion,
   }
@@ -138,7 +152,7 @@ function TokenProfile({ token, pending, save, members, onSaved }: DetailProps & 
     const { controller, ...profile } = fields
     const assignment = controller === String(token.controllerId ?? '') ? {} : { controllerId: optionalNumber(controller) }
     if (await save('PUT', `/tokens/${token.id}/profile`, { ...profile, ...assignment, label: fields.label.trim(), sizeCells: Number(fields.sizeCells),
-      hp: optionalNumber(fields.hp), maxHp: optionalNumber(fields.maxHp), initiative: optionalNumber(fields.initiative) })) {
+      initiative: optionalNumber(fields.initiative) })) {
       setDraft(null)
       onSaved()
     }
@@ -152,8 +166,6 @@ function TokenProfile({ token, pending, save, members, onSaved }: DetailProps & 
       <label>占格<select value={fields.sizeCells} onChange={e => change({ sizeCells: e.target.value })}>
         {[1,2,3,4,5,6].map(size => <option key={size} value={size}>{size} × {size}</option>)}
       </select></label>
-      <label>当前生命<input type="number" min={-99999} max={Number(fields.maxHp || 99999)} value={fields.hp} placeholder="未设置" onChange={e => change({ hp: e.target.value })} /></label>
-      <label>生命上限<input type="number" min={1} max={99999} value={fields.maxHp} placeholder="未设置" onChange={e => change({ maxHp: e.target.value })} /></label>
       <label>先攻<input type="number" min={-999} max={999} value={fields.initiative} placeholder="未参战" onChange={e => change({ initiative: e.target.value })} /></label>
       <label>状态<input maxLength={80} value={fields.statusText} placeholder="例如：隐身、倒地" onChange={e => change({ statusText: e.target.value })} /></label>
       {members && token.controllerId !== undefined && <label>棋子移动权<select value={fields.controller} onChange={e => change({ controller: e.target.value })}>

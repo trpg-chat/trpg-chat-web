@@ -6,56 +6,8 @@
   min-width: 0;
   color: #363c32;
 }
-.map-grid-editor label.map-grid-visible {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 8px 10px;
-  border: 1px solid #d9d7c8;
-  border-radius: 8px;
-  background: #f2f1e7;
-  font-size: 13px;
-  font-weight: 650;
-  cursor: pointer;
-}
-.map-grid-swatch {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border: 1px solid #c4c5b1;
-  border-radius: 5px;
-  background-color: #e3e4d5;
-}
-.map-grid-swatch[data-on="true"] {
-  background-image: linear-gradient(to right, #909e89 1px, transparent 1px), linear-gradient(to bottom, #909e89 1px, transparent 1px);
-  background-size: 12px 12px;
-  background-position: var(--grid-shift-x) var(--grid-shift-y);
-}
-.map-grid-visible input[type="checkbox"] {
-  appearance: none;
-  width: 34px;
-  height: 20px;
-  flex: none;
-  border: 1px solid #9f9f90;
-  border-radius: 20px;
-  margin: 0 0 0 auto;
-  padding: 0;
-  background: #d1d0c3;
-  cursor: pointer;
-}
-.map-grid-visible input[type="checkbox"]::before {
-  content: '';
-  display: block;
-  width: 14px;
-  height: 14px;
-  margin: 2px;
-  border-radius: 50%;
-  background: #fffef4;
-  box-shadow: 0 1px 2px #282e273d;
-}
-.map-grid-visible input:checked { background: #365742; border-color: #365742; }
-.map-grid-visible input:checked::before { transform: translateX(14px); }
+.map-grid-editor .map-grid-field select { width: 100%; min-height: 40px; color: #24362a; }
+.map-grid-editor > small { line-height: 1.5; color: #515747; }
 .map-grid-fields, .map-grid-editor .map-grid-field { display: grid; gap: 6px; min-width: 0; }
 .map-grid-fields { gap: 12px; }
 .map-grid-editor .map-grid-field { color: #515747; font-size: 12px; font-weight: 600; }
@@ -97,8 +49,4 @@
 .map-grid-editor button:disabled, .map-grid-editor input:disabled { opacity: .52; cursor: default; }
 @media (pointer: coarse) {
   .map-grid-actions button, .map-grid-editor .map-grid-number input[type="number"] { min-height: 44px; }
-}
-@media (forced-colors: active) {
-  .map-grid-visible input[type="checkbox"] { appearance: auto; }
-  .map-grid-visible input[type="checkbox"]::before { display: none; }
 }

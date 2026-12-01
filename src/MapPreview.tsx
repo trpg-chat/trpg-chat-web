@@ -12,8 +12,12 @@ export function MapPreview({ url, name, layers, canManage }: {
     {layers && image && <>
       <svg className="tabletop-preview-tokens" viewBox={`0 0 ${image.width} ${image.height}`} aria-hidden="true">
         {layers.grid.visible && <MapGridLines grid={layers.grid} />}
-        {layers.tokens.map(token => <circle key={token.id} data-color={token.color}
-          cx={token.x * image.width} cy={token.y * image.height} r={layers.grid.cellSize * (token.sizeCells ?? 1) * 0.35} />)}
+        {layers.tokens.map(token => {
+          const size = layers.grid.cellSize * (token.sizeCells ?? 1)
+          const x = token.x * image.width, y = token.y * image.height
+          return token.imageUrl ? <image key={token.id} href={token.imageUrl} x={x - size / 2} y={y - size / 2} width={size} height={size} />
+            : <circle key={token.id} data-color={token.color} cx={x} cy={y} r={size * .35} />
+        })}
       </svg>
       <AnnotationLayer annotations={layers.annotations ?? []} image={image} scale={240 / image.width} canManage={canManage} />
     </>}

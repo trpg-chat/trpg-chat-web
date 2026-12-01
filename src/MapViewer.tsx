@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronDown, Compass, Flag, Focus, Keyboard, Minus, Plus, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Compass, Flag, Focus, Keyboard, Minus, Plus, Upload, X } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { describeError } from './api'
 import { AnnotationLayer, annotationPointLimit, MapAnnotationActions, MapAnnotationEditor, type AnnotationTool, type MapAnnotation } from './MapAnnotations'
@@ -15,14 +15,15 @@ import './MapViewer.css'
 type Point = { x: number; y: number }
 type Size = { width: number; height: number }
 type View = Point & { zoom: number }
-type Grid = { cellSize: number; offsetX: number; offsetY: number; visible: boolean }
+export type MapGrid = { cellSize: number; offsetX: number; offsetY: number; visible: boolean; enabled?: boolean }
+type Grid = MapGrid
 type EditMap = (method: 'PUT' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: object) => Promise<void>
-type MapTool = AnnotationTool | { type: 'align' } | { type: 'measure' } | { type: 'ping' } | { type: 'place'; label: string; color: TokenColor } | { type: 'move'; tokenId: number }
+type MapTool = AnnotationTool | { type: 'align' } | { type: 'measure' } | { type: 'ping' } | { type: 'place'; label: string; color: TokenColor; image?: File } | { type: 'move'; tokenId: number }
 type Panel = 'grid' | 'tokens' | 'details' | 'annotations' | 'encounter'
 type LayerDrag = { pointerId: number; origin: Point; start: Point } &
   ({ type: 'grid'; grid: Grid } | { type: 'token'; token: Token })
 
-export type MapSceneLayers = { fileId: number; grid: Grid; tokens: Token[]; annotations?: MapAnnotation[] }
+export type MapSceneLayers = { fileId: number; grid: Grid; tokens: Token[]; annotations?: MapAnnotation[]; encounterEnabled?: boolean }
 
 const fitted: View = { x: 0, y: 0, zoom: 1 }
 const minZoom = 0.5
@@ -52,6 +53,7 @@ function wrapOffset(value: number, cellSize: number) {
 }
 
 type SceneAccess = {
+  canUploadImages?: boolean
   userId: number
   canManage: boolean
   members?: { id: number; name: string }[]
@@ -59,8 +61,9 @@ type SceneAccess = {
   sendPing?: (point: Point) => Promise<void>
 }
 
-export function MapViewer({ scene, layers, edit, userId, canManage, members, sendPing, scenePicker, status, notice, trigger, restoreFocus, onClose }: SceneAccess & {
+export function MapViewer({ scene, layers, edit, userId, canManage, members, canUploadImages, sendPing, scenePicker, uploadMap, status, notice, trigger, restoreFocus, onClose }: SceneAccess & {
   scene?: { name: string; url: string }
+  uploadMap?: () => void
   scenePicker?: { files: { id: number; name: string }[]; pending: boolean; change: (id: number) => void }
   layers?: MapSceneLayers | null
   status: string
@@ -72,7 +75,7 @@ export function MapViewer({ scene, layers, edit, userId, canManage, members, sen
   const dialog = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const title = useId()
-  const acting = layers?.tokens.find(token => token.activeRound != null)
+  const acting = layers?.encounterEnabled !== false && layers?.tokens.find(token => token.activeRound != null)
   const canSwitch = scenePicker && scenePicker.files.length > 1
 
   useLayoutEffect(() => {
@@ -101,16 +104,17 @@ export function MapViewer({ scene, layers, edit, userId, canManage, members, sen
       </div>
       {acting && <div className="map-header-turn" aria-live="polite"><Flag size={14} aria-hidden="true" />
         <b>第 {acting.activeRound} 轮</b><span>{acting.label}行动中</span></div>}
+      {uploadMap && <button type="button" className="map-close" aria-label="上传地图底图" title="上传地图底图" onClick={uploadMap}><Upload size={17} /><span>上传底图</span></button>}
       <button ref={closeButton} className="map-close" type="button" aria-label="关闭地图" title="返回房间 (Esc)" onClick={onClose}><X size={18} /><span>返回房间</span></button>
     </header>
     {scene && notice && <p className="map-viewer-notice" role="status">{notice}</p>}
     {scene ? <MapCanvas key={scene.url} name={scene.name} url={scene.url} layers={layers} edit={edit}
-      userId={userId} canManage={canManage} members={members} sendPing={sendPing} />
+      userId={userId} canManage={canManage} members={members} canUploadImages={canUploadImages} sendPing={sendPing} />
       : <p className="map-viewer-status" role="status">{status}</p>}
   </dialog>
 }
 
-function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPing }: SceneAccess & { name: string; url: string; layers?: MapSceneLayers | null }) {
+function MapCanvas({ name, url, layers, edit, userId, canManage, members, canUploadImages, sendPing }: SceneAccess & { name: string; url: string; layers?: MapSceneLayers | null }) {
   const canvas = useRef<HTMLDivElement>(null)
   const pointers = useRef(new Map<number, Point>())
   const tapStart = useRef<Point | null>(null)
@@ -124,8 +128,15 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
   const [view, setView] = useState(fitted)
   const [tool, setTool] = useState<MapTool | null>(null)
   const measure = useMapMeasure()
-  const [panel, setPanel] = useState<Panel | null>(() => window.matchMedia('(min-width: 1080px)').matches && layers?.tokens.some(token => token.activeRound) ? 'encounter' : null)
-  const [snap, setSnap] = useState(false)
+  const [panel, setPanel] = useState<Panel | null>(() => window.matchMedia('(min-width: 1080px)').matches && layers?.encounterEnabled !== false && layers?.tokens.some(token => token.activeRound) ? 'encounter' : null)
+  const snapKey = `trpg:map-snap:${userId}:${url}`
+  const [snap, setSnap] = useState(() => {
+    try { return localStorage.getItem(snapKey) === '1' } catch { return false }
+  })
+  function changeSnap(enabled: boolean) {
+    setSnap(enabled)
+    try { localStorage.setItem(snapKey, enabled ? '1' : '0') } catch { /* Keep the preference for this session. */ }
+  }
   const [gridDraft, setGridDraft] = useState<Grid | null>(null)
   const [gridPreview, setGridPreview] = useState<Grid | null>(null)
   const [tokenPreview, setTokenPreview] = useState<(Point & { id: number }) | null>(null)
@@ -135,8 +146,9 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
   const [error, setError] = useState('')
   const selected = layers?.tokens.find(token => token.id === tokenId)
   const manager = canManage && !!edit
+  const gridEnabled = layers?.grid.enabled ?? layers?.grid.visible ?? false
   const activeTool = tool && toolAvailable(tool) ? tool : null
-  const grid = gridDraft ?? layers?.grid
+  const grid = layers?.grid && gridDraft ? { ...layers.grid, cellSize: gridDraft.cellSize, offsetX: gridDraft.offsetX, offsetY: gridDraft.offsetY } : layers?.grid
   const validGridSize = !!grid && Number.isInteger(grid.cellSize) && grid.cellSize >= 8 && grid.cellSize <= 2000
   const inset = viewport.width > 760 ? 24 : 8
   const fit = image ? Math.max(0, Math.min((viewport.width - inset * 2) / image.width, (viewport.height - inset * 2) / image.height)) : 0
@@ -151,6 +163,7 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
     switch (current.type) {
       case 'measure': return true
       case 'ping': return !!sendPing
+      case 'align': return manager && gridEnabled
       case 'move': return selected?.id === current.tokenId && canMove(selected)
       default: return manager
     }
@@ -184,6 +197,15 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
     if (next) canvas.current?.focus({ preventScroll: true })
   }
 
+  async function changeImage(token: Token, file: File | null) {
+    const path = `/tokens/${token.id}/image?previous=${token.imageFileId ?? 0}`
+    if (!file) return save('DELETE', path)
+    const form = new FormData()
+    form.set('file', file)
+    return save('PUT', path, form)
+  }
+  const imageActions = manager ? { canUpload: !!canUploadImages, change: changeImage } : undefined
+
   function inspect(token: Token) {
     setTokenId(token.id)
     setPanel('details')
@@ -191,7 +213,7 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
   }
 
   function tokenPosition(point: Point, size = 1) {
-    return snap && image && layers ? snapTokenPosition(point, image, layers.grid, size) : point
+    return gridEnabled && snap && image && layers ? snapTokenPosition(point, image, layers.grid, size) : point
   }
 
   function mapPosition(position: Point): Point {
@@ -215,9 +237,15 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
     } else if (activeTool.type === 'measure') {
       measure.addPoint({ x, y })
     } else if (activeTool.type === 'place') {
-      if (await save('POST', '/tokens', { label: activeTool.label, color: activeTool.color, ...tokenPosition({ x, y }) })) {
-        selectTool(null)
+      const token = { label: activeTool.label, color: activeTool.color, ...tokenPosition({ x, y }) }
+      if (!activeTool.image) {
+        if (await save('POST', '/tokens', token)) selectTool(null)
+        return
       }
+      const form = new FormData()
+      form.set('file', activeTool.image)
+      form.set('token', new Blob([JSON.stringify(token)], { type: 'application/json' }))
+      if (await save('POST', '/tokens/png', form)) selectTool(null)
     } else if (await save('PATCH', `/tokens/${activeTool.tokenId}`, tokenPosition({ x, y }, selected?.sizeCells))) {
       selectTool(null)
     }
@@ -225,7 +253,9 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
 
   function saveGrid(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (grid && !layerDrag.current) void save('PUT', '/grid', grid).then(saved => { if (saved) setGridDraft(null) })
+    if (gridEnabled && grid && !layerDrag.current) void save('PUT', '/grid', grid).then(saved => {
+      if (saved) { setGridDraft(null); selectTool(null) }
+    })
   }
 
   useLayoutEffect(() => {
@@ -354,7 +384,7 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
   function endDrag(event: PointerEvent<HTMLDivElement>) {
     const drag = layerDrag.current
     if (drag?.pointerId === event.pointerId) {
-      const allowed = drag.type === 'grid' ? manager : layers?.tokens.some(token => token.id === drag.token.id && canMove(token))
+      const allowed = drag.type === 'grid' ? manager && gridEnabled : layers?.tokens.some(token => token.id === drag.token.id && canMove(token))
       if (event.type !== 'pointerup' || !fit || !allowed) { cancelLayerDrag(); return }
       layerDrag.current = null
       setDragging(false)
@@ -406,7 +436,8 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
   }
 
   const renderedGrid = manager && panel === 'grid' && validGridSize ? gridPreview ?? grid : layers?.grid
-  const visibleGrid = renderedGrid?.visible ? renderedGrid : undefined
+  const visibleGrid = gridEnabled && (renderedGrid?.visible || activeTool?.type === 'align') ? renderedGrid : undefined
+  const measureCell = gridEnabled ? renderedGrid?.cellSize : undefined
   const advanced = layers?.annotations !== undefined
   const busy = !fit || pending || dragging
 
@@ -423,7 +454,7 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
       case 'tokens': return !!layers && (advanced || manager)
       case 'grid': return manager
       case 'annotations': return advanced && manager
-      case 'encounter': return advanced
+      case 'encounter': return advanced && layers?.encounterEnabled !== false
       case 'ping': return !!sendPing
       default: return true
     }
@@ -433,7 +464,7 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
   const railAction: RailAction = activeTool?.type === 'measure' || activeTool?.type === 'ping' ? activeTool.type
     : activePanel === 'details' ? 'tokens' : activePanel ?? 'select'
   const context = activeTool?.type === 'measure' ? 'measure' : activePanel
-  const titles = { measure: '测距与范围', encounter: '遭遇追踪', grid: '网格设置', tokens: '场景棋子', details: '棋子资料', annotations: '地图标绘' }
+  const titles = { measure: '测距与范围', encounter: '遭遇追踪', grid: '场景设置', tokens: '场景棋子', details: '棋子资料', annotations: '地图标绘' }
 
   function choose(action: RailAction) {
     const next = action === railAction && activePanel !== 'details' ? 'select' : action
@@ -493,23 +524,32 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
           onClick={() => choose('select')}><X size={17} /></button>
       </header>
       <div className="map-context-content" key={context}>
-        {context === 'grid' && grid && <MapGridEditor grid={grid} preview={gridPreview} dirty={!!gridDraft} disabled={busy}
+        {context === 'grid' && grid && layers && <><MapGridEditor grid={grid} preview={gridPreview} dirty={!!gridDraft} disabled={busy}
+          onModeChange={async (enabled, visible) => {
+            if (await save('PUT', '/grid', { ...layers.grid, ...(layers.grid.enabled !== undefined && { enabled }), visible })) {
+              setGridPreview(null); selectTool(null)
+            }
+          }}
           aligning={activeTool?.type === 'align'} onChange={setGridDraft}
-          onAlign={enabled => selectTool(enabled ? { type: 'align' } : null)} onSubmit={saveGrid} />}
+          onAlign={enabled => selectTool(enabled ? { type: 'align' } : null)} onSubmit={saveGrid} />
+          {gridEnabled && <TokenSnap value={snap} change={changeSnap} />}
+          {layers.encounterEnabled !== undefined && <label className="map-snap-setting"><Flag size={16} />启用回合追踪
+            <input type="checkbox" checked={layers.encounterEnabled} disabled={busy} onChange={event => void save('PUT', '/encounter', { enabled: event.target.checked })} /></label>}
+        </>}
         {context === 'tokens' && layers && <>
-          <MapTokenCollection tokens={layers.tokens} manager={manager} disabled={busy} userId={userId} onSelect={token => {
+          <MapTokenCollection tokens={layers.tokens} manager={manager} canUploadImages={canUploadImages} disabled={busy} userId={userId} onSelect={token => {
             inspect(token)
             locateToken(token)
-          }} onPlace={(label, color) => selectTool({ type: 'place', label, color })} />
-          {(manager || layers.tokens.some(canMove)) && <TokenSnap value={snap} change={setSnap} />}
+          }} onPlace={(label, color, image) => selectTool({ type: 'place', label, color, image })} />
+          {gridEnabled && (manager || layers.tokens.some(canMove)) && <TokenSnap value={snap} change={changeSnap} />}
         </>}
         {context === 'details' && selected && <>
-          <MapTokenDetails key={selected.id} token={selected} pending={pending || dragging} save={manager ? save : undefined} members={members} />
+          <MapTokenDetails key={selected.id} token={selected} pending={pending || dragging} save={manager ? save : undefined} members={members} imageActions={imageActions} />
           <MapTokenActions key={`actions-${selected.id}`} pending={busy} manager={manager} movable={canMove(selected)}
             onMove={() => selectTool({ type: 'move', tokenId: selected.id })} onLocate={() => locateToken(selected)} onDelete={async () => {
               if (await save('DELETE', `/tokens/${selected.id}`)) { setTokenId(null); setPanel('tokens'); selectTool(null) }
             }} />
-          {canMove(selected) && <TokenSnap value={snap} change={setSnap} />}
+          {gridEnabled && canMove(selected) && <TokenSnap value={snap} change={changeSnap} />}
         </>}
         {context === 'annotations' && layers && (activeTool?.type === 'annotate'
           ? <div className="map-draft-actions"><MapAnnotationActions tool={activeTool} disabled={busy}
@@ -520,10 +560,10 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
               }} /><button type="button" className="button subtle" disabled={busy} onClick={() => selectTool(null)}>取消标绘</button></div>
           : <MapAnnotationEditor annotations={layers.annotations ?? []} disabled={busy} onStart={selectTool}
               onDelete={id => void save('DELETE', `/annotations/${id}`)} />)}
-        {context === 'encounter' && layers && <MapTokenInspector tokens={layers.tokens} members={members} selectedId={selected?.id ?? null}
+        {context === 'encounter' && layers && <MapTokenInspector tokens={layers.tokens} members={members} imageActions={imageActions} selectedId={selected?.id ?? null}
           pending={pending || dragging} save={manager ? save : undefined}
           onSelect={id => { setTokenId(id); const token = layers.tokens.find(item => item.id === id); if (token) locateToken(token) }} />}
-        {context === 'measure' && <MapMeasureControls measure={measure} image={image} cellSize={renderedGrid?.cellSize} onExit={() => choose('select')} />}
+        {context === 'measure' && <MapMeasureControls measure={measure} image={image} cellSize={measureCell} onExit={() => choose('select')} />}
       </div>
     </aside>}
     <div className="map-stage">
@@ -548,7 +588,8 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
         {image && visibleGrid && <svg className="map-layer-lines" viewBox={`0 0 ${image.width} ${image.height}`} aria-hidden="true">
           <MapGridLines grid={visibleGrid} />
         </svg>}
-        {fit > 0 && layers?.tokens.map(token => {
+        {fit > 0 && layers?.tokens.map(sceneToken => {
+          const token = layers.encounterEnabled === false && sceneToken.activeRound != null ? { ...sceneToken, activeRound: null } : sceneToken
           const position = tokenPreview?.id === token.id ? tokenPreview : token
           const style = { ...tokenFootprintStyle(token, (renderedGrid?.cellSize ?? 64) * fit * display.zoom), left: `${position.x * 100}%`, top: `${position.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / display.zoom})` }
           const covered = !manager && layers.annotations?.some(({ kind, points }) => kind === 'fog' && points.length === 2 &&
@@ -562,7 +603,7 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, sendPi
         })}
         {image && layers && <AnnotationLayer annotations={layers.annotations ?? []} draft={activeTool?.type === 'annotate' ? activeTool : null}
           image={image} scale={fit * display.zoom} canManage={manager} />}
-        {activeTool?.type === 'measure' && <MapMeasureLayer measure={measure} image={image} cellSize={renderedGrid?.cellSize} scale={fit * display.zoom} />}
+        {activeTool?.type === 'measure' && <MapMeasureLayer measure={measure} image={image} cellSize={measureCell} scale={fit * display.zoom} />}
         {layers && fit > 0 && <MapPingLayer fileId={layers.fileId} zoom={display.zoom} />}
       </div>}
       {loadFailed ? <div className="map-viewer-status">

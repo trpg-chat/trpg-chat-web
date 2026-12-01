@@ -54,6 +54,16 @@
 [data-token-color="red"], .map-viewer-plane .map-token[data-color="red"] { --token-color: #8f4739; }
 [data-token-color="violet"], .map-viewer-plane .map-token[data-color="violet"] { --token-color: #6f547d; }
 .map-token-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--token-color); }
+.map-token-thumb { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--token-color); }
+.map-token-art { display: block; width: 100%; height: 100%; object-fit: contain; }
+.map-detail-avatar:has(.map-token-art) { border: 0; outline: none; background: transparent; }
+.map-viewer-plane .map-token[data-color]:has(.map-token-art) { border: 0; background: transparent; box-shadow: none; }
+.map-viewer-plane .map-token > .map-token-glyph:has(.map-token-art) {
+  position: absolute; inset: 0; overflow: visible; filter: drop-shadow(0 1px 1px #171e2180);
+}
+.map-token-image-tools { display: grid; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--encounter-line); }
+.map-token-image-tools label { display: grid; gap: 5px; min-width: 0; font-size: 12px; }
+.map-token-image-tools .button { justify-self: start; font-size: 12px; }
 
 .map-token-details {
   gap: 10px; padding: 12px; border: 1px solid var(--encounter-line); border-radius: 9px; background: var(--encounter-paper);
@@ -71,15 +81,6 @@
   color: var(--primary); background: transparent; font-size: 12px;
 }
 .map-token-detail-heading .map-detail-edit:is(:hover,[aria-expanded="true"]) { background: #f3e7d6; }
-.map-token-vitals { display: grid; gap: 5px; }
-.map-token-vitals > div { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #524e43; }
-.map-token-vitals svg { color: #975442; }
-.map-token-vitals strong { margin-left: auto; font-family: var(--number); }
-.map-token-vitals small { color: var(--muted-foreground); font-size: inherit; font-weight: 400; }
-.map-token-hp { display: block; background: #ddd8c7; border-radius: 8px; overflow: hidden; }
-.map-token-vitals .map-token-hp { width: 100%; height: 5px; }
-.map-token-hp > i { display: block; height: 100%; background: #537763; }
-.map-token-hp[data-low="true"] > i { background: #ac5541; }
 .map-detail-status { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: #694b33; font-size: 12px; overflow-wrap: anywhere; }
 .map-detail-status svg { margin-top: 2px; }
 .map-token-profile { min-width: 0; padding-top: 10px; border-top: 1px solid var(--encounter-line); }
@@ -109,12 +110,6 @@
   position: absolute; top: -5px; right: -4px; box-sizing: content-box; padding: 2px; border-radius: 50%;
   border: 1px solid #f3e7c7; color: #302c21; background: #e8bd61;
 }
-.map-token > .map-token-hp {
-  position: absolute; bottom: 12%; width: min(57%, 4rem); height: 3px;
-  border-radius: 2px; background: #2b2d27; box-shadow: 0 0 0 1px #fffa;
-}
-.map-token > .map-token-hp > i { background: #9ee0a0; }
-.map-token > .map-token-hp[data-low="true"] > i { background: #f49974; }
 @container (max-width: 28px) {
   .map-token > .map-token-glyph + .map-token-name { clip-path: inset(50%); }
   .map-token:is(:hover,:focus-visible,[aria-pressed="true"]) > .map-token-glyph + .map-token-name { clip-path: none; max-width: 7em; }

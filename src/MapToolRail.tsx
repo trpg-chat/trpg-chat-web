@@ -1,4 +1,4 @@
-import { Grid2X2, LocateFixed, MapPin, MousePointer2, Ruler, Swords, Users } from 'lucide-react'
+import { SlidersHorizontal, LocateFixed, MapPin, MousePointer2, Ruler, Swords, Users } from 'lucide-react'
 
 export const mapTools = [
   { id: 'select', name: '选择', key: 'V', icon: MousePointer2 },
@@ -7,7 +7,7 @@ export const mapTools = [
   { id: 'encounter', name: '遭遇', key: 'I', icon: Swords },
   { id: 'tokens', name: '棋子', key: 'T', icon: Users },
   { id: 'annotations', name: '标绘', key: 'A', icon: MapPin },
-  { id: 'grid', name: '网格', key: 'G', icon: Grid2X2 },
+  { id: 'grid', name: '设置', key: 'G', icon: SlidersHorizontal },
 ] as const
 export type RailAction = typeof mapTools[number]['id']
 

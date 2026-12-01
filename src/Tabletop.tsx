@@ -11,6 +11,7 @@ import { FlyingBarrage } from './FlyingBarrage'
 import { NewGridMap } from './NewGridMap'
 import type { MapSceneLayers } from './MapViewer'
 import { MapPreview } from './MapPreview'
+import { MapGridModeField } from './MapGridModeField'
 import { publishMapPing, type MapPing } from './MapPings'
 
 const MapViewer = lazy(() => import('./MapViewer').then(module => ({ default: module.MapViewer })))
@@ -45,6 +46,8 @@ interface TabletopData {
   mapFileId: number | null
   mapScene?: MapSceneLayers | null
   supportsGridCreation?: boolean
+  supportsGridUploadModes?: boolean
+  supportsTokenImages?: boolean
   files: TabletopFile[]
   barrage: Barrage[]
 }
@@ -153,6 +156,9 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
     try {
       const data = await api<TabletopData>(path, 'GET', undefined, controller.signal)
       if (controller.signal.aborted) return
+      for (const token of data.mapScene?.tokens ?? []) {
+        if (token.imageFileId != null) token.imageUrl = apiUrl(`${path}/files/${token.imageFileId}`)
+      }
       setState(data)
       setError('')
     } catch (cause) {
@@ -377,10 +383,12 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
       }}><p>{publicRoom ? `移除「${removePlayer.name}」？此玩家将失去本团的房间访问权限。` : `移除「${removePlayer.name}」的本团玩家身份？`}</p></ActionForm></Modal>}
       {mapTrigger && <Suspense fallback={<p role="status">正在打开地图…</p>}><MapViewer trigger={mapTrigger} restoreFocus={restoreMapFocus}
         userId={user.id} canManage={canManage} members={campaign?.campaign?.roster ?? publicRoom?.roster}
+        canUploadImages={canUpload && state?.supportsTokenImages === true}
         sendPing={mapFile && Array.isArray(state?.mapScene?.annotations) && canPing ? async point => {
           const ping = await api<MapPing>(`${path}/maps/${mapFile.id}/pings`, 'POST', point, lifetime.current?.signal)
           publishMapPing(ping)
         } : undefined}
+        uploadMap={canManage && canUpload && tools.includes('MAP') ? () => setUpload('map') : undefined}
         onClose={() => setMapTrigger(null)}
         scene={tools.includes('MAP') && mapFile ? { name: mapFile.name, url: filePath(mapFile) } : undefined}
         layers={state?.mapScene?.fileId === mapFile?.id ? state?.mapScene : undefined}
@@ -405,7 +413,10 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
           if (file.size > maxFileSize) throw new Error('文件大小不能超过 8 MiB。')
           const signal = lifetime.current?.signal
           if (upload === 'map' && state?.mapScene !== undefined) {
-            await api(`${path}/maps`, 'POST', form, signal)
+            const result = await api<{ gridMode?: string }>(`${path}/maps`, 'POST', form, signal)
+            const requestedMode = form.get('gridMode')
+            setActionError(requestedMode && requestedMode !== 'off' && result?.gridMode !== requestedMode
+              ? '底图已上传，请在场景设置中确认网格模式。' : '')
           } else {
             const saved = await api<TabletopFile>(`${path}/files`, 'POST', form, signal)
             if (upload === 'map') {
@@ -422,6 +433,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
           <Field label={upload === 'map' ? 'PNG 或 JPEG 地图（最多 8 MiB）' : '文件（最多 8 MiB）'}>
             <input name="file" type="file" accept={upload === 'map' ? 'image/png,image/jpeg' : undefined} required />
           </Field>
+          {upload === 'map' && state?.supportsGridUploadModes && <MapGridModeField />}
         </ActionForm>
       </Modal>}
       {removeFile && mayRemoveFile(removeFile) && <Modal title="删除文件" onClose={() => setRemoveFile(null)}>
