@@ -1,5 +1,5 @@
 import { BookOpen, ChevronDown, ClipboardList, Download, FileText, FolderOpen, Map, Maximize2, MessagesSquare, PanelRight, Send, Settings2, Trash2, Upload, Users } from 'lucide-react'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { api, ApiError, apiUrl, describeError, formatTime, hasPermission, type Channel, type Member, type User } from './api'
 import { ActionForm, Avatar, ErrorText, Field, Modal } from './ui'
 import './Tabletop.css'
@@ -8,8 +8,12 @@ import { CampaignRoster, type RosterPerson } from './CampaignRoomInfo'
 import { PublicCampaignRoomPanel } from './PublicCampaignRoom'
 import type { PublicCampaignDetail } from './PublicCampaigns'
 import { FlyingBarrage } from './FlyingBarrage'
-import { MapViewer, type MapSceneLayers } from './MapViewer'
+import { NewGridMap } from './NewGridMap'
+import type { MapSceneLayers } from './MapViewer'
+import { MapPreview } from './MapPreview'
+import { publishMapPing, type MapPing } from './MapPings'
 
+const MapViewer = lazy(() => import('./MapViewer').then(module => ({ default: module.MapViewer })))
 const panelLabels = { CHAT: '主聊天', INFO: '跑团信息', APPLICATIONS: '入团申请', CAMPAIGN: '团务', FILES: '资料', ANNOUNCEMENTS: '公告' }
 const panelIcons = { CHAT: MessagesSquare, INFO: BookOpen, APPLICATIONS: ClipboardList, CAMPAIGN: Settings2, FILES: FolderOpen, ANNOUNCEMENTS: FileText }
 const railLabels = { MAP: '地图', MEMBERS: '人员', BARRAGE: '弹幕' }
@@ -40,6 +44,7 @@ interface TabletopData {
   panels: Panel[]
   mapFileId: number | null
   mapScene?: MapSceneLayers | null
+  supportsGridCreation?: boolean
   files: TabletopFile[]
   barrage: Barrage[]
 }
@@ -109,6 +114,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const prefix = useId()
   const mapFile = state?.files.find(file => file.id === state.mapFileId && imageFile(file))
   const canManage = hasPermission(channel, 'MANAGE_PANELS', legacyManager)
+  const canPing = canManage || hasPermission(channel, 'SEND_MESSAGES', true) || state?.mapScene?.tokens.some(token => token.controllerId === user.id)
   const canUpload = hasPermission(channel, 'UPLOAD_FILES', legacyManager)
   const canPost = hasPermission(channel, 'SEND_BARRAGE', true)
   const canModerate = hasPermission(channel, 'MANAGE_BARRAGE', legacyManager)
@@ -232,7 +238,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
         <button type="button" className="icon-button" aria-haspopup="dialog" aria-label="放大地图" title="放大地图" onClick={event => setMapTrigger(event.currentTarget)}><Maximize2 size={16} /></button>
       </div>}
       {mapFile ? <button type="button" className="tabletop-map" aria-haspopup="dialog" aria-label={`放大地图 ${mapFile.name}`} onClick={event => setMapTrigger(event.currentTarget)}>
-        <img src={filePath(mapFile)} alt={mapFile.name} />
+        <MapPreview key={mapFile.id} url={filePath(mapFile)} name={mapFile.name} layers={state.mapScene} canManage={canManage} />
       </button> : <p className="muted">当前未设置地图。</p>}
       {canManage && <div className="tabletop-map-controls">
         <Field label="当前地图">
@@ -244,7 +250,15 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
             {state.files.filter(imageFile).map(file => <option key={file.id} value={file.id}>{file.name}</option>)}
           </select>
         </Field>
-        {canUpload && <button type="button" className="button subtle" onClick={() => setUpload('map')}><Upload size={16} /> 上传地图</button>}
+        {canUpload && <div className="tabletop-map-actions">
+          <button type="button" className="button subtle" onClick={() => setUpload('map')}><Upload size={16} /> 上传地图</button>
+          {state.supportsGridCreation && <NewGridMap disabled={pending} create={async file => {
+            const form = new FormData()
+            form.set('file', file)
+            await api(`${path}/maps/grid`, 'POST', form, lifetime.current?.signal)
+            await reload()
+          }} />}
+        </div>}
       </div>}
     </>
     if (panel === 'BARRAGE') return <>
@@ -361,17 +375,29 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
         await api(`/channels/${channel.id}/campaign/players/${removePlayer.id}`, 'PUT', { action: 'REMOVE' })
         refreshCampaign(); refreshServer()
       }}><p>{publicRoom ? `移除「${removePlayer.name}」？此玩家将失去本团的房间访问权限。` : `移除「${removePlayer.name}」的本团玩家身份？`}</p></ActionForm></Modal>}
-      {mapTrigger && <MapViewer trigger={mapTrigger} restoreFocus={restoreMapFocus}
+      {mapTrigger && <Suspense fallback={<p role="status">正在打开地图…</p>}><MapViewer trigger={mapTrigger} restoreFocus={restoreMapFocus}
+        userId={user.id} canManage={canManage} members={campaign?.campaign?.roster ?? publicRoom?.roster}
+        sendPing={mapFile && Array.isArray(state?.mapScene?.annotations) && canPing ? async point => {
+          const ping = await api<MapPing>(`${path}/maps/${mapFile.id}/pings`, 'POST', point, lifetime.current?.signal)
+          publishMapPing(ping)
+        } : undefined}
         onClose={() => setMapTrigger(null)}
         scene={tools.includes('MAP') && mapFile ? { name: mapFile.name, url: filePath(mapFile) } : undefined}
         layers={state?.mapScene?.fileId === mapFile?.id ? state?.mapScene : undefined}
-        edit={canManage && mapFile && state?.mapScene?.fileId === mapFile.id ? async (method, endpoint, body) => {
+        scenePicker={canManage && mapFile && state?.mapScene ? { files: state.files.filter(imageFile), pending,
+          change: id => { void act('PATCH', path, { mapFileId: id }) } } : undefined}
+        edit={mapFile && state?.mapScene?.fileId === mapFile.id ? async (method, endpoint, body) => {
           const signal = lifetime.current?.signal
-          await api(`${path}/maps/${mapFile.id}${endpoint}`, method, body, signal)
+          try {
+            await api(`${path}/maps/${mapFile.id}${endpoint}`, method, body, signal)
+          } catch (cause) {
+            if (cause instanceof ApiError && [403, 404, 409].includes(cause.status)) await reload()
+            throw cause
+          }
           await reload()
         } : undefined}
-        notice={error && state ? '暂时无法刷新频道地图，正在显示上次加载的场景。' : ''}
-        status={!state ? '当前无法访问频道地图。' : !tools.includes('MAP') ? '本频道未启用地图。' : '当前未设置地图。'} />}
+        notice={actionError || (error && state ? '暂时无法刷新频道地图，正在显示上次加载的场景。' : '')}
+        status={!state ? '当前无法访问频道地图。' : !tools.includes('MAP') ? '本频道未启用地图。' : '当前未设置地图。'} /></Suspense>}
       {upload && canUpload && (upload !== 'map' || canManage) && <Modal title={upload === 'map' ? '上传地图' : '上传文件'} onClose={() => setUpload(null)}>
         <ActionForm onDone={() => setUpload(null)} submitLabel="上传" onSubmit={async form => {
           const file = form.get('file')

@@ -1,0 +1,26 @@
+.map-annotations {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.map-annotation { --ink: #67e8f9; }
+.map-annotation-pin { --ink: #fbbf24; }
+.map-annotation-fog { --ink: #cbd5e1; }
+.map-annotation circle { fill: var(--ink); stroke: #172033; stroke-width: 1.5px; }
+.map-annotation polyline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #172033);
+}
+.map-annotation text { fill: white; stroke: #172033; paint-order: stroke; stroke-linejoin: round; font-weight: 700; }
+.map-fog-managed { fill: #0f172a; fill-opacity: .6; stroke: #cbd5e1; stroke-width: 1px; stroke-dasharray: 6 4; }
+.map-fog-covered { fill: #161e2a; }
+.map-annotation[data-preview="true"] { --ink: white; }
+.map-annotation[data-preview="true"] :is(rect, polyline) { stroke: white; stroke-width: 3px; stroke-dasharray: 5 5; }
