@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { LoadingStatus } from './ui'
 import './styles.css'
 
 const Guide = lazy(() => import('./Guide'))
@@ -14,11 +15,11 @@ if (isGuide) document.title = '使用说明 · TRPG Chat'
 
 const root = createRoot(document.getElementById('root')!)
 if (wikiRoute) {
-  root.render(<Suspense fallback={<main className="boot-screen" role="status">正在加载规则 Wiki…</main>}>
+  root.render(<Suspense fallback={<main className="boot-screen"><LoadingStatus>正在加载规则 Wiki…</LoadingStatus></main>}>
     <Wiki handbook={wikiRoute[1]} />
   </Suspense>)
 } else if (isGuide) {
-  root.render(<Suspense fallback={<main className="boot-screen" role="status">正在加载使用说明…</main>}>
+  root.render(<Suspense fallback={<main className="boot-screen"><LoadingStatus>正在加载使用说明…</LoadingStatus></main>}>
     <Guide />
   </Suspense>)
 } else {

@@ -76,6 +76,8 @@ export function Auth({ reset, invite, loginNotice, onAuthenticated, onClearReset
           {visibleNotice && <p className="notice" role="status">{visibleNotice}</p>}
           <ActionForm key={mode} onSubmit={submit} onDone={() => {}} submitLabel={({
             login: '登录', register: '创建账号', forgot: '发送重置链接', reset: '更新密码',
+          })[mode]} pendingLabel={({
+            login: '正在登录…', register: '正在创建账号…', forgot: '正在发送重置链接…', reset: '正在更新密码…',
           })[mode]}>
             {mode === 'register' && <Field label="昵称"><input name="name" autoComplete="nickname" required maxLength={40} placeholder="冒险伙伴" /></Field>}
             {mode === 'login' && (

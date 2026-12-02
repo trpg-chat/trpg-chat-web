@@ -29,6 +29,10 @@ export function ErrorText({ error }: { error: string }) {
   return error ? <p className="form-error" role="alert">{error}</p> : null
 }
 
+export function LoadingStatus({ children }: { children: ReactNode }) {
+  return <span className="loading-status" role="status"><span className="loading-spinner" aria-hidden="true" />{children}</span>
+}
+
 export function Modal({
   title, onClose, children, className = '', closeDisabled = false,
 }: {
@@ -60,7 +64,7 @@ export function Modal({
 
 export function ActionForm({
   children, onSubmit, onDone, submitLabel = '保存', danger = false, initialError = '', submitDisabled = false,
-  actionsClassName,
+  actionsClassName, pendingLabel,
 }: {
   children: ReactNode
   onSubmit: (form: FormData) => Promise<void>
@@ -70,6 +74,7 @@ export function ActionForm({
   initialError?: string
   submitDisabled?: boolean
   actionsClassName?: string
+  pendingLabel?: string
 }) {
   const [error, setError] = useState(initialError)
   const [pending, setPending] = useState(false)
@@ -92,8 +97,10 @@ export function ActionForm({
 
   const actions = <>
     <ErrorText error={error} />
+    {pendingLabel && <span className="form-pending-status" role="status">{pending ? pendingLabel : ''}</span>}
     <button className={`button ${danger ? 'danger' : 'primary'}`} disabled={pending || submitDisabled}>
-      {pending ? '处理中…' : submitLabel}
+      {pending && pendingLabel && <span className="loading-spinner" aria-hidden="true" />}
+      {pending ? pendingLabel ?? '处理中…' : submitLabel}
     </button>
   </>
 

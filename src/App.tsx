@@ -6,7 +6,7 @@ import { Chat } from './Chat'
 import { ManageDialog, type Dialog } from './Manage'
 import { PersonalCharacters } from './PersonalCharacters'
 import { SharedCocCharacter, sharedCharacterFromUrl } from './SharedCocCharacter'
-import { Avatar, ErrorText, Logo } from './ui'
+import { Avatar, ErrorText, LoadingStatus, Logo } from './ui'
 import { Announcements } from './Announcements'
 import { NotificationInbox } from './NotificationInbox'
 import { useUnread } from './useUnread'
@@ -90,7 +90,7 @@ export function App() {
     return () => window.removeEventListener('auth-expired', expire)
   }, [loadUser])
 
-  if (loading) return <main className="boot-screen"><Logo /><p>正在连接营火…</p></main>
+  if (loading) return <main className="boot-screen"><Logo /><LoadingStatus>正在验证登录状态…</LoadingStatus></main>
   if (error) return <main className="boot-screen"><Logo /><ErrorText error={error} /><button className="button primary" onClick={loadUser}>重新连接</button></main>
   if (reset || !user) return <Auth reset={reset} invite={invite} loginNotice={loginNotice} onAuthenticated={authenticated}
     onClearReset={() => { setReset(null); removeParam('reset'); setUser(null) }} />
@@ -786,7 +786,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
         {details && !standalone && <CampaignInvitations key={details.id} serverId={details.id} refresh={fetchServer} openChannel={selectChannel} revision={serverRevision} />}
         {showingBoard ? <PublicCampaignBoard campaignId={publicCampaignId} onSelectCampaign={setPublicCampaignId}
           onEnterCampaign={enterPublicCampaign} onOpenCharacters={user.personalCharacters ? openCharacterPage : undefined} />
-          : serverLoading ? <p className="muted status-text">正在读取服务器…</p>
+          : serverLoading ? <p className="muted status-text"><LoadingStatus>正在读取服务器…</LoadingStatus></p>
           : isTabletop && channel && details ? (
             standalone && publicRoom?.id !== standalone ? publicRoomError
               ? <div className="workspace-error"><ErrorText error={publicRoomError} /><button className="button subtle" onClick={refreshSelectedServer}>重试</button></div>

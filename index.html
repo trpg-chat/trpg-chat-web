@@ -25,9 +25,43 @@
     <meta name="twitter:description" content="营火是面向桌上角色扮演（TRPG）团体的在线跑团聊天室。创建或加入服务器，和团友聊天、掷骰、管理团务并保存跑团记录。" />
     <meta name="twitter:image" content="https://trpg-chat.guyuemochen.tech/share-card.png" />
     <meta name="twitter:image:alt" content="砖红色火焰标志与「营火 · TRPG Chat」字样" />
+    <style>
+      html { font-family: system-ui, sans-serif; }
+      body { margin: 0; }
+      .boot-screen {
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        gap: 16px;
+        min-height: 100dvh;
+        background: var(--background, #FFF9EE);
+        color: var(--muted-foreground, #655A4F);
+        font-size: 14px;
+      }
+      .boot-screen > p { margin: 0; }
+      .loading-status { display: inline-flex; align-items: center; gap: 8px; }
+      .loading-spinner {
+        width: 1.15em;
+        height: 1.15em;
+        box-sizing: border-box;
+        flex: none;
+        border: 2px solid currentColor;
+        border-inline-end-color: transparent;
+        border-radius: 50%;
+        animation: loading-spin .8s linear infinite;
+      }
+      @keyframes loading-spin { to { transform: rotate(1turn); } }
+      @media (prefers-reduced-motion: reduce) {
+        .loading-spinner { animation: none; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="boot-screen">
+        <p class="loading-status" role="status"><span class="loading-spinner" aria-hidden="true"></span>正在加载营火…</p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
