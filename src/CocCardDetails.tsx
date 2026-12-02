@@ -249,10 +249,10 @@ function RecordEditor({ kind, value, onChange, drawerDraft }: {
     <div className="personal-card-actions">
       <button type="button" onClick={() => save([...records, { id: crypto.randomUUID(), name: '' }])}>{addLabel}</button>
       {libraryKind && <button ref={pickerButton} type="button" className="button subtle" aria-haspopup="dialog" onClick={() => { setError(''); setPicking(true) }}>
-        {kind === 'spell' ? '从法术库加入法术' : `从资料库加入${cocLibraryKinds[libraryKind].name}`}
+        { `从扩展包选用${cocLibraryKinds[libraryKind].name}` }
       </button>}
     </div>
-    {libraryKind && picking && createPortal(<Suspense fallback={<p role="status">正在打开个人资料库…</p>}>
+    {libraryKind && picking && createPortal(<Suspense fallback={<p role="status">正在打开扩展包…</p>}>
       <CocLibraryPicker kind={libraryKind} onAdd={addFromLibrary} onClose={closePicker} />
     </Suspense>, document.body)}
   </div>

@@ -10,6 +10,7 @@ import { draftSystemFromUrl, draftSystems, readCharacterDraft, setCharacterDraft
 import { CocCardEditor } from './CocCardEditor'
 import { CocTutorialButton } from './CocCharacterTutorial'
 import { CocCharacterReader } from './SharedCocCharacter'
+import { cocPackLinkToken } from './cocResourceGroups'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
 import './PersonalCharacters.css'
 
@@ -46,6 +47,7 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
 }) {
   const [cards, setCards] = useState<PersonalCard[] | null>(null)
   const [view, setView] = useState<View>(() => {
+    if (cocPackLinkToken()) return { kind: 'coc-library' }
     const system = initialCharacterId === null ? draftSystemFromUrl() : undefined
     return system ? { kind: 'builtin', system, initialDraft: readCharacterDraft(userId, system) } : { kind: 'library' }
   })
@@ -196,7 +198,7 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
           </ul>}
           <div className="card-shelf-tools">
             <button type="button" className="button subtle" onClick={() => { setNotice(''); setView({ kind: 'coc-library' }) }}>
-              <BookOpenText size={16} aria-hidden="true" />CoC 个人资料库
+              <BookOpenText size={16} aria-hidden="true" />CoC 扩展包
             </button>
             <CocTutorialButton />
           </div>
@@ -210,7 +212,7 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
               onEdit={editFromTransfer} onClose={closeTransfer} onLibrary={returnToLibrary} />
           : <CharacterCardExport card={transfer.card} onClose={closeTransfer} onEdit={editFromTransfer} />}
       </Suspense>}
-      {view.kind === 'coc-library' && <Suspense fallback={<p role="status" className="muted">正在打开个人资料库…</p>}>
+      {view.kind === 'coc-library' && <Suspense fallback={<p role="status" className="muted">正在打开扩展包…</p>}>
         <CocLibraryPanel />
       </Suspense>}
       {view.kind === 'choose' && <section className="personal-card-library" aria-label="创建角色卡">

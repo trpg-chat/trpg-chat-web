@@ -1,5 +1,8 @@
 .coc-library-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
 .coc-library-entries { display: grid; gap: 8px; }
+.coc-expansion-pack > summary { cursor: pointer; overflow-wrap: anywhere; }
+.coc-expansion-pack > .personal-card-actions { margin-top: 12px; }
+.coc-pack-entries { display: grid; gap: 6px; padding-inline-start: 22px; overflow-wrap: anywhere; }
 .coc-library-entry summary { font-weight: 650; cursor: pointer; overflow-wrap: anywhere; }
 .coc-library-entry-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px 16px; margin: 0; }
 .coc-library-long-field { grid-column: 1 / -1; }

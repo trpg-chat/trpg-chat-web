@@ -1,17 +1,19 @@
 import { cocBuiltInSpells } from './cocBuiltInSpells'
-import { cocLibraryKinds, cocRecordDefinitions, type CocLibraryEntry } from './cocCardRecords'
+import { cocLibraryKinds, cocRecordDefinitions, type CocLibraryEntry, type CocLibraryKind } from './cocCardRecords'
 
 export const cocGroupsPath = '/coc-library/groups'
 export const cocTransferPath = '/coc-library/transfer'
-export type ResourceKind = 'SPELL' | 'WEAPON'
+export const cocPacksPath = '/coc-library/packs'
+export type ResourceKind = CocLibraryKind
 export type ResourceRow = { kind: ResourceKind; data: CocLibraryEntry['data'] }
 export type ResourceEntry = CocLibraryEntry & ResourceRow
 export type ResourceGroup = { id: number; revision: number; name: string; description: string; entryIds: number[] }
 export type ResourceBundle = { name?: string | null; description?: string; entries: ResourceRow[] }
-
-export function isCocResource(entry: CocLibraryEntry): entry is ResourceEntry {
-  return entry.kind === 'SPELL' || entry.kind === 'WEAPON'
+export type ExpansionPack = Omit<ResourceGroup, 'entryIds'> & {
+  owner: string; own: boolean; publicPack: boolean; shared: boolean; entries: CocLibraryEntry[]
 }
+
+export const cocPackLinkToken = () => new URLSearchParams(window.location.hash.slice(1)).get('coc-pack')
 
 export function resourceRow(entry: ResourceEntry): ResourceRow {
   return {
@@ -32,7 +34,7 @@ export function resourceEntries(group: ResourceGroup, entries: ResourceEntry[]):
 export const cocResourceName = (text: string) => text.normalize('NFKC').trim().toLowerCase()
 
 export const cocStarterResources: ResourceEntry[] = [
-  ...cocBuiltInSpells.filter(isCocResource),
+  ...cocBuiltInSpells,
   { id: -101, revision: 1, kind: 'WEAPON', data: { name: '练习短棍', type: '近战', skill: '格斗（斗殴）', range: '接触', notes: '营火原创武器录入示例，伤害等数值由守秘人裁定。' } },
   { id: -102, revision: 1, kind: 'WEAPON', data: { name: '便携弹弓', type: '远程', notes: '营火原创武器录入示例，使用技能、射程和伤害由守秘人裁定。' } },
 ]

@@ -3,7 +3,7 @@ import { api, describeError } from './api'
 import type { PersonalCard } from './PersonalCharacters'
 import { cocLibraryKinds, cocRecordDefinitions, cocRecordField, readCocRecords, type CocLibraryEntry } from './cocCardRecords'
 import {
-  cocGroupsPath, cocResourceName, cocStarterBundle, cocStarterResources, isCocResource, resourceEntries, resourceRow,
+  cocGroupsPath, cocResourceName, cocStarterBundle, cocStarterResources, resourceEntries, resourceRow,
   type ResourceBundle, type ResourceGroup, type ResourceRow,
 } from './cocResourceGroups'
 import { ActionForm, ErrorText, Field, Modal } from './ui'
@@ -91,7 +91,7 @@ export function CampaignCocSpells({ channelId }: { channelId: number }) {
       {inbox?.shares.length === 0 && <p className="muted">暂无可查看的资料分享。</p>}
       {inbox?.shares.map(share => {
         const bundle: ResourceBundle = share.bundle ? JSON.parse(share.bundle) : single({ kind: 'SPELL', data: JSON.parse(share.spell) })
-        const tag = bundle.name ? `资料组 · ${bundle.entries.length} 条` : cocLibraryKinds[bundle.entries[0].kind].name
+        const tag = bundle.name ? `扩展包 · ${bundle.entries.length} 条` : cocLibraryKinds[bundle.entries[0].kind].name
         return <details className="personal-card-panel" key={share.id}>
           <summary>{bundleTitle(bundle)} · {tag} · {share.senderName ?? '已注销账号'} · {share.toAllPlayers ? '全体玩家' : '指定玩家'}</summary>
           <BundleDetails bundle={bundle} />
@@ -129,10 +129,10 @@ function ShareResourceDialog({ players, onClose, onSend }: {
       api<ResourceGroup[]>(cocGroupsPath, 'GET', undefined, signal),
     ]).then(([cards, library, groups]) => {
       if (signal.aborted) return
-      const personalEntries = library.status === 'fulfilled' ? library.value.filter(isCocResource) : []
+      const personalEntries = library.status === 'fulfilled' ? library.value : []
       const personal = personalEntries.map(item => ({ key: `library-${item.id}`, source: '个人资料库', bundle: single(resourceRow(item)) }))
       const fromCards = cards.status === 'fulfilled' ? cards.value.filter(card => card.system === 'COC7').flatMap(card =>
-        (['SPELL', 'WEAPON'] as const).flatMap(kind => (readCocRecords(card.data[cocRecordField(cocLibraryKinds[kind].record)]) ?? [])
+        (['SPELL', 'WEAPON', 'ITEM'] as const).flatMap(kind => (readCocRecords(card.data[cocRecordField(cocLibraryKinds[kind].record)]) ?? [])
           .filter(item => item.name?.trim()).map(data => ({
             key: `card-${card.id}-${kind}-${data.id}`, source: card.name,
             bundle: single(resourceRow({ id: 0, revision: 0, kind, data: { ...data, name: data.name } })),
@@ -163,11 +163,11 @@ function ShareResourceDialog({ players, onClose, onSend }: {
       <ErrorText error={loadError} />
       <div className="personal-card-actions" role="group" aria-label="分享方式">
         <button type="button" aria-pressed={!groupMode} onClick={() => { setGroupMode(false); setSelected('') }}>单条资料</button>
-        <button type="button" aria-pressed={groupMode} onClick={() => { setGroupMode(true); setSelected('') }}>整个资料组</button>
+        <button type="button" aria-pressed={groupMode} onClick={() => { setGroupMode(true); setSelected('') }}>整个扩展包</button>
       </div>
       <Field label="搜索资料名称"><input type="search" value={query} onChange={event => setQuery(event.target.value)} /></Field>
-      <Field label={groupMode ? '资料组' : '法术或武器'}><select value={bundle ? selected : ''} onChange={event => setSelected(event.target.value)}>
-        <option value="">选择{groupMode ? '资料组' : '资料'}</option>
+      <Field label={groupMode ? '扩展包' : '物品、武器或法术'}><select value={bundle ? selected : ''} onChange={event => setSelected(event.target.value)}>
+        <option value="">选择{groupMode ? '扩展包' : '资料'}</option>
         {visible.map(item => <option key={item.key} value={item.key}>
           {bundleTitle(item.bundle)} · {item.bundle.name ? `${item.bundle.entries.length} 条` : cocLibraryKinds[item.bundle.entries[0].kind].name} · {item.source}
         </option>)}

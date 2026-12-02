@@ -7,14 +7,14 @@ const packageFormat = 'trpg-chat-coc-resources'
 const maxFileSize = 3 * 1024 * 1024
 const decisions = {
   NEW: '新增', REUSE: '内容完全相同，复用已有资料', CONFLICT_SKIPPED: '同名冲突，跳过',
-  CONFLICT_COPIED: '同名冲突，另存为独立资料', INCOMPLETE_SKIPPED: '部分条目有冲突，整组跳过',
+  CONFLICT_COPIED: '同名冲突，另存为独立资料', INCOMPLETE_SKIPPED: '部分条目有冲突，跳过此扩展包',
 } as const
 type Decision = { name: string; kind: ResourceKind | 'GROUP'; status: keyof typeof decisions }
 type Preview = { entries: Decision[]; groups: Decision[] }
-const category = { SPELL: '法术', WEAPON: '武器', GROUP: '资料组' }
+const category = { SPELL: '法术', WEAPON: '武器', ITEM: '物品', GROUP: '扩展包' }
 const countNew = (rows: Decision[]) => rows.filter(row => row.status === 'NEW' || row.status === 'CONFLICT_COPIED').length
 
-export function exportResourcePackage(resources: ResourceEntry[], groups: ResourceGroup[], name = 'CoC 法术与武器') {
+export function exportResourcePackage(resources: ResourceEntry[], groups: ResourceGroup[], name = 'CoC 扩展包') {
   if (resources.length > 300 || groups.length > 100) throw new Error('每包最多导出 300 条资料和 100 个组，可按组分别导出。')
   const available = new Set(resources.map(entry => entry.id))
   const content = {
@@ -65,7 +65,7 @@ export function CocLibraryTransfer({ onClose, onImported }: { onClose: () => voi
       let parsed: { format?: string } | null
       try { parsed = JSON.parse(await file.text()) }
       catch { throw new Error('无法读取 JSON，请选择导出的 CoC 资料包。') }
-      if (parsed?.format !== packageFormat) throw new Error('请选择营火导出的 CoC 法术与武器资料包。')
+      if (parsed?.format !== packageFormat) throw new Error('请选择营火导出的 CoC 扩展包。')
       if (selection.current === version) setContent(parsed)
     } catch (cause) {
       if (selection.current === version) setFileError(describeError(cause))
