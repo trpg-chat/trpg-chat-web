@@ -15,7 +15,9 @@ const tiers = [
 export function financeFields(values: SheetValues) {
   const credit = Number(values.credit_rating || 0)
   const tier = Number.isInteger(credit) && credit >= 0 ? tiers.find(item => credit <= item.max) : undefined
-  const amounts = /192\d/.test(values.era ?? '') ? tier?.classic : /现代|modern/i.test(values.era ?? '') ? tier?.modern : undefined
+  const era = values.era?.normalize('NFKC').trim() ?? ''
+  const amounts = /192\d|二十年代|^(?:古典|经典|經典|classic)$/i.test(era) ? tier?.classic
+    : /现代|現代|当代|當代|\b(?:modern|contemporary)\b/i.test(era) ? tier?.modern : undefined
   const cardCurrency = values.currency?.trim() || '美元'
   const isDollar = /^(?:美元|美金|usd|us\$|\$)$/i.test(cardCurrency)
   const rate = Number(values.exchange_rate)
@@ -33,6 +35,9 @@ export function financeFields(values: SheetValues) {
   return {
     living: tier?.living,
     referenceCash: amounts && format(amounts[0] * multiplier * scale),
+    referenceCashHint: !era ? '请在基础信息填写时代，例如 1920 年代或现代。'
+      : !tier ? '请检查信用评级是否为 0 至 99 的整数。'
+      : !amounts ? '当前时代暂无参考现金表，可手动填写起始现金。' : undefined,
     referenceAssets: assets !== undefined ? format(assets, credit === 99) : undefined,
     referenceSpending: amounts && format(amounts[2] * scale),
     totalAssets: `${money.format(total)} ${cardCurrency}`,

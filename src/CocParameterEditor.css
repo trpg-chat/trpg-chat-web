@@ -1,0 +1,5 @@
+.coc-parameter-field, .coc-parameter-options, .coc-parameter-row { display: grid; min-width: 0; gap: 8px; }
+.coc-parameter-field button { text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.coc-parameter-field small { color: var(--muted-foreground); }
+.coc-parameter-row { padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.coc-parameter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr)); align-items: end; gap: 8px; }

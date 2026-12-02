@@ -1,5 +1,4 @@
-import { cocPortraitMaxLength } from './cocCharacterSheet'
-import { playFields } from './characterPlayState'
+import { cocFields, cocPortraitMaxLength } from './characterFields'
 import type { SheetValues } from './characterSheetTypes'
 
 const format = 'trpg-chat.coc-character'
@@ -11,7 +10,7 @@ const jpegBase64 = /^[A-Za-z0-9+/]+={0,2}$/
 const jpegFrameMarkers = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf])
 const maxPortraitEdge = 2048
 const excludedFields = new Set([
-  ...playFields('COC7').map(field => field.key),
+  ...cocFields.map(field => field.key),
   'id', 'owner', 'ownerId', 'owner_id', 'revision', 'shareToken', 'share_token',
   'sessionId', 'session_id', 'channelId', 'channel_id', 'serverId', 'server_id', 'legacyPlayState', 'legacy_play_state',
   'constructor', 'prototype',
@@ -78,12 +77,17 @@ function cardData(data: unknown): SheetValues {
   return result
 }
 
-export function encodeCocCharacterFile(card: { name: string; revision: number; data: SheetValues }) {
-  const content: CocCharacterFile = {
-    sourceRevision: card.revision,
-    character: { name: card.name, system: 'COC7', data: cardData(card.data) },
+function characterFile(nameValue: unknown, sourceRevision: unknown, data: unknown): CocCharacterFile {
+  const name = typeof nameValue === 'string' ? nameValue.trim() : ''
+  if (!name || name.length > 80 || name.includes('\0')) throw new Error('人物名称须填写，最多 80 个字符。')
+  if (typeof sourceRevision !== 'number' || !Number.isSafeInteger(sourceRevision) || sourceRevision < 1) {
+    throw new Error('人物卡文件缺少有效的来源版本。')
   }
-  return JSON.stringify({ format, version, ...content }, null, 2)
+  return { sourceRevision, character: { name, system: 'COC7', data: cardData(data) } }
+}
+
+export function encodeCocCharacterFile(card: { name: string; revision: number; data: SheetValues }) {
+  return JSON.stringify({ format, version, ...characterFile(card.name, card.revision, card.data) }, null, 2)
 }
 
 export function decodeCocCharacterFile(text: string): CocCharacterFile {
@@ -98,10 +102,5 @@ export function decodeCocCharacterFile(text: string): CocCharacterFile {
 
   const { character, sourceRevision } = value
   if (!isObject(character) || character.system !== 'COC7') throw new Error('此文件须包含一张 CoC 第七版人物卡。')
-  const name = typeof character.name === 'string' ? character.name.trim() : ''
-  if (!name || name.length > 80 || name.includes('\0')) throw new Error('人物名称须填写，最多 80 个字符。')
-  if (typeof sourceRevision !== 'number' || !Number.isSafeInteger(sourceRevision) || sourceRevision < 1) {
-    throw new Error('人物卡文件缺少有效的来源版本。')
-  }
-  return { sourceRevision, character: { name, system: 'COC7', data: cardData(character.data) } }
+  return characterFile(character.name, sourceRevision, character.data)
 }

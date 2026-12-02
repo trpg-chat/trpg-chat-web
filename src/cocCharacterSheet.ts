@@ -1,6 +1,6 @@
 import type { CharacterTemplate, SheetField, SheetValues } from './characterSheetTypes'
 
-export const cocPortraitMaxLength = 60000
+export { cocPortraitMaxLength } from './characterFields'
 
 // References: Chaosium's official investigator sheets and secondary attributes guide.
 // https://www.chaosium.com/40th-anniversary-investigator-sheets/
@@ -95,8 +95,8 @@ export function calculateCocDerivedValues(values: SheetValues): CocDerivedValues
     }
   }
 
-  // Age is required: a missing age must not silently give an older investigator full MOV.
-  if (str !== undefined && siz !== undefined && dex !== undefined && age !== undefined && age < 90) {
+  // MOV outside the standard generation ages is agreed with the Keeper.
+  if (str !== undefined && siz !== undefined && dex !== undefined && age !== undefined && age >= 15 && age < 90) {
     const base = str < siz && dex < siz ? 7 : str > siz && dex > siz ? 9 : 8
     const agePenalty = age < 40 ? 0 : Math.min(5, Math.floor(age / 10) - 3)
     result.move = base - agePenalty
@@ -120,7 +120,7 @@ export const cocCharacterSheet: CharacterTemplate = {
       title: '调查员资料',
       fields: [
         { key: 'occupation', label: '职业' },
-        { key: 'age', label: '年龄', kind: 'number', min: 15 },
+        { key: 'age', label: '年龄', kind: 'number', min: 1 },
         { key: 'pronouns', label: '性别 / 称谓' },
         { key: 'era', label: '时代 / 年代' },
         { key: 'birthplace', label: '出生地' },

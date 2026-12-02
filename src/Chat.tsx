@@ -5,6 +5,7 @@ import { api, ApiError, channelEvents, describeError, formatDay, formatTime, typ
 import type { CampaignInfo } from './Campaign'
 import type { Dialog } from './Manage'
 import { Avatar, ErrorText } from './ui'
+import { publishMapPing } from './MapPings'
 
 const pageSize = 50
 const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' })
@@ -223,7 +224,10 @@ export function Chat({
         try {
           const payload = JSON.parse(event.data)
           if (payload.type === 'pins' && payload.channelId === id) setPinRevision(current => current + 1)
-          if (payload.type === 'tabletop' && payload.channelId === id) onTabletopChange?.(payload.campaignDetails === true)
+          if (payload.type === 'tabletop' && payload.channelId === id) {
+            if (payload.ping) publishMapPing(payload.ping)
+            else onTabletopChange?.(payload.campaignDetails === true)
+          }
           if (payload.type === 'message' && payload.message?.channelId === id) {
             const message = payload.message as Message
             if (earliestId.current !== null && message.id < earliestId.current) {

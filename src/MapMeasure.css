@@ -1,0 +1,120 @@
+.map-measure-controls {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  padding: 12px;
+  min-width: 0;
+  color: var(--foreground);
+}
+.map-measure-modes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  background: #eee8da;
+  border-radius: 8px;
+}
+.map-measure-mode {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 4px 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #655e51;
+  background: transparent;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.map-measure-mode:hover:not([aria-pressed="true"]) { background: #f9f6ec; }
+.map-measure-mode[aria-pressed="true"] { background: #304e43; color: #fffbed; }
+.map-measure-result {
+  border-inline-start: 3px solid #657964;
+  padding: 4px 8px;
+  min-width: 0;
+  color: #304e43;
+}
+.map-measure-result output { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 5px; line-height: 1.4; }
+.map-measure-result strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.map-measure-result output[data-ready="true"] strong { font-size: 20px; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.map-measure-result span, .map-measure-result small { font-size: 12px; }
+.map-measure-result small { color: var(--muted-foreground); }
+.map-measure-settings {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.map-measure-settings summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding-inline: 2px;
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+.map-measure-settings summary::-webkit-details-marker { display: none; }
+.map-measure-settings summary svg:last-child { margin-inline-start: auto; }
+.map-measure-settings[open] summary svg:last-child { transform: rotate(180deg); }
+.map-measure-options {
+  display: grid;
+  gap: 6px;
+  padding: 0 2px 9px;
+}
+.map-measure-options label {
+  display: grid;
+  grid-template-columns: minmax(5em, .8fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.map-measure-options select, .map-measure-options input[type="number"] { min-height: 32px; padding: 4px 7px; }
+.map-measure-actions { display: flex; gap: 5px; }
+.map-measure-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.map-measure-actions button:not(:disabled):hover { background: var(--muted); }
+.map-measure-actions button:last-child { color: var(--primary); margin-inline-start: auto; }
+.map-measure-layer :is(circle, path, rect, polygon, polyline) { vector-effect: non-scaling-stroke; }
+.map-measure-area { fill: #f4cf533e; stroke: #ffe387; stroke-width: 2px; }
+.map-measure-route, .map-measure-axis {
+  fill: none;
+  stroke: #ffe387;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 1px #16291f);
+}
+.map-measure-route { stroke-width: 3px; }
+.map-measure-axis { stroke-width: 1.5px; stroke-dasharray: 5 4; }
+.map-measure-point { fill: #ffe387; stroke: #22382c; stroke-width: 1.5px; }
+.map-measure-layer[data-preview="true"] :is(.map-measure-route, .map-measure-area) { stroke-dasharray: 6 4; }
+.map-measure-layer[data-preview="true"] .map-measure-point:nth-last-of-type(1) { fill: #263d34; stroke: #ffe387; }
+.map-measure-label { pointer-events: none; }
+.map-measure-label rect { fill: #263d34; stroke: #f7ecc7; stroke-width: 1px; }
+.map-measure-label text { fill: #fffcf0; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 680px) {
+  .map-measure-controls { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; padding: 8px 10px; }
+  .map-measure-modes, .map-measure-result, .map-measure-settings[open] { grid-column: 1 / -1; }
+  .map-measure-settings:not([open]) { border: 0; }
+  .map-measure-settings:not([open]) summary { width: fit-content; }
+  .map-measure-settings[open] + .map-measure-actions,
+  .map-measure-result + .map-measure-actions { grid-column: 1 / -1; }
+  .map-measure-mode { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 36px; }
+  .map-measure-mode svg { width: 16px; }
+  .map-measure-result { padding-block: 2px; }
+  .map-measure-result output[data-ready="true"] strong { font-size: 17px; }
+}

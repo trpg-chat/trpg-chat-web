@@ -95,10 +95,17 @@
   min-height: 0;
   object-fit: contain;
 }
+.tabletop-map-picture { display: block; position: relative; min-width: 0; }
+.tabletop-preview-tokens { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tabletop-preview-tokens pattern { opacity: .6; }
+.tabletop-preview-tokens circle { fill: #1d4ed8; stroke: white; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.tabletop-preview-tokens [data-color="green"] { fill: #166534; }
+.tabletop-preview-tokens [data-color="amber"] { fill: #854d0e; }
+.tabletop-preview-tokens [data-color="red"] { fill: #b91c1c; }
+.tabletop-preview-tokens [data-color="violet"] { fill: #6d28d9; }
 .tabletop-map-controls { display: grid; gap: 10px; margin-top: 13px; }
 .tabletop-map-controls .button { justify-self: start; }
-.tabletop-expanded-map { display: block; width: 100%; max-height: 69dvh; object-fit: contain; }
-.modal:has(.tabletop-expanded-map) { width: min(860px, calc(100% - 30px)); }
+.tabletop-map-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .tabletop-files { margin: 0; padding: 0; list-style: none; }
 .tabletop-files li {
   display: flex;

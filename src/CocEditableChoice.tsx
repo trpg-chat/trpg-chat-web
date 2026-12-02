@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import './CocEditableChoice.css'
 
-export interface CocChoice { id: string; label: string }
+export interface CocChoice { id: string; label: string; preview?: string }
 
-export function CocEditableChoice({ label, value, selectedId, placeholder, maxLength, options, onChoose, onText, draftText, onDraftText, disabled }: {
+export function CocEditableChoice({ label, value, selectedId, placeholder, maxLength, options, onChoose, onText, draftText, onDraftText, disabled, preserveDraftOnBlur }: {
   label: string
   value: string
   selectedId?: string
@@ -17,6 +17,7 @@ export function CocEditableChoice({ label, value, selectedId, placeholder, maxLe
   onText: (value: string) => void
   draftText?: string
   onDraftText?: (value?: string) => void
+  preserveDraftOnBlur?: (target: EventTarget | null) => boolean
 }) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -87,7 +88,10 @@ export function CocEditableChoice({ label, value, selectedId, placeholder, maxLe
     <input ref={input} disabled={disabled} role="combobox" aria-label={label} aria-autocomplete="list" aria-expanded={open}
       aria-controls={open ? id : undefined} aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
       autoComplete="off" maxLength={maxLength} placeholder={placeholder} value={draft ?? value}
-      onBlur={commitText} onChange={event => {
+      onBlur={event => {
+        if (preserveDraftOnBlur?.(event.relatedTarget)) { setOpen(false); setActive(-1) }
+        else commitText()
+      }} onChange={event => {
         const text = event.target.value
         setDraft(text)
         onDraftText?.(text)
@@ -117,8 +121,8 @@ export function CocEditableChoice({ label, value, selectedId, placeholder, maxLe
     </button>
     {open && createPortal(<div className="coc-editable-options" role="listbox" aria-label={label} id={id} ref={list} style={position}>
       {choices.map((choice, index) => <div role="option" id={`${id}-${index}`} key={choice.id} aria-selected={choice.id === selectedId}
-        data-active={index === active} onMouseDown={event => event.preventDefault()} onClick={() => choose(choice.id)}>{choice.label}</div>)}
+        title={choice.preview} data-active={index === active} onMouseDown={event => event.preventDefault()} onClick={() => choose(choice.id)}>{choice.label}</div>)}
       {!choices.length && <div className="coc-choice-empty">无匹配项，可直接输入</div>}
-    </div>, document.body)}
+    </div>, box.current?.closest('dialog[open]') ?? document.body)}
   </div>
 }

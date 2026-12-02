@@ -1,0 +1,52 @@
+.map-viewer form.map-grid-editor {
+  display: grid;
+  align-items: stretch;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  color: #363c32;
+}
+.map-grid-editor .map-grid-field select { width: 100%; min-height: 40px; color: #24362a; }
+.map-grid-editor > small { line-height: 1.5; color: #515747; }
+.map-grid-fields, .map-grid-editor .map-grid-field { display: grid; gap: 6px; min-width: 0; }
+.map-grid-fields { gap: 12px; }
+.map-grid-editor .map-grid-field { color: #515747; font-size: 12px; font-weight: 600; }
+.map-grid-offset, .map-grid-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.map-grid-number { display: block; position: relative; }
+.map-grid-editor .map-grid-number input[type="number"] {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  height: 37px;
+  padding: 6px 32px 6px 10px;
+  border: 1px solid #c9c9b9;
+  border-radius: 6px;
+  background: #fffef6;
+  color: #24362a;
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.map-grid-number > span { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: #69705e; font-size: 11px; pointer-events: none; }
+.map-grid-validation { margin: 0; color: #933e2e; font-size: 12px; }
+.map-grid-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  border: 1px solid #b9c1af;
+  border-radius: 6px;
+  background: #faf9ee;
+  color: #36523d;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.map-grid-actions button[aria-pressed="true"] { background: #dce6d9; border-color: #607f65; }
+.map-grid-actions button[type="submit"] { background: #365742; border-color: #365742; color: #fffdf1; }
+.map-grid-editor button:disabled, .map-grid-editor input:disabled { opacity: .52; cursor: default; }
+@media (pointer: coarse) {
+  .map-grid-actions button, .map-grid-editor .map-grid-number input[type="number"] { min-height: 44px; }
+}
