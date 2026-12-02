@@ -10,7 +10,8 @@ export type ResourceEntry = CocLibraryEntry & ResourceRow
 export type ResourceGroup = { id: number; revision: number; name: string; description: string; entryIds: number[] }
 export type ResourceBundle = { name?: string | null; description?: string; entries: ResourceRow[] }
 export type ExpansionPack = Omit<ResourceGroup, 'entryIds'> & {
-  owner: string; own: boolean; publicPack: boolean; shared: boolean; entries: CocLibraryEntry[]
+  owner: string; own: boolean; publicPack: boolean; shared: boolean; official: boolean
+  entryCount: number; kinds: CocLibraryKind[]; entries: CocLibraryEntry[]
 }
 
 export const cocPackLinkToken = () => new URLSearchParams(window.location.hash.slice(1)).get('coc-pack')

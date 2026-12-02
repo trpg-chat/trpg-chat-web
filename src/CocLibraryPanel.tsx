@@ -4,6 +4,7 @@ import { cocLibraryKinds, type CocLibraryEntry, type CocLibraryKind } from './co
 import { cocPacksPath, cocResourceName, cocStarterBundle, cocStarterResources } from './cocResourceGroups'
 import { CocExpansionPacks, useCocExpansionPacks } from './CocExpansionPacks'
 import { CocLibraryEntryDetails, CocLibraryEntryFields, libraryEntryData } from './CocLibraryEntryFields'
+import { CocOfficialResults, useOfficialCocCatalog } from './CocOfficialCatalog'
 import { ActionForm, ErrorText, Field, Modal } from './ui'
 import './CocLibraryPanel.css'
 
@@ -144,13 +145,17 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
   const label = cocLibraryKinds[kind].name
   const ownedIds = new Set(packs?.filter(pack => pack.own).flatMap(pack => pack.entries.map(entry => entry.id)))
   const sources = [
-    ...(packs ?? []).map(pack => ({ key: String(pack.id), name: `${pack.name} · ${pack.own ? '我的扩展包' : pack.owner}`, entries: pack.entries,
+    ...(packs ?? []).filter(pack => !pack.official).map(pack => ({ key: String(pack.id), name: `${pack.name} · ${pack.own ? '我的扩展包' : pack.owner}`, entries: pack.entries,
       path: `${cocPacksPath}/${pack.id}/entries` })),
     { key: 'personal', name: '个人条目', entries: (entries ?? []).filter(entry => !ownedIds.has(entry.id)), path },
     { key: 'builtin', name: cocStarterBundle.name ?? '内置示例', entries: cocStarterResources, path: '' },
   ].map(group => ({ ...group, entries: group.entries.filter(entry => entry.kind === kind) }))
     .filter(group => group.entries.length || group.key === source)
-  const selectedSource = sources.some(group => group.key === source) ? source : ''
+  const officialPacks = packs?.filter(pack => pack.official && pack.kinds.includes(kind)) ?? []
+  const official = officialPacks.find(pack => String(pack.id) === source)
+  const selectedSource = official || sources.some(group => group.key === source) ? source : ''
+  const searchOfficial = officialPacks.length > 0 && (!selectedSource || Boolean(official))
+  const catalog = useOfficialCocCatalog(searchOfficial, official?.id, kind, query)
   const needle = cocResourceName(query)
   const visible = sources.filter(group => !selectedSource || group.key === selectedSource).flatMap(group =>
     group.entries.filter(entry => cocResourceName(entry.data.name).includes(needle)).map(entry => ({ entry, group })))
@@ -201,18 +206,24 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
     <Field label="选择扩展包"><select value={selectedSource} disabled={pending}
       onChange={event => { setSource(event.target.value); setMessage('') }}>
       <option value="">所有扩展包和个人条目</option>
+      {officialPacks.map(pack => <option key={pack.id} value={pack.id}>{pack.name} · 服务器内置</option>)}
       {sources.map(group => <option key={group.key} value={group.key}>{group.name}</option>)}
     </select></Field>
-    <Field label={`搜索${label}名称`}><input type="search" value={query} onChange={event => setQuery(event.target.value)} /></Field>
+    <Field label={`搜索${label}名称`}><input type="search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} /></Field>
     <ErrorText error={message || packsError || error} />
     {(packsError || error) && <button type="button" className="button subtle" onClick={() => { refresh(); refreshPacks() }}>重新读取资料</button>}
     {(!packs && !packsError || !entries && !error) && <p className="muted" role="status">正在读取{label}资料…</p>}
-    {packs && entries && visible.length === 0 && <p className="muted">没有匹配的{label}。</p>}
+    {packs && entries && visible.length === 0 && (!searchOfficial || catalog.rows?.length === 0) &&
+      <p className="muted">没有匹配的{label}。</p>}
     <div className="coc-library-entries">{visible.map(({ entry, group }) => <details key={`${group.key}:${entry.id}`} className="personal-card-panel coc-library-entry">
       <summary>{entry.data.name} <small className="muted">· {group.name}</small></summary>
       <CocLibraryEntryDetails entry={entry} />
       <button type="button" className="button subtle personal-card-back" aria-label={`加入 ${entry.data.name}（${group.name}）`}
         disabled={pending} onClick={() => void add(entry, group.path)}>加入卡片</button>
-    </details>)}</div>
+    </details>)}
+    {searchOfficial && <CocOfficialResults catalog={catalog} pending={pending}
+      packLabel={id => officialPacks.find(pack => pack.id === id)?.name}
+      onAdd={(entry, entryPath) => { void add(entry, entryPath) }} />}
+    </div>
   </Modal>
 }

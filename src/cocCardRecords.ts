@@ -1,8 +1,8 @@
 export type CocRecordField = readonly [key: string, label: string, long?: boolean, numeric?: boolean]
 
 export const cocRecordDefinitions = {
-  item: { title: '随身物品', name: 'name', fields: [['name', '物品名称'], ['condition', '状态'], ['location', '携带部位'], ['slots', '背包格']] },
-  combat: { title: '战斗记录', name: 'name', fields: [['name', '名称'], ['type', '类型'], ['skill', '使用技能'], ['chance', '检定值'], ['damage', '伤害'], ['range', '射程'], ['impale', '贯穿'], ['attacks', '次数'], ['capacity', '装弹量'], ['initial_ammo', '初始弹药'], ['malfunction', '故障值'], ['notes', '备注', true]] },
+  item: { title: '随身物品', name: 'name', fields: [['name', '物品名称'], ['condition', '状态'], ['location', '携带部位'], ['slots', '背包格'], ['notes', '备注', true], ['source', '来源']] },
+  combat: { title: '战斗记录', name: 'name', fields: [['name', '名称'], ['type', '类型'], ['skill', '使用技能'], ['chance', '检定值'], ['damage', '伤害'], ['range', '射程'], ['impale', '贯穿'], ['attacks', '次数'], ['capacity', '装弹量'], ['initial_ammo', '初始弹药'], ['malfunction', '故障值'], ['notes', '备注', true], ['source', '来源']] },
   armor: { title: '护甲', name: 'name', fields: [['name', '护甲名称或类型'], ['value', '护甲值', false, true], ['coverage', '覆盖部位']] },
   spell: { title: '法术', name: 'name', fields: [['name', '法术名称'], ['other_cost', '其他使用代价'], ['mp_cost', '魔法值消耗'], ['san_cost', '理智消耗'], ['casting_time', '施法时间'], ['effect', '作用', true], ['source', '法术来源']] },
   mythos: { title: '神话遭遇', name: 'name', fields: [['name', '遭遇对象'], ['discoveries', '经历与发现', true], ['notes', '备注', true]] },

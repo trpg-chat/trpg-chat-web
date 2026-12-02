@@ -4,13 +4,14 @@ import { cocLibraryKinds, type CocLibraryEntry, type CocLibraryKind } from './co
 import { cocGroupsPath, cocPackLinkToken, cocPacksPath, cocResourceName, type ExpansionPack, type ResourceGroup } from './cocResourceGroups'
 import { CocLibraryEntryDetails, CocLibraryEntryFields, libraryEntryData } from './CocLibraryEntryFields'
 import { CocLibraryTransfer, exportResourcePackage } from './CocLibraryTransfer'
+import { CocOfficialPackEntries } from './CocOfficialCatalog'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
 
-type Scope = 'mine' | 'shared' | 'public'
+type Scope = 'mine' | 'shared' | 'public' | 'official'
 type PackDialog = { mode: 'edit'; pack?: ExpansionPack } | { mode: 'entry'; pack: ExpansionPack; entry?: CocLibraryEntry }
   | { mode: 'delete' | 'sharing'; pack: ExpansionPack } | { mode: 'import' }
 type Sharing = { publicPack: boolean; token: string | null; recipients: { id: number; name: string }[] }
-const scopes: Record<Scope, string> = { mine: '我的扩展包', shared: '分享给我的', public: '公开扩展包' }
+const scopes: Record<Scope, string> = { mine: '我的扩展包', shared: '分享给我的', public: '公开扩展包', official: '服务器官方' }
 const maxEntries = 300
 
 export function useCocExpansionPacks(entries?: CocLibraryEntry[] | null) {
@@ -45,7 +46,9 @@ export function CocExpansionPacks({ entries, onEntriesChanged }: {
   const [token, setToken] = useState(cocPackLinkToken)
   const [claiming, setClaiming] = useState(false)
   const [linked, setLinked] = useState<number>()
-  const visible = packs?.filter(pack => (scope === 'mine' ? pack.own : scope === 'shared' ? !pack.own && pack.shared : pack.publicPack) &&
+  const [openOfficial, setOpenOfficial] = useState<number[]>([])
+  const visible = packs?.filter(pack => (scope === 'mine' ? pack.own : scope === 'shared' ? !pack.own && pack.shared
+    : scope === 'official' ? pack.official : pack.publicPack && !pack.official) &&
     [pack.name, pack.owner, ...pack.entries.map(entry => entry.data.name)].some(name => cocResourceName(name).includes(cocResourceName(query))))
 
   async function claim() {
@@ -87,21 +90,32 @@ export function CocExpansionPacks({ entries, onEntriesChanged }: {
           onClick={() => { setScope(value); setQuery(''); setNotice(''); setActionError('') }}>{scopes[value]}</button>)}
       </div>
       <div className="personal-card-actions">
-        <button type="button" className="button subtle" onClick={() => setDialog({ mode: 'edit' })}>新建扩展包</button>
-        <button type="button" className="button subtle" onClick={() => setDialog({ mode: 'import' })}>导入 JSON</button>
+        {scope !== 'official' && <>
+          <button type="button" className="button subtle" onClick={() => setDialog({ mode: 'edit' })}>新建扩展包</button>
+          <button type="button" className="button subtle" onClick={() => setDialog({ mode: 'import' })}>导入 JSON</button>
+        </>}
         <button type="button" className="text-button" onClick={() => { setActionError(''); refresh() }}>刷新扩展包</button>
       </div>
     </div>
-    <Field label="搜索扩展包、作者或资料名称"><input type="search" value={query} onChange={event => setQuery(event.target.value)} /></Field>
+    <Field label={scope === 'official' ? '搜索官方扩展包名称' : '搜索扩展包、作者或资料名称'}>
+      <input type="search" value={query} onChange={event => setQuery(event.target.value)} /></Field>
     <ErrorText error={actionError || error} />
     {notice && <p role="status">{notice}</p>}
     {!packs && !error && <p className="muted" role="status">正在读取扩展包…</p>}
     {visible?.length === 0 && <p className="muted">{query.trim() ? '没有匹配的扩展包。' : {
-      mine: '还没有创建扩展包。', shared: '还没有收到共享扩展包。', public: '还没有公开扩展包。',
+      mine: '还没有创建扩展包。', shared: '还没有收到共享扩展包。', public: '还没有公开扩展包。', official: '服务器暂无官方扩展包。',
     }[scope]}</p>}
-    {visible?.map(pack => <details className="personal-card-panel coc-expansion-pack" key={pack.id} open={pack.id === linked || undefined}>
-      <summary><strong>{pack.name}</strong> · {pack.entries.length} 条 · {pack.own ? pack.publicPack ? '公开' : '私人' : pack.owner}</summary>
+    {visible?.map(pack => <details className="personal-card-panel coc-expansion-pack" key={pack.id}
+      open={pack.official ? openOfficial.includes(pack.id) : pack.id === linked || undefined}
+      onToggle={event => {
+        if (!pack.official) return
+        const open = event.currentTarget.open
+        setOpenOfficial(current => open === current.includes(pack.id) ? current
+          : open ? [...current, pack.id] : current.filter(id => id !== pack.id))
+      }}>
+      <summary><strong>{pack.name}</strong> · {pack.entryCount ?? pack.entries.length} 条 · {pack.official ? '服务器内置' : pack.own ? pack.publicPack ? '公开' : '私人' : pack.owner}</summary>
       {pack.description && <p>{pack.description}</p>}
+      {pack.official && openOfficial.includes(pack.id) && <CocOfficialPackEntries pack={pack} />}
       {pack.entries.length > 0 && <ul className="coc-pack-entries">
         {pack.entries.map(entry => <li key={entry.id}><details>
           <summary>{entry.data.name} · {cocLibraryKinds[entry.kind].name}</summary>
