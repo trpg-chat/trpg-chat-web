@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type ReactNode, type Ref } from 'react'
 import { api, ApiError, describeError } from './api'
 import { CocAttributeRadar } from './CocAttributeRadar'
-import { cocDetailReaderGroups, cocKeyConnection } from './CocCardDetails'
+import { cocDetailReaderGroups, cocKeyConnection, type CocDetailReaderField } from './CocCardDetails'
+import { CocPackUsageBadge } from './CocPackUsage'
 import { calculateCocDerivedValues, cocCharacterSheet, cocPortraitMaxLength } from './cocCharacterSheet'
 import { cocSkillTotal, customSkillsField, interestBudgetField, occupationPresetField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
 import { useCocOccupations } from './cocOccupationCache'
@@ -132,7 +133,7 @@ export function CocCharacterReader({ card, collapsible = false, actions, heading
   const interestSpent = skillRows.reduce((sum, row) => sum + row.interest, Number(data[presetInterestField]) || 0)
   const interestBudget = data[interestBudgetField] || derived.interestPoints
   const portrait = data.portrait?.length <= cocPortraitMaxLength && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(data.portrait)
-  const groups = [
+  const groups: { title: string; fields: CocDetailReaderField[] }[] = [
     { title: '基础信息', fields: [
       ...savedFields(profile, { ...data, occupation: '', era: '' }),
       ...(occupation || formula ? [{ label: '职业点数公式', value: occupation?.terms ?? formula }] : []),
@@ -149,8 +150,16 @@ export function CocCharacterReader({ card, collapsible = false, actions, heading
     { title: background.title, fields: savedFields(background, { ...data, key_connection: cocKeyConnection(data) }) },
     ...cocDetailReaderGroups(data),
   ].filter(group => group.fields.length > 0 || group.title === '技能表' && skillRows.length > 0)
+  const packUsageCounts = { BORROWED: 0, DIRECT: 0 }
+  for (const group of groups) for (const field of group.fields) {
+    if (field.packUsage) packUsageCounts[field.packUsage] += 1
+  }
 
   return <article className="personal-card-library coc-reader">
+    {(packUsageCounts.BORROWED > 0 || packUsageCounts.DIRECT > 0) && <div className="coc-pack-review-summary" aria-label="扩展包条目使用方式">
+      <CocPackUsageBadge usage="BORROWED" /> <span>{packUsageCounts.BORROWED} 条</span>
+      <CocPackUsageBadge usage="DIRECT" /> <span>{packUsageCounts.DIRECT} 条</span>
+    </div>}
     {!collapsible && <header className="character-page-heading">
       <p className="muted">CoC 第七版调查员 · 只读</p>
       {portrait && <img className="coc-reader-portrait" src={data.portrait} alt="调查员画像" />}
@@ -183,7 +192,7 @@ export function CocCharacterReader({ card, collapsible = false, actions, heading
         </>}
         {group.fields.length > 0 && <dl className="personal-card-reader-fields">
           {group.fields.map((field, fieldIndex) => <div key={`${field.label}-${fieldIndex}`}>
-            <dt>{field.label}</dt><dd>{field.value}</dd>
+            <dt>{field.label} {field.packUsage && <CocPackUsageBadge usage={field.packUsage} />}</dt><dd>{field.value}</dd>
           </div>)}
         </dl>}
       </>

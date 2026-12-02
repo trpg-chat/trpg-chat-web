@@ -3,6 +3,7 @@ import { api, describeError } from './api'
 import { cocLibraryKinds, type CocLibraryEntry, type CocLibraryKind } from './cocCardRecords'
 import { cocPacksPath, type ExpansionPack } from './cocResourceGroups'
 import { CocLibraryEntryDetails } from './CocLibraryEntryFields'
+import { CocPackSelectionButtons, type CocPackUsage } from './CocPackUsage'
 import { ErrorText, Field } from './ui'
 
 type CatalogEntry = { id: number; packId: number; name: string; alias: string | null; kind: CocLibraryKind }
@@ -39,7 +40,7 @@ export function CocOfficialResults({ catalog, packLabel, pending, onAdd }: {
   catalog: ReturnType<typeof useOfficialCocCatalog>
   packLabel?: (id: number) => string | undefined
   pending?: boolean
-  onAdd?: (entry: CocLibraryEntry, path: string) => void
+  onAdd?: (entry: CocLibraryEntry, path: string, packId: number, usage: CocPackUsage) => void
 }) {
   return <>
     <ErrorText error={catalog.error} />
@@ -69,7 +70,8 @@ export function CocOfficialResults({ catalog, packLabel, pending, onAdd }: {
 }
 
 function OfficialEntry({ row, packLabel, pending, onAdd }: {
-  row: CatalogEntry; packLabel?: string; pending?: boolean; onAdd?: (entry: CocLibraryEntry, path: string) => void
+  row: CatalogEntry; packLabel?: string; pending?: boolean
+  onAdd?: (entry: CocLibraryEntry, path: string, packId: number, usage: CocPackUsage) => void
 }) {
   const [open, setOpen] = useState(false)
   const [entry, setEntry] = useState<CocLibraryEntry>()
@@ -96,8 +98,7 @@ function OfficialEntry({ row, packLabel, pending, onAdd }: {
           <strong>详细机制</strong>
           <p>{entry.data.mechanics}</p>
         </div>}
-        {onAdd && <button type="button" className="button subtle personal-card-back" disabled={pending}
-          onClick={() => onAdd(entry, path)}>加入卡片</button>}
+        {onAdd && <CocPackSelectionButtons pending={pending} add={usage => onAdd(entry, path, row.packId, usage)} />}
       </>}
     </>}
   </details>

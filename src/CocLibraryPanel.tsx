@@ -5,6 +5,7 @@ import { cocPacksPath, cocResourceName, cocStarterBundle, cocStarterResources } 
 import { CocExpansionPacks, useCocExpansionPacks } from './CocExpansionPacks'
 import { CocLibraryEntryDetails, CocLibraryEntryFields, libraryEntryData } from './CocLibraryEntryFields'
 import { CocOfficialResults, useOfficialCocCatalog } from './CocOfficialCatalog'
+import { CocPackSelectionButtons, type CocPackSelection } from './CocPackUsage'
 import { ActionForm, ErrorText, Field, Modal } from './ui'
 import './CocLibraryPanel.css'
 
@@ -132,7 +133,7 @@ export default function CocLibraryPanel() {
 
 export function CocLibraryPicker({ kind, onAdd, onClose }: {
   kind: CocLibraryKind
-  onAdd: (entry: CocLibraryEntry) => void
+  onAdd: (entry: CocLibraryEntry, selection?: CocPackSelection) => void
   onClose: () => void
 }) {
   const { entries, error, refresh } = useLibraryEntries()
@@ -146,9 +147,10 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
   const ownedIds = new Set(packs?.filter(pack => pack.own).flatMap(pack => pack.entries.map(entry => entry.id)))
   const sources = [
     ...(packs ?? []).filter(pack => !pack.official).map(pack => ({ key: String(pack.id), name: `${pack.name} · ${pack.own ? '我的扩展包' : pack.owner}`, entries: pack.entries,
+      pack: { id: pack.id, name: pack.name },
       path: `${cocPacksPath}/${pack.id}/entries` })),
-    { key: 'personal', name: '个人条目', entries: (entries ?? []).filter(entry => !ownedIds.has(entry.id)), path },
-    { key: 'builtin', name: cocStarterBundle.name ?? '内置示例', entries: cocStarterResources, path: '' },
+    { key: 'personal', name: '个人条目', entries: (entries ?? []).filter(entry => !ownedIds.has(entry.id)), path, pack: undefined },
+    { key: 'builtin', name: cocStarterBundle.name ?? '内置示例', entries: cocStarterResources, path: '', pack: undefined },
   ].map(group => ({ ...group, entries: group.entries.filter(entry => entry.kind === kind) }))
     .filter(group => group.entries.length || group.key === source)
   const officialPacks = packs?.filter(pack => pack.official && pack.kinds.includes(kind)) ?? []
@@ -167,7 +169,7 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
     onClose()
   }
 
-  async function add(entry: CocLibraryEntry, entryPath: string) {
+  async function add(entry: CocLibraryEntry, entryPath: string, selection?: CocPackSelection) {
     if (checking.current) return
     if (!entryPath) {
       try { onAdd(entry); close() } catch (cause) { setMessage(describeError(cause)) }
@@ -186,7 +188,7 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
         refreshPacks()
         return
       }
-      onAdd(latest)
+      onAdd(latest, selection)
       close()
     } catch (cause) {
       if (request.signal.aborted) return
@@ -202,7 +204,7 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
   }
 
   return <Modal title={`从扩展包选用${label}`} onClose={close}>
-    <p className="muted">将选中的内容复制到当前卡片草稿，保存角色卡后生效。</p>
+    <p className="muted">借鉴后可编辑卡上的副本。直接使用会保留扩展包原版信息，可从卡上移除。</p>
     <Field label="选择扩展包"><select value={selectedSource} disabled={pending}
       onChange={event => { setSource(event.target.value); setMessage('') }}>
       <option value="">所有扩展包和个人条目</option>
@@ -218,12 +220,17 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
     <div className="coc-library-entries">{visible.map(({ entry, group }) => <details key={`${group.key}:${entry.id}`} className="personal-card-panel coc-library-entry">
       <summary>{entry.data.name} <small className="muted">· {group.name}</small></summary>
       <CocLibraryEntryDetails entry={entry} />
-      <button type="button" className="button subtle personal-card-back" aria-label={`加入 ${entry.data.name}（${group.name}）`}
-        disabled={pending} onClick={() => void add(entry, group.path)}>加入卡片</button>
+      {group.pack ? <CocPackSelectionButtons pending={pending} add={usage => {
+        if (group.pack) void add(entry, group.path, { pack: group.pack, usage })
+      }} /> : <button type="button" className="button subtle personal-card-back" aria-label={`加入 ${entry.data.name}（${group.name}）`}
+        disabled={pending} onClick={() => void add(entry, group.path)}>加入卡片</button>}
     </details>)}
     {searchOfficial && <CocOfficialResults catalog={catalog} pending={pending}
       packLabel={id => officialPacks.find(pack => pack.id === id)?.name}
-      onAdd={(entry, entryPath) => { void add(entry, entryPath) }} />}
+      onAdd={(entry, entryPath, packId, usage) => {
+        const pack = officialPacks.find(item => item.id === packId)
+        if (pack) void add(entry, entryPath, { pack, usage })
+      }} />}
     </div>
   </Modal>
 }

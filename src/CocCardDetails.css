@@ -65,3 +65,8 @@
 }
 .coc-text-drawer[open]:has(.coc-text-drawer-error) { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 .coc-text-drawer-error { margin: 0; padding: 0 16px 10px; color: var(--danger); font-size: 13px; }
+.coc-pack-usage-badge { display: inline-block; padding: 2px 6px; border: 1px solid currentColor; border-radius: 5px; font-size: .8em; }
+.coc-pack-usage-badge[data-pack-usage="BORROWED"] { color: var(--muted-foreground); }
+.coc-pack-usage-badge[data-pack-usage="DIRECT"] { font-weight: 700; }
+.coc-pack-review-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.coc-pack-locked-fields dd { white-space: pre-wrap; overflow-wrap: anywhere; }

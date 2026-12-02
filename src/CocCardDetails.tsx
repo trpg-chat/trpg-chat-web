@@ -11,6 +11,7 @@ import { CocParameterEditor } from './CocParameterEditor'
 import { cocRecordParameter, cocRollParametersField, describeCocRollParameter, encodeCocRollParameters,
   isCocParameterField, readCocRollParameters, resolveCocCheck, updateCocRecordParameter } from './cocRollParameters'
 import { cocRollSkillContext, inferCocWeaponChance } from './cocRollSkillContext'
+import { CocPackUsageBadge, cocPackOrigin, cocPackUsage, cocPackUsageLabels, type CocPackSelection, type CocPackUsage } from './CocPackUsage'
 import { cocLibraryKinds, cocRecordDefinitions as recordDefinitions, cocRecordField, readCocRecords as readRecords, type CocDetailRecord,
   type CocLibraryEntry, type CocLibraryKind, type CocRecordField, type CocRecordKind } from './cocCardRecords'
 import './CocCardDetails.css'
@@ -210,33 +211,45 @@ function RecordEditor({ kind, value, onChange, drawerDraft, rolls }: {
   if (!records) return <CocLongTextField label={`${definition.title}（原始记录）`} value={value} onChange={onChange}
     draftKey={`${kind}:raw`} drawerDraft={drawerDraft} />
 
-  function addFromLibrary(entry: CocLibraryEntry) {
+  function addFromLibrary(entry: CocLibraryEntry, selection?: CocPackSelection) {
     const snapshot = Object.fromEntries(definition.fields.flatMap(([key]) => entry.data[key] ? [[key, entry.data[key]]] : []))
-    const parameters = readCocRollParameters(entry.data[cocRollParametersField])
-    for (const [field] of definition.fields) {
-      if (!isCocParameterField(field)) continue
-      const parsed = parameters[field] ?? cocRecordParameter(entry.data, field)
-      if (parsed) parameters[field] = parsed
-    }
-    if (kind === 'combat' && !snapshot.chance && !parameters.chance) {
-      const inferred = inferCocWeaponChance(snapshot.skill, rolls.options)
-      if (inferred) {
-        parameters.chance = inferred
-        snapshot.chance = describeCocRollParameter('chance', inferred, rolls.context)
+    if (selection?.usage === 'DIRECT') {
+      if (entry.data[cocRollParametersField]) snapshot[cocRollParametersField] = entry.data[cocRollParametersField]
+    } else {
+      const parameters = readCocRollParameters(entry.data[cocRollParametersField])
+      for (const [field] of definition.fields) {
+        if (!isCocParameterField(field)) continue
+        const parsed = parameters[field] ?? cocRecordParameter(entry.data, field)
+        if (parsed) parameters[field] = parsed
       }
+      if (kind === 'combat' && !snapshot.chance && !parameters.chance) {
+        const inferred = inferCocWeaponChance(snapshot.skill, rolls.options)
+        if (inferred) {
+          parameters.chance = inferred
+          snapshot.chance = describeCocRollParameter('chance', inferred, rolls.context)
+        }
+      }
+      const encoded = encodeCocRollParameters(parameters)
+      if (encoded) snapshot[cocRollParametersField] = encoded
     }
-    const encoded = encodeCocRollParameters(parameters)
-    if (encoded) snapshot[cocRollParametersField] = encoded
+    if (selection) Object.assign(snapshot, cocPackOrigin(entry, selection))
     if (!records || !save([...records, { ...snapshot, id: crypto.randomUUID() }])) {
       throw new Error('这组卡面记录已达到保存容量，请先缩短或移除现有记录。')
     }
-    setNotice(`已将「${entry.data.name}」加入当前草稿。请保存角色卡。`)
+    setNotice(selection ? `已${cocPackUsageLabels[selection.usage]}「${entry.data.name}」。请保存角色卡。`
+      : `已将「${entry.data.name}」加入当前草稿。请保存角色卡。`)
   }
 
   return <div className="coc-record-list">
-    {records.map((record, index) => <fieldset className="coc-detail-record" key={record.id}>
-      <legend>{record[definition.name]?.trim() || `未命名${definition.title}`}</legend>
-      <div className="coc-detail-grid">{(definition.fields as readonly CocRecordField[]).map(([key, label, long, numeric]) => {
+    {records.map((record, index) => {
+      const usage = cocPackUsage(record)
+      return <fieldset className="coc-detail-record" key={record.id}>
+      <legend>{record[definition.name]?.trim() || `未命名${definition.title}`} {usage && <CocPackUsageBadge usage={usage} />}</legend>
+      {usage && <p className="coc-detail-hint">{record.pack_name}{record.pack_entry_name !== record.name ? ` · 原条目 ${record.pack_entry_name}` : ''}
+        {usage === 'DIRECT' ? ' · 原版信息只读' : ''}</p>}
+      {usage === 'DIRECT' ? <dl className="coc-detail-facts coc-pack-locked-fields">
+        {recordDisplayFields(kind, record, rolls).map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl> : <div className="coc-detail-grid">{(definition.fields as readonly CocRecordField[]).map(([key, label, long, numeric]) => {
         if (isCocParameterField(key)) {
           const configured = cocRecordParameter(record, key)
           const inferred = key === 'chance' && !Object.hasOwn(record, key) ? inferCocWeaponChance(record.skill, rolls.options) : undefined
@@ -251,7 +264,7 @@ function RecordEditor({ kind, value, onChange, drawerDraft, rolls }: {
           draftKey={`${kind}:${record.id}:${key}`} drawerDraft={drawerDraft} />
           : <label key={key}><span>{label}</span><input type={numeric ? 'number' : 'text'} min={numeric ? 0 : undefined}
             step={numeric ? 1 : undefined} value={record[key] ?? ''} maxLength={1000} onChange={event => change(event.target.value)} /></label>
-      })}</div>
+      })}</div>}
       {kind === 'experience' && <>
         {record.pack && <p className="coc-detail-hint">来源 · 《调查员手册》英文版第 61–62 页</p>}
         <AttributeChanges value={record.attribute_changes ?? ''} onChange={attribute_changes =>
@@ -259,7 +272,7 @@ function RecordEditor({ kind, value, onChange, drawerDraft, rolls }: {
       </>}
       <button type="button" className="coc-record-remove" aria-label={`移除${record[definition.name]?.trim() || definition.title}`}
         onClick={() => save(records.filter((_, position) => position !== index))}>移除{definition.title}</button>
-    </fieldset>)}
+    </fieldset>})}
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="muted" role="status">{notice}</p>}
     {kind === 'experience' && !records.some(record => record.pack) && <details>
@@ -349,8 +362,24 @@ export function CocCardDetails({ values, updateValue, drawerDraft, rollValues = 
   </section>
 }
 
+export interface CocDetailReaderField { label: string; value: string; packUsage?: CocPackUsage }
+
+function recordDisplayFields(kind: CocRecordKind, record: CocDetailRecord, rolls: ReturnType<typeof cocRollSkillContext>) {
+  const definition = recordDefinitions[kind]
+  return (definition.fields as readonly CocRecordField[]).flatMap(([key, label]) => {
+    if (key === definition.name) return []
+    const parameter = key === 'chance'
+      ? cocRecordParameter(record, key) ?? (!Object.hasOwn(record, key) ? inferCocWeaponChance(record.skill, rolls.options) : undefined)
+      : undefined
+    const threshold = resolveCocCheck(parameter, rolls.context)
+    const display = parameter ? describeCocRollParameter('chance', parameter, rolls.context) : record[key]
+    const current = !threshold || parameter?.[0].mode === 'fixed' ? display : `${display} = ${threshold.regular}`
+    return current?.trim() ? [{ label, value: current }] : []
+  })
+}
+
 /** Extra saved fields for the existing reader; legacy template fields stay in their original groups. */
-export function cocDetailReaderGroups(values: SheetValues): { title: string; fields: { label: string; value: string }[] }[] {
+export function cocDetailReaderGroups(values: SheetValues): { title: string; fields: CocDetailReaderField[] }[] {
   const rolls = cocRollSkillContext(values)
   const finance = financeFields(values)
   const financeSummary = [['生活水平', finance.living], ['参考现金', finance.referenceCash], ['参考资产', finance.referenceAssets], ['参考日常开销', finance.referenceSpending],
@@ -358,7 +387,7 @@ export function cocDetailReaderGroups(values: SheetValues): { title: string; fie
     .flatMap(([label, value]) => label && value ? [{ label, value }] : [])
   const fields = ([['currency', '货币单位'], ['exchange_rate', '自定义汇率'], ...assetKeys, ['armor_type', '护甲类型'], ['armor_base', '基础护甲值'], ['armor_coverage', '护甲覆盖部位'], ['ammo_initial', '起始弹药']])
     .flatMap(([key, label]) => values[key]?.trim() ? [{ label, value: values[key] }] : [])
-  const groups = [{ title: '补充装备与资产', fields: [...fields, ...financeSummary] }]
+  const groups: { title: string; fields: CocDetailReaderField[] }[] = [{ title: '补充装备与资产', fields: [...fields, ...financeSummary] }]
   for (const kind of Object.keys(recordDefinitions) as CocRecordKind[]) {
     const definition = recordDefinitions[kind]
     const raw = values[cocRecordField(kind)]
@@ -366,15 +395,12 @@ export function cocDetailReaderGroups(values: SheetValues): { title: string; fie
     const records = readRecords(raw)
     groups.push({ title: definition.title, fields: records ? records.map(record => ({
       label: record[definition.name]?.trim() || `未命名${definition.title}`,
+      packUsage: cocPackUsage(record),
       value: [
-        ...(definition.fields as readonly CocRecordField[]).flatMap(([key, label]) => {
-          if (key === definition.name) return []
-          const parameter = isCocParameterField(key) ? cocRecordParameter(record, key) : undefined
-          const threshold = key === 'chance' ? resolveCocCheck(parameter, rolls.context) : undefined
-          const display = key === 'chance' && parameter ? describeCocRollParameter(key, parameter, rolls.context) : record[key]
-          const current = !threshold || parameter?.[0].mode === 'fixed' ? display : `${display} = ${threshold.regular}`
-          return current?.trim() ? [`${label}：${current}`] : []
-        }),
+        ...(cocPackUsage(record) && record.pack_name ? [
+          `扩展包：${record.pack_name}${record.pack_entry_name !== record.name ? ` · 原条目 ${record.pack_entry_name}` : ''}`,
+        ] : []),
+        ...recordDisplayFields(kind, record, rolls).map(({ label, value }) => `${label}：${value}`),
         ...(kind === 'experience' && record.attribute_changes ? (readRecords(record.attribute_changes)?.map(change => {
           const attribute = cocCharacterCreation.abilities.find(item => item.key === change.attribute)?.label ?? '待填写属性'
           return `${attribute}：${change.before || '—'} → ${change.after || '—'}${change.reason ? `（${change.reason}）` : ''}`
