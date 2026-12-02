@@ -6,30 +6,32 @@ import { CocLibraryEntryDetails } from './CocLibraryEntryFields'
 import { ErrorText, Field } from './ui'
 
 type CatalogEntry = { id: number; packId: number; name: string; alias: string | null; kind: CocLibraryKind }
-type CatalogPage = { entries: CatalogEntry[]; more: boolean }
+type CatalogPage = { entries: CatalogEntry[]; more: boolean; page?: number; totalPages?: number }
 export const officialEntryPath = (packId: number) => `${cocPacksPath}/${packId}/entries`
 
 export function useOfficialCocCatalog(enabled: boolean, pack: number | undefined, kind: CocLibraryKind | undefined, query: string) {
   const [state, setState] = useState<{ filter: string; page: number }>({ filter: '', page: 0 })
-  const [result, setResult] = useState<{ key: string; data?: CatalogPage; error?: string }>()
+  const [result, setResult] = useState<{ filter: string; page: number; data?: CatalogPage; error?: string }>()
   const params = new URLSearchParams({ q: query })
   if (pack) params.set('pack', String(pack))
   if (kind) params.set('kind', kind)
   const filter = params.toString()
+  if (state.filter !== filter) setState({ filter, page: 0 })
   const page = state.filter === filter ? state.page : 0
-  const key = `${filter}&page=${page}`
   useEffect(() => {
     if (!enabled) return
     const request = new AbortController()
-    api<CatalogPage>(`${cocPacksPath}/official-entries?${key}`, 'GET', undefined, request.signal).then(data => {
-      if (!request.signal.aborted) setResult({ key, data })
+    api<CatalogPage>(`${cocPacksPath}/official-entries?${filter}&page=${page}`, 'GET', undefined, request.signal).then(data => {
+      if (!request.signal.aborted) setResult({ filter, page, data })
     }).catch(cause => {
-      if (!request.signal.aborted) setResult({ key, error: describeError(cause) })
+      if (!request.signal.aborted) setResult({ filter, page, error: describeError(cause) })
     })
     return () => request.abort()
-  }, [enabled, key])
-  const visible = enabled && result?.key === key ? result : undefined
-  return { rows: visible?.data?.entries, more: visible?.data?.more, page, error: visible?.error ?? '',
+  }, [enabled, filter, page])
+  const matching = enabled && result?.filter === filter ? result : undefined
+  const visible = matching?.page === page ? matching : undefined
+  return { rows: visible?.data?.entries, more: visible?.data?.more, page: visible?.data?.page ?? page,
+    totalPages: matching?.data?.totalPages, error: visible?.error ?? '',
     loading: enabled && !visible, setPage: (next: number) => setState({ filter, page: next }) }
 }
 
@@ -44,12 +46,24 @@ export function CocOfficialResults({ catalog, packLabel, pending, onAdd }: {
     {catalog.loading && <p role="status" className="muted">正在查找官方资料…</p>}
     {catalog.rows?.map(row => <OfficialEntry key={`${row.packId}:${row.id}`} row={row} packLabel={packLabel?.(row.packId)}
       pending={pending} onAdd={onAdd} />)}
-    {(catalog.page > 0 || catalog.more) && <div className="personal-card-actions" aria-label="官方目录分页">
+    {(catalog.totalPages === 0 || catalog.totalPages === 1) &&
+      <p className="muted" role="status">{catalog.totalPages === 0 ? '共 0 页' : '第 1 页 / 共 1 页'}</p>}
+    {((catalog.totalPages ?? 0) > 1 || catalog.page > 0 || catalog.more) && <div className="personal-card-actions" role="group" aria-label="官方目录分页">
       <button type="button" className="button subtle" disabled={catalog.page === 0 || catalog.loading}
         onClick={() => catalog.setPage(catalog.page - 1)}>上一页</button>
-      <span>第 {catalog.page + 1} 页</span>
+      <span role="status">第 {catalog.page + 1} 页{catalog.totalPages !== undefined && ` / 共 ${catalog.totalPages} 页`}</span>
       <button type="button" className="button subtle" disabled={!catalog.more || catalog.loading}
         onClick={() => catalog.setPage(catalog.page + 1)}>下一页</button>
+      {catalog.totalPages !== undefined && catalog.totalPages > 1 && <form className="coc-catalog-jump" onSubmit={event => {
+        event.preventDefault()
+        event.stopPropagation()
+        const target = Number(new FormData(event.currentTarget).get('page'))
+        if (Number.isInteger(target) && target >= 1 && target <= (catalog.totalPages ?? 0)) catalog.setPage(target - 1)
+      }}>
+        <label>跳至第 <input key={catalog.page} name="page" type="number" inputMode="numeric" min={1} max={catalog.totalPages}
+          step={1} defaultValue={catalog.page + 1} required disabled={catalog.loading} aria-label="跳转页码" /> 页</label>
+        <button type="submit" className="button subtle" disabled={catalog.loading}>跳转</button>
+      </form>}
     </div>}
   </>
 }
@@ -78,6 +92,10 @@ function OfficialEntry({ row, packLabel, pending, onAdd }: {
       {!entry && !error && <p role="status" className="muted">正在读取条目…</p>}
       {entry && <>
         <CocLibraryEntryDetails entry={entry} />
+        {entry.data.mechanics && <div className="coc-official-mechanics">
+          <strong>详细机制</strong>
+          <p>{entry.data.mechanics}</p>
+        </div>}
         {onAdd && <button type="button" className="button subtle personal-card-back" disabled={pending}
           onClick={() => onAdd(entry, path)}>加入卡片</button>}
       </>}
