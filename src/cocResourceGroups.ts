@@ -1,5 +1,6 @@
 import { cocBuiltInSpells } from './cocBuiltInSpells'
 import { cocLibraryKinds, cocRecordDefinitions, type CocLibraryEntry, type CocLibraryKind } from './cocCardRecords'
+import { cocRollParametersField } from './cocRollParameters'
 
 export const cocGroupsPath = '/coc-library/groups'
 export const cocTransferPath = '/coc-library/transfer'
@@ -19,7 +20,7 @@ export const cocPackLinkToken = () => new URLSearchParams(window.location.hash.s
 export function resourceRow(entry: ResourceEntry): ResourceRow {
   return {
     kind: entry.kind,
-    data: { ...Object.fromEntries(cocRecordDefinitions[cocLibraryKinds[entry.kind].record].fields.flatMap(([key]) =>
+    data: { ...Object.fromEntries([...cocRecordDefinitions[cocLibraryKinds[entry.kind].record].fields.map(([key]) => key), cocRollParametersField].flatMap(key =>
       entry.data[key] ? [[key, entry.data[key]]] : [])), name: entry.data.name },
   }
 }

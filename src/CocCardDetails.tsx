@@ -7,6 +7,10 @@ import { CocTutorialButton } from './CocCharacterTutorial'
 import { calculateCocDerivedValues, cocPortraitMaxLength } from './cocCharacterSheet'
 import { cocCharacterCreation } from './cocCharacterCreation'
 import { cocExperiencePacks } from './cocExperiencePacks'
+import { CocParameterEditor } from './CocParameterEditor'
+import { cocRecordParameter, cocRollParametersField, describeCocRollParameter, encodeCocRollParameters,
+  isCocParameterField, readCocRollParameters, resolveCocCheck, updateCocRecordParameter } from './cocRollParameters'
+import { cocRollSkillContext, inferCocWeaponChance } from './cocRollSkillContext'
 import { cocLibraryKinds, cocRecordDefinitions as recordDefinitions, cocRecordField, readCocRecords as readRecords, type CocDetailRecord,
   type CocLibraryEntry, type CocLibraryKind, type CocRecordField, type CocRecordKind } from './cocCardRecords'
 import './CocCardDetails.css'
@@ -179,8 +183,9 @@ function AttributeChanges({ value, onChange }: { value: string; onChange: (next:
   </div>
 }
 
-function RecordEditor({ kind, value, onChange, drawerDraft }: {
+function RecordEditor({ kind, value, onChange, drawerDraft, rolls }: {
   kind: CocRecordKind; value: string; onChange: (value: string) => void; drawerDraft?: DrawerDraftControl
+  rolls: ReturnType<typeof cocRollSkillContext>
 }) {
   const definition = recordDefinitions[kind]
   const records = readRecords(value)
@@ -207,6 +212,21 @@ function RecordEditor({ kind, value, onChange, drawerDraft }: {
 
   function addFromLibrary(entry: CocLibraryEntry) {
     const snapshot = Object.fromEntries(definition.fields.flatMap(([key]) => entry.data[key] ? [[key, entry.data[key]]] : []))
+    const parameters = readCocRollParameters(entry.data[cocRollParametersField])
+    for (const [field] of definition.fields) {
+      if (!isCocParameterField(field)) continue
+      const parsed = parameters[field] ?? cocRecordParameter(entry.data, field)
+      if (parsed) parameters[field] = parsed
+    }
+    if (kind === 'combat' && !snapshot.chance && !parameters.chance) {
+      const inferred = inferCocWeaponChance(snapshot.skill, rolls.options)
+      if (inferred) {
+        parameters.chance = inferred
+        snapshot.chance = describeCocRollParameter('chance', inferred, rolls.context)
+      }
+    }
+    const encoded = encodeCocRollParameters(parameters)
+    if (encoded) snapshot[cocRollParametersField] = encoded
     if (!records || !save([...records, { ...snapshot, id: crypto.randomUUID() }])) {
       throw new Error('这组卡面记录已达到保存容量，请先缩短或移除现有记录。')
     }
@@ -217,6 +237,14 @@ function RecordEditor({ kind, value, onChange, drawerDraft }: {
     {records.map((record, index) => <fieldset className="coc-detail-record" key={record.id}>
       <legend>{record[definition.name]?.trim() || `未命名${definition.title}`}</legend>
       <div className="coc-detail-grid">{(definition.fields as readonly CocRecordField[]).map(([key, label, long, numeric]) => {
+        if (isCocParameterField(key)) {
+          const configured = cocRecordParameter(record, key)
+          const inferred = key === 'chance' && !Object.hasOwn(record, key) ? inferCocWeaponChance(record.skill, rolls.options) : undefined
+          return <CocParameterEditor key={key} field={key} label={label} value={configured ?? inferred} legacy={record[key]}
+            context={rolls.context} skills={rolls.options}
+            apply={parameter => save(records.map((item, position) => position === index
+              ? updateCocRecordParameter(item, key, parameter, rolls.context) : item))} />
+        }
         const change = (next: string) => save(records.map((item, position) => position === index ? { ...item, [key]: next } : item))
         const contentBudget = Math.max(record[key]?.length ?? 0, 4000 - JSON.stringify(records).length + (record[key]?.length ?? 0))
         return long ? <CocLongTextField key={key} label={label} value={record[key] ?? ''} maxLength={Math.min(4000, contentBudget)} onChange={change}
@@ -258,10 +286,11 @@ function RecordEditor({ kind, value, onChange, drawerDraft }: {
   </div>
 }
 
-export function CocCardDetails({ values, updateValue, drawerDraft }: {
-  values: SheetValues; updateValue: ChangeValue; drawerDraft?: DrawerDraftControl
+export function CocCardDetails({ values, updateValue, drawerDraft, rollValues = values }: {
+  values: SheetValues; updateValue: ChangeValue; drawerDraft?: DrawerDraftControl; rollValues?: SheetValues
 }) {
   const [legacyArmor] = useState(() => Boolean(values.armor_type || values.armor_coverage))
+  const rolls = cocRollSkillContext(rollValues)
   function text(key: string, label: string) {
     return <CocLongTextField key={key} label={label} value={values[key] ?? ''} onChange={value => {
       if (!value.trim() && values.coc_key_connection_field === key) updateValue('coc_key_connection_field', '')
@@ -275,7 +304,7 @@ export function CocCardDetails({ values, updateValue, drawerDraft }: {
   }
   function records(kind: CocRecordKind) {
     const key = cocRecordField(kind)
-    return <RecordEditor kind={kind} value={values[key] ?? ''} onChange={value => updateValue(key, value)} drawerDraft={drawerDraft} />
+    return <RecordEditor kind={kind} value={values[key] ?? ''} onChange={value => updateValue(key, value)} drawerDraft={drawerDraft} rolls={rolls} />
   }
   const derived = calculateCocDerivedValues(values)
   const finance = financeFields(values)
@@ -322,6 +351,7 @@ export function CocCardDetails({ values, updateValue, drawerDraft }: {
 
 /** Extra saved fields for the existing reader; legacy template fields stay in their original groups. */
 export function cocDetailReaderGroups(values: SheetValues): { title: string; fields: { label: string; value: string }[] }[] {
+  const rolls = cocRollSkillContext(values)
   const finance = financeFields(values)
   const financeSummary = [['生活水平', finance.living], ['参考现金', finance.referenceCash], ['参考资产', finance.referenceAssets], ['参考日常开销', finance.referenceSpending],
     ['资产合计', assetKeys.some(([key]) => values[key]?.trim()) ? finance.totalAssets : undefined], ['剩余资产值', finance.remaining]]
@@ -337,8 +367,14 @@ export function cocDetailReaderGroups(values: SheetValues): { title: string; fie
     groups.push({ title: definition.title, fields: records ? records.map(record => ({
       label: record[definition.name]?.trim() || `未命名${definition.title}`,
       value: [
-        ...(definition.fields as readonly CocRecordField[]).filter(([key]) => key !== definition.name && record[key]?.trim())
-          .map(([key, label]) => `${label}：${record[key]}`),
+        ...(definition.fields as readonly CocRecordField[]).flatMap(([key, label]) => {
+          if (key === definition.name) return []
+          const parameter = isCocParameterField(key) ? cocRecordParameter(record, key) : undefined
+          const threshold = key === 'chance' ? resolveCocCheck(parameter, rolls.context) : undefined
+          const display = key === 'chance' && parameter ? describeCocRollParameter(key, parameter, rolls.context) : record[key]
+          const current = !threshold || parameter?.[0].mode === 'fixed' ? display : `${display} = ${threshold.regular}`
+          return current?.trim() ? [`${label}：${current}`] : []
+        }),
         ...(kind === 'experience' && record.attribute_changes ? (readRecords(record.attribute_changes)?.map(change => {
           const attribute = cocCharacterCreation.abilities.find(item => item.key === change.attribute)?.label ?? '待填写属性'
           return `${attribute}：${change.before || '—'} → ${change.after || '—'}${change.reason ? `（${change.reason}）` : ''}`

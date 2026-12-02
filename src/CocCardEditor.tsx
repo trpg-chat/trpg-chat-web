@@ -304,7 +304,8 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
               choiceText={choiceText} onDraftText={draft && updateChoiceText} drawerDraft={drawerDraft} />
           </div>
           <div className="coc-builder-tab-panel coc-builder-panel" id={`${id}-2`} data-coc-tab={2} data-active={tab === 2}>
-            <CocCardDetails values={rendered} updateValue={updateValue} drawerDraft={drawerDraft} />
+            <CocCardDetails values={rendered} rollValues={{ ...rendered, [customSkillsField]: JSON.stringify(draftSkills) }}
+              updateValue={updateValue} drawerDraft={drawerDraft} />
           </div>
         </div>
       </ActionForm>
