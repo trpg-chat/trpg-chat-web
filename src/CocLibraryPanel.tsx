@@ -150,8 +150,9 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
     { key: 'builtin', name: cocStarterBundle.name ?? '内置示例', entries: cocStarterResources, path: '' },
   ].map(group => ({ ...group, entries: group.entries.filter(entry => entry.kind === kind) }))
     .filter(group => group.entries.length || group.key === source)
+  const selectedSource = sources.some(group => group.key === source) ? source : ''
   const needle = cocResourceName(query)
-  const visible = sources.filter(group => !source || group.key === source).flatMap(group =>
+  const visible = sources.filter(group => !selectedSource || group.key === selectedSource).flatMap(group =>
     group.entries.filter(entry => cocResourceName(entry.data.name).includes(needle)).map(entry => ({ entry, group })))
 
   useEffect(() => () => checking.current?.abort(), [])
@@ -197,7 +198,7 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
 
   return <Modal title={`从扩展包选用${label}`} onClose={close}>
     <p className="muted">将选中的内容复制到当前卡片草稿，保存角色卡后生效。</p>
-    <Field label="选择扩展包"><select value={sources.some(group => group.key === source) ? source : ''} disabled={pending}
+    <Field label="选择扩展包"><select value={selectedSource} disabled={pending}
       onChange={event => { setSource(event.target.value); setMessage('') }}>
       <option value="">所有扩展包和个人条目</option>
       {sources.map(group => <option key={group.key} value={group.key}>{group.name}</option>)}

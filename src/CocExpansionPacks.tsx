@@ -228,7 +228,7 @@ function SharingSettings({ pack, close, onChanged }: { pack: ExpansionPack; clos
         <div className="personal-card-actions">
           <button type="button" className="button subtle" disabled={pending} onClick={() => void update(() =>
             api(`${path}/link?enabled=${!sharing.token}`, 'PUT'))}>{sharing.token ? '关闭分享链接' : '生成分享链接'}</button>
-          {shareUrl && <button type="button" className="button subtle" onClick={() => {
+          {shareUrl && navigator.clipboard && <button type="button" className="button subtle" onClick={() => {
             void navigator.clipboard.writeText(shareUrl).then(() => setNotice('已复制分享链接。')).catch(() => setNotice('可从上方输入框复制链接。'))
           }}>复制链接</button>}
         </div>
