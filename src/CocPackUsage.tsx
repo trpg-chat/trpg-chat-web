@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import type { CocDetailRecord, CocLibraryEntry } from './cocCardRecords'
 
 export const cocPackUsageLabels = { BORROWED: '借鉴', DIRECT: '直接使用' } as const
@@ -25,8 +26,15 @@ export function CocPackUsageBadge({ usage }: { usage: CocPackUsage }) {
 }
 
 export function CocPackSelectionButtons({ pending, add }: { pending?: boolean; add: (usage: CocPackUsage) => void }) {
-  return <div className="personal-card-actions personal-card-back">
+  return <div className="coc-picker-entry-actions">
     <button type="button" className="button subtle" disabled={pending} onClick={() => add('BORROWED')}>借鉴后编辑</button>
     <button type="button" className="button primary" disabled={pending} onClick={() => add('DIRECT')}>直接使用</button>
   </div>
+}
+
+export function CocPickerEntrySummary({ name, pack }: { name: string; pack: string }) {
+  return <summary className="coc-picker-entry-summary">
+    <span><strong>{name}</strong><small>{pack}</small></span>
+    <ChevronRight size={17} aria-hidden="true" />
+  </summary>
 }

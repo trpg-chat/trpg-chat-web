@@ -3,7 +3,7 @@ import { api, describeError } from './api'
 import { cocLibraryKinds, type CocLibraryEntry, type CocLibraryKind } from './cocCardRecords'
 import { cocPacksPath, type ExpansionPack } from './cocResourceGroups'
 import { CocLibraryEntryDetails } from './CocLibraryEntryFields'
-import { CocPackSelectionButtons, type CocPackUsage } from './CocPackUsage'
+import { CocPackSelectionButtons, CocPickerEntrySummary, type CocPackUsage } from './CocPackUsage'
 import { ErrorText, Field } from './ui'
 
 type CatalogEntry = { id: number; packId: number; name: string; alias: string | null; kind: CocLibraryKind }
@@ -47,6 +47,14 @@ export function CocOfficialResults({ catalog, packLabel, pending, onAdd }: {
     {catalog.loading && <p role="status" className="muted">正在查找官方资料…</p>}
     {catalog.rows?.map(row => <OfficialEntry key={`${row.packId}:${row.id}`} row={row} packLabel={packLabel?.(row.packId)}
       pending={pending} onAdd={onAdd} />)}
+    {!onAdd && <CocOfficialPagination catalog={catalog} />}
+  </>
+}
+
+export function CocOfficialPagination({ catalog }: {
+  catalog: ReturnType<typeof useOfficialCocCatalog>
+}) {
+  return <>
     {(catalog.totalPages === 0 || catalog.totalPages === 1) &&
       <p className="muted" role="status">{catalog.totalPages === 0 ? '共 0 页' : '第 1 页 / 共 1 页'}</p>}
     {((catalog.totalPages ?? 0) > 1 || catalog.page > 0 || catalog.more) && <div className="personal-card-actions" role="group" aria-label="官方目录分页">
@@ -86,21 +94,25 @@ function OfficialEntry({ row, packLabel, pending, onAdd }: {
     }).catch(cause => { if (!request.signal.aborted) setError(describeError(cause)) })
     return () => request.abort()
   }, [open, entry, path, row.id])
-  return <details className="personal-card-panel coc-library-entry" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{row.name} <small className="muted">· {packLabel ?? cocLibraryKinds[row.kind].name}</small></summary>
-    {open && <>
-      {row.alias && <p className="muted">{row.alias}</p>}
-      <ErrorText error={error} />
-      {!entry && !error && <p role="status" className="muted">正在读取条目…</p>}
-      {entry && <>
-        <CocLibraryEntryDetails entry={entry} />
-        {entry.data.mechanics && <div className="coc-official-mechanics">
-          <strong>详细机制</strong>
-          <p>{entry.data.mechanics}</p>
-        </div>}
-        {onAdd && <CocPackSelectionButtons pending={pending} add={usage => onAdd(entry, path, row.packId, usage)} />}
-      </>}
+  const source = packLabel ?? cocLibraryKinds[row.kind].name
+  const body = <>
+    {row.alias && <p className="muted">{row.alias}</p>}
+    <ErrorText error={error} />
+    {!entry && !error && <p role="status" className="muted">正在读取条目…</p>}
+    {entry && <>
+      <CocLibraryEntryDetails entry={entry} />
+      {entry.data.mechanics && <div className="coc-official-mechanics">
+        <strong>详细机制</strong>
+        <p>{entry.data.mechanics}</p>
+      </div>}
+      {onAdd && <CocPackSelectionButtons pending={pending} add={usage => onAdd(entry, path, row.packId, usage)} />}
     </>}
+  </>
+  return <details className={onAdd ? 'coc-picker-entry' : 'personal-card-panel coc-library-entry'}
+    onToggle={event => setOpen(event.currentTarget.open)}>
+    {onAdd ? <CocPickerEntrySummary name={row.name} pack={source} /> :
+      <summary>{row.name} <small className="muted">· {source}</small></summary>}
+    {open && (onAdd ? <div className="coc-picker-entry-body">{body}</div> : body)}
   </details>
 }
 
