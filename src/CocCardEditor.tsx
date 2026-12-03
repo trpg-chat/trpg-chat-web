@@ -153,7 +153,10 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
       }
     }
     const skillError = cocSkillValidationError(values, points, occupation, card?.data)
-    if (skillError) { setTab(1); throw new Error(skillError) }
+    if (skillError) {
+      setTab(1)
+      throw new Error(skillError)
+    }
     if (!card && Number(rendered.cthulhu_mythos || 0) !== 0) {
       setTab(1)
       throw new Error('标准调查员的起始克苏鲁神话为 0，请移除神话加点')
@@ -258,7 +261,10 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
             const invalid = event.target as HTMLElement
             event.preventDefault()
             setTab(index)
-            requestAnimationFrame(() => { invalid.focus(); if (invalid instanceof HTMLInputElement) invalid.reportValidity() })
+            requestAnimationFrame(() => {
+              invalid.focus()
+              if (invalid instanceof HTMLInputElement) invalid.reportValidity()
+            })
           }
         }}>
           <div className="coc-builder-tab-panel" id={`${id}-0`} data-coc-tab={0} data-active={tab === 0}>

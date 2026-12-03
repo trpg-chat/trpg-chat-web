@@ -46,7 +46,10 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
   const [confirmEnd, setConfirmEnd] = useState<PlaySession | null>(null)
   const alive = useRef(true)
   const recordsGeneration = useRef(0)
-  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
 
   // Realtime refresh updates server snapshots only; each card's editable draft stays intact.
   useEffect(() => {
@@ -152,13 +155,18 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
 
   async function changeSession(action: 'start' | 'end', endingId?: number) {
     if (pending || (action === 'end' && endingId === undefined)) return
-    setPending(true); setError(''); setNotice('')
+    setPending(true)
+    setError('')
+    setNotice('')
     try {
       await api(action === 'start' ? path : `${path}/${endingId}`, action === 'start' ? 'POST' : 'PATCH')
       const next = await api<PlaySession[]>(path)
       if (!alive.current) return
       setSessions(next)
-      if (action === 'start') { setSessionId(next.find(item => !item.endedAt)?.id ?? next[0]?.id ?? null); setCharacterId(null) }
+      if (action === 'start') {
+        setSessionId(next.find(item => !item.endedAt)?.id ?? next[0]?.id ?? null)
+        setCharacterId(null)
+      }
       else if (endingId !== undefined) setSessionId(endingId)
       setConfirmEnd(null)
       setNotice(action === 'start' ? '新场次已开始。' : '场次已结束，已保存的状态和本场成长清单可在历史场次中查看。')
@@ -170,7 +178,8 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
   async function save(event: FormEvent) {
     event.preventDefault()
     if (pending || readOnly || !draft || !system || characterId === null || sessionId === null) return
-    setError(''); setNotice('')
+    setError('')
+    setNotice('')
     const cleaned = Object.fromEntries(fields.map(field => [field.key, (draft.values[field.key] ?? '').trim()]).filter(([, value]) => value !== ''))
     for (const field of fields) {
       const value = cleaned[field.key]
@@ -179,7 +188,8 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
         const validNumber = field.key === 'cash_current' ? /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(number) : Number.isSafeInteger(number)
         const max = field.max
         if (!validNumber || (field.min !== undefined && number < field.min) || (max !== undefined && number > max)) {
-          setError(`请输入范围内的${field.key === 'cash_current' ? '金额（最多两位小数）' : '整数'}作为「${field.label}」`); return
+          setError(`请输入范围内的${field.key === 'cash_current' ? '金额（最多两位小数）' : '整数'}作为「${field.label}」`)
+          return
         }
         cleaned[field.key] = String(number)
       }
@@ -208,7 +218,9 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
   async function selectCheckCharacter(next: number | null) {
     if (pending || !selectedSession || readOnly || !ruleSystem || binding) return
     const selectedId = selectedSession.id
-    setPending(true); setError(''); setNotice('')
+    setPending(true)
+    setError('')
+    setNotice('')
     try {
       await api(`${path}/${selectedId}/active-character`, 'PUT', { characterId: next })
       if (!alive.current) return
@@ -222,7 +234,8 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
 
   async function replaceDraft() {
     if (pending || sessionId === null || characterId === null || !system) return
-    setPending(true); setError('')
+    setPending(true)
+    setError('')
     try {
       const latest = await api<PlayCharacter[]>(`${path}/${sessionId}/characters`)
       if (!alive.current) return
@@ -238,12 +251,17 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
 
   async function carryPrevious() {
     if (pending || !previousSession || characterId === null || !draft || !system) return
-    setPending(true); setError(''); setNotice('')
+    setPending(true)
+    setError('')
+    setNotice('')
     try {
       const previous = await api<PlayCharacter[]>(`${path}/${previousSession.id}/characters`)
       if (!alive.current) return
       const previousCharacter = previous.find(item => item.characterId === characterId)
-      if (!previousCharacter) { setError('上一场没有保存此角色的状态，可直接填写本场状态。'); return }
+      if (!previousCharacter) {
+        setError('上一场没有保存此角色的状态，可直接填写本场状态。')
+        return
+      }
       setDrafts(current => {
         const draft = current[draftKey]
         const values = carryPlayState(system, previousCharacter.values, sheet, draft.values, draft.savedValues)
@@ -273,7 +291,12 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
     {!sessions && !error && <p className="muted" role="status">正在读取场次…</p>}
     {sessions?.length === 0 && <p className="muted">{isHost ? '尚无场次。' : '尚无场次。由主持或管理员开始新场次后，即可选择角色卡记录状态。'}</p>}
     {!!sessions?.length && <>
-      <Field label="查看场次"><select value={sessionId ?? ''} disabled={pending} onChange={event => { setSessionId(Number(event.target.value)); setCharacterId(null); setError(''); setNotice('') }}>
+      <Field label="查看场次"><select value={sessionId ?? ''} disabled={pending} onChange={event => {
+        setSessionId(Number(event.target.value))
+        setCharacterId(null)
+        setError('')
+        setNotice('')
+      }}>
         {sessions.map(item => <option key={item.id} value={item.id}>{item.endedAt ? '历史 · ' : '进行中 · '}{sessionTime(item.startedAt)}</option>)}
       </select></Field>
       {selectedSession?.endedAt && <p className="muted">本场已于 {sessionTime(selectedSession.endedAt)} 结束。{!isHost && '以下为已保存的历史状态。'}</p>}
@@ -283,7 +306,11 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
       {!isHost && !rows && !error && <p className="muted" role="status">正在读取本场角色状态…</p>}
       {!isHost && rows && cards && <>
         {binding ? <p><strong>本场出场角色</strong>　{binding.name} · v{binding.revision}</p>
-        : <Field label={readOnly ? '本场角色' : '选择本场使用的角色卡'}><select value={characterId !== null && choices.some(item => item.id === characterId) ? characterId : ''} disabled={pending} onChange={event => { setCharacterId(event.target.value ? Number(event.target.value) : null); setError(''); setNotice('') }}>
+        : <Field label={readOnly ? '本场角色' : '选择本场使用的角色卡'}><select value={characterId !== null && choices.some(item => item.id === characterId) ? characterId : ''} disabled={pending} onChange={event => {
+          setCharacterId(event.target.value ? Number(event.target.value) : null)
+          setError('')
+          setNotice('')
+        }}>
           <option value="">选择角色卡</option>{choices.map(item => <option key={item.id} value={item.id}>{item.name}{rows.some(row => row.characterId === item.id) ? ' · 已保存状态' : ''}</option>)}
         </select></Field>}
         {!choices.length && <p className="muted">{readOnly ? '你在本场没有保存角色状态。' : '你还没有可用的角色卡，请先在「我的角色卡」创建 COC 7 版或 DND 2024 角色。'}</p>}
@@ -330,7 +357,10 @@ export function CampaignPlaySessions({ channelId, userId, started, canManage, is
           {!readOnly && extendedCoc && system === 'COC7' && <div>
             <p className="muted">请按实际损失填写本游戏日累计值，恢复理智时保留已累计的损失。守秘人宣布进入下一游戏日后，可用当前理智重设基线并将累计损失归零。旧记录缺少累计值时请按跑团记录核对。</p>
             {Number(values.san_day_start) > 0 && Number(values.san_day_loss) * 5 >= Number(values.san_day_start) && <p role="status">本游戏日累计理智损失已达到日初理智的五分之一，按不定期失常处理。</p>}
-            <button type="button" className="button subtle" disabled={pending || !values.san_current} onClick={() => { update('san_day_start', values.san_current); update('san_day_loss', '0') }}>开始新游戏日</button>
+            <button type="button" className="button subtle" disabled={pending || !values.san_current} onClick={() => {
+              update('san_day_start', values.san_current)
+              update('san_day_loss', '0')
+            }}>开始新游戏日</button>
           </div>}
           {!readOnly && <button type="submit" className="button primary" disabled={pending || conflict}>{pending ? '处理中…' : '保存本场状态'}</button>}
         </form>}

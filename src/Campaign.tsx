@@ -58,23 +58,34 @@ export function CampaignPanel({ channelId, channelName, userId, panel, revision,
   const [notice, setNotice] = useState(false)
   const [inviteId, setInviteId] = useState('')
   const alive = useRef(true)
-  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
   async function act(method: string, suffix: string, body?: object) {
     if (pending) return
-    setPending(true); setError('')
+    setPending(true)
+    setError('')
     try {
       await api(`${path}${suffix}`, method, body)
       if (!suffix.startsWith('/announcements')) refreshServer()
       refreshCampaign()
       return true
-    } catch (cause) { if (alive.current) setError(describeError(cause)); return false }
-    finally { if (alive.current) setPending(false) }
+    } catch (cause) {
+      if (alive.current) setError(describeError(cause))
+      return false
+    } finally {
+      if (alive.current) setPending(false)
+    }
   }
   const available = serverMembers.filter(member => member.id !== state?.host?.id && !state?.admins.some(admin => admin.id === member.id) && !state?.participants.some(person => person.id === member.id))
   return <div className="campaign-section">
     <ErrorText error={error || info?.error || ''} />
     {!state && !error && !info?.error && <p className="muted" role="status">正在读取跑团信息…</p>}
-    {state && panel === 'INFO' && <ChannelRoomInformation state={state} channelId={channelId} name={channelName} onChanged={() => { refreshCampaign(); refreshServer() }} />}
+    {state && panel === 'INFO' && <ChannelRoomInformation state={state} channelId={channelId} name={channelName} onChanged={() => {
+      refreshCampaign()
+      refreshServer()
+    }} />}
     {state && panel === 'CAMPAIGN' && <>
       <h3>{state.started ? '跑团进行中' : '跑团筹备中'}</h3>
       <p className="muted">你的身份：{({ HOST: '主持', ADMIN: '管理员', PLAYER: '玩家', AUDIENCE: '观众' })[state.myRole]}{state.myStatus === 'APPLIED' ? ' · 申请待审核' : state.myStatus === 'INVITED' ? ' · 已收到玩家邀请' : ''}</p>
@@ -117,10 +128,14 @@ export function CampaignPanel({ channelId, channelName, userId, panel, revision,
     </>}
     {settings && state && <Modal title="主持与跑团管理员" onClose={() => setSettings(false)}><ActionForm onDone={() => setSettings(false)} onSubmit={async form => {
       await api<CampaignState>(path, 'PATCH', { hostId: Number(form.get('hostId')), adminIds: form.getAll('admins').map(Number) })
-      refreshCampaign(); refreshServer()
+      refreshCampaign()
+      refreshServer()
     }}><Field label="主持"><select name="hostId" required defaultValue={state.host?.id ?? ''}><option value="" disabled>选择主持</option>{serverMembers.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field>
       <fieldset className="campaign-admins"><legend>跑团管理员</legend>{serverMembers.map(person => <label key={person.id} className="checkbox-field"><input type="checkbox" name="admins" value={person.id} defaultChecked={state.admins.some(admin => admin.id === person.id)} />{person.name}</label>)}</fieldset></ActionForm></Modal>}
-    {notice && <Modal title="发布跑团公告" onClose={() => setNotice(false)}><ActionForm submitLabel="发布公告" onDone={() => setNotice(false)} onSubmit={async form => { await api(`${path}/announcements`, 'POST', { body: formValue(form, 'body') }); refreshCampaign() }}><Field label="公告内容"><textarea name="body" required maxLength={4000} rows={6} /></Field></ActionForm></Modal>}
+    {notice && <Modal title="发布跑团公告" onClose={() => setNotice(false)}><ActionForm submitLabel="发布公告" onDone={() => setNotice(false)} onSubmit={async form => {
+      await api(`${path}/announcements`, 'POST', { body: formValue(form, 'body') })
+      refreshCampaign()
+    }}><Field label="公告内容"><textarea name="body" required maxLength={4000} rows={6} /></Field></ActionForm></Modal>}
   </div>
 }
 
@@ -129,7 +144,24 @@ export function CampaignInvitations({ serverId, refresh, openChannel, revision }
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const reload = useCallback(async () => setItems(await api(`/servers/${serverId}/campaign-invitations`)), [serverId])
-  useEffect(() => { let active = true; void api<{ channelId: number; channelName: string }[]>(`/servers/${serverId}/campaign-invitations`).then(data => { if (active) setItems(data) }).catch(() => {}); return () => { active = false } }, [serverId, revision])
+  useEffect(() => {
+    let active = true
+    void api<{ channelId: number; channelName: string }[]>(`/servers/${serverId}/campaign-invitations`).then(data => { if (active) setItems(data) }).catch(() => {})
+    return () => { active = false }
+  }, [serverId, revision])
   if (!items.length && !error) return null
-  return <section className="campaign-invitations" aria-label="跑团玩家邀请"><h2>跑团玩家邀请</h2><ErrorText error={error} />{items.map(item => <div className="campaign-person" key={item.channelId}><span>{item.channelName}</span>{[true, false].map(accept => <button key={String(accept)} className={`button ${accept ? 'primary' : 'subtle'}`} disabled={pending} onClick={async () => { setPending(true); setError(''); try { await api(`/channels/${item.channelId}/campaign/invitations/respond`, 'POST', { accept }); await reload(); await refresh(serverId); if (accept) openChannel(item.channelId) } catch (cause) { setError(describeError(cause)) } finally { setPending(false) } }}>{accept ? '接受邀请' : '拒绝'}</button>)}</div>)}</section>
+  return <section className="campaign-invitations" aria-label="跑团玩家邀请"><h2>跑团玩家邀请</h2><ErrorText error={error} />{items.map(item => <div className="campaign-person" key={item.channelId}><span>{item.channelName}</span>{[true, false].map(accept => <button key={String(accept)} className={`button ${accept ? 'primary' : 'subtle'}`} disabled={pending} onClick={async () => {
+    setPending(true)
+    setError('')
+    try {
+      await api(`/channels/${item.channelId}/campaign/invitations/respond`, 'POST', { accept })
+      await reload()
+      await refresh(serverId)
+      if (accept) openChannel(item.channelId)
+    } catch (cause) {
+      setError(describeError(cause))
+    } finally {
+      setPending(false)
+    }
+  }}>{accept ? '接受邀请' : '拒绝'}</button>)}</div>)}</section>
 }

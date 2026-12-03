@@ -290,7 +290,10 @@ function RoleSettings({ server, refresh }: Pick<SettingsProps, 'server' | 'refre
             await api(`${path}/${role.id}`, 'DELETE')
             await directory.reload()
             await refresh()
-          }} onDone={() => { setSelectedId(null); setStatus('已删除角色。') }}>
+          }} onDone={() => {
+            setSelectedId(null)
+            setStatus('已删除角色。')
+          }}>
             <p className="muted">删除后，成员将失去此角色，频道中对应的权限设置也会移除。</p>
           </ActionForm>
         </details>
@@ -381,7 +384,10 @@ function MemberSettings({ server, actorId, refresh }: Pick<SettingsProps, 'serve
             await api(`${path}/${member.id}`, 'DELETE')
             await directory.reload()
             await refresh()
-          }} onDone={() => { setMemberId(undefined); setStatus('已移除成员。') }}>
+          }} onDone={() => {
+            setMemberId(undefined)
+            setStatus('已移除成员。')
+          }}>
             <p className="muted">移除「{member.name}」后，该成员需要重新使用邀请链接才能加入。</p>
           </ActionForm>
         </details>

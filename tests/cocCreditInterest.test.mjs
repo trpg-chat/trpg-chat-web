@@ -1,15 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { build } from 'esbuild'
-import { fileURLToPath } from 'node:url'
+import { loadTestModule } from './testModule.mjs'
 
-const bundle = await build({
-  entryPoints: [fileURLToPath(new URL('../src/cocSkillPoints.ts', import.meta.url))],
-  bundle: true, format: 'esm', write: false,
-})
-const { readCocSkillPoints, writeCocSkillPoints } = await import(
-  `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`
-)
+const { readCocSkillPoints, writeCocSkillPoints } = await loadTestModule('cocSkillPoints.ts')
 
 test('credit rating keeps occupation and interest allocations separate through save and reload', () => {
   for (const job of [0, 10]) {

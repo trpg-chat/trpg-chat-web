@@ -89,7 +89,10 @@ export function CocEditableChoice({ label, value, selectedId, placeholder, maxLe
       aria-controls={open ? id : undefined} aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
       autoComplete="off" maxLength={maxLength} placeholder={placeholder} value={draft ?? value}
       onBlur={event => {
-        if (preserveDraftOnBlur?.(event.relatedTarget)) { setOpen(false); setActive(-1) }
+        if (preserveDraftOnBlur?.(event.relatedTarget)) {
+          setOpen(false)
+          setActive(-1)
+        }
         else commitText()
       }} onChange={event => {
         const text = event.target.value
@@ -116,7 +119,11 @@ export function CocEditableChoice({ label, value, selectedId, placeholder, maxLe
         }
       }} />
     <button type="button" disabled={disabled} tabIndex={-1} aria-label={`选择${label}`} aria-expanded={open}
-      onMouseDown={event => event.preventDefault()} onClick={() => { input.current?.focus({ preventScroll: true }); setActive(-1); setOpen(!open) }}>
+      onMouseDown={event => event.preventDefault()} onClick={() => {
+        input.current?.focus({ preventScroll: true })
+        setActive(-1)
+        setOpen(!open)
+      }}>
       <ChevronDown size={14} aria-hidden="true" />
     </button>
     {open && createPortal(<div className="coc-editable-options" role="listbox" aria-label={label} id={id} ref={list} style={position}>

@@ -99,7 +99,10 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const [drawer, setDrawer] = useState(false)
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1100px)')
-    const resize = () => { setNarrow(media.matches); if (!media.matches) setDrawer(false) }
+    const resize = () => {
+      setNarrow(media.matches)
+      if (!media.matches) setDrawer(false)
+    }
     media.addEventListener('change', resize)
     resize()
     return () => media.removeEventListener('change', resize)
@@ -379,7 +382,8 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
           return
         }
         await api(`/channels/${channel.id}/campaign/players/${removePlayer.id}`, 'PUT', { action: 'REMOVE' })
-        refreshCampaign(); refreshServer()
+        refreshCampaign()
+        refreshServer()
       }}><p>{publicRoom ? `移除「${removePlayer.name}」？此玩家将失去本团的房间访问权限。` : `移除「${removePlayer.name}」的本团玩家身份？`}</p></ActionForm></Modal>}
       {mapTrigger && <Suspense fallback={<p role="status">正在打开地图…</p>}><MapViewer trigger={mapTrigger} restoreFocus={restoreMapFocus}
         userId={user.id} canManage={canManage} members={campaign?.campaign?.roster ?? publicRoom?.roster}

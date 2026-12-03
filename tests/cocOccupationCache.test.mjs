@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { build } from 'esbuild'
+import { bundleTestModule } from './testModule.mjs'
 
-const result = await build({ entryPoints: ['src/cocOccupationCache.ts'], bundle: true, write: false, format: 'esm', platform: 'node', define: { 'import.meta.env': '{}' } })
+const moduleUrl = await bundleTestModule('cocOccupationCache.ts', { platform: 'node', define: { 'import.meta.env': '{}' } })
 let version = 0
-const freshModule = () => import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}#${++version}`)
+const freshModule = () => import(`${moduleUrl}#${++version}`)
 const payload = { version: 'cy23.3plus-test', occupations: [{ id: 'cy23-row-4', sourceRow: 4, name: '会计师', credit: [30, 70], terms: '教育×4', formula: 'EDU*4', skills: '会计', description: '', marks: { 会计: '★' }, groups: [0, 0, 0, 0, 2] }] }
 const storage = () => {
   const entries = new Map()

@@ -171,7 +171,10 @@ export function MapMeasureLayer({ measure, image, cellSize, scale }: Props & { s
       setHover(null)
     }
     function move(event: PointerEvent) {
-      if (event.pointerType !== 'mouse' || event.buttons) { clear(); return }
+      if (event.pointerType !== 'mouse' || event.buttons) {
+        clear()
+        return
+      }
       // A click commits integer CSS pixels even when pointermove reports subpixels.
       mouse = { x: Math.floor(event.clientX), y: Math.floor(event.clientY) }
       schedule()

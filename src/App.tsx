@@ -93,11 +93,22 @@ export function App() {
   if (loading) return <main className="boot-screen"><Logo /><LoadingStatus>正在验证登录状态…</LoadingStatus></main>
   if (error) return <main className="boot-screen"><Logo /><ErrorText error={error} /><button className="button primary" onClick={loadUser}>重新连接</button></main>
   if (reset || !user) return <Auth reset={reset} invite={invite} loginNotice={loginNotice} onAuthenticated={authenticated}
-    onClearReset={() => { setReset(null); removeParam('reset'); setUser(null) }} />
+    onClearReset={() => {
+      setReset(null)
+      removeParam('reset')
+      setUser(null)
+    }} />
   if (sharedCharacter !== null) return <SharedCocCharacter token={sharedCharacter} />
   return <Workspace user={user} setUser={setUser} invite={invite} inviteError={inviteError}
-    passwordChanged={() => { setLoginNotice('密码已修改，请使用新密码重新登录。'); setUser(null) }}
-    clearInvite={() => { setInvite(null); setInviteError(''); removeParam('invite') }} />
+    passwordChanged={() => {
+      setLoginNotice('密码已修改，请使用新密码重新登录。')
+      setUser(null)
+    }}
+    clearInvite={() => {
+      setInvite(null)
+      setInviteError('')
+      removeParam('invite')
+    }} />
 }
 
 const compactMedia = '(max-width: 780px), (max-width: 1040px) and (orientation: landscape) and (pointer: coarse)'
@@ -794,7 +805,11 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
             : <TabletopPanels key={channel.id} channel={channel} user={user} legacyManager={legacyManager} revision={tabletopRevision}
                 campaign={campaign} refreshCampaign={refreshTabletop} selected={roomTab} onSelect={selectRoomTab} chat={renderChat}
                 serverMembers={details.members} refreshServer={refreshSelectedServer} publicRoom={standalone ? publicRoom ?? undefined : undefined}
-                onUpdatePublic={detail => { setPublicRoom(detail); refreshTabletop(); refreshSelectedServer() }}
+                onUpdatePublic={detail => {
+                  setPublicRoom(detail)
+                  refreshTabletop()
+                  refreshSelectedServer()
+                }}
                 onOpenCharacters={user.personalCharacters ? openCharacterPage : undefined}
                 onEditCard={user.personalCharacters ? (id, trigger) => openCharacterPage(trigger, id) : undefined} />
           ) : details && channel?.kind === 'TICKET' ? (

@@ -22,7 +22,10 @@ export function useCocExpansionPacks(entries?: CocLibraryEntry[] | null) {
   useEffect(() => {
     const request = new AbortController()
     api<ExpansionPack[]>(cocPacksPath, 'GET', undefined, request.signal).then(result => {
-      if (!request.signal.aborted) { setPacks(result); setError('') }
+      if (!request.signal.aborted) {
+        setPacks(result)
+        setError('')
+      }
     }).catch(cause => { if (!request.signal.aborted) setError(describeError(cause)) })
     return () => request.abort()
   }, [version, entries])
@@ -87,14 +90,22 @@ export function CocExpansionPacks({ entries, onEntriesChanged }: {
       <div className="personal-card-actions" role="group" aria-label="扩展包来源">
         {(Object.keys(scopes) as Scope[]).map(value => <button key={value} type="button" aria-pressed={scope === value}
           className={`button ${scope === value ? 'primary' : 'subtle'}`}
-          onClick={() => { setScope(value); setQuery(''); setNotice(''); setActionError('') }}>{scopes[value]}</button>)}
+          onClick={() => {
+            setScope(value)
+            setQuery('')
+            setNotice('')
+            setActionError('')
+          }}>{scopes[value]}</button>)}
       </div>
       <div className="personal-card-actions">
         {scope !== 'official' && <>
           <button type="button" className="button subtle" onClick={() => setDialog({ mode: 'edit' })}>新建扩展包</button>
           <button type="button" className="button subtle" onClick={() => setDialog({ mode: 'import' })}>导入 JSON</button>
         </>}
-        <button type="button" className="text-button" onClick={() => { setActionError(''); refresh() }}>刷新扩展包</button>
+        <button type="button" className="text-button" onClick={() => {
+          setActionError('')
+          refresh()
+        }}>刷新扩展包</button>
       </div>
     </div>
     <Field label={scope === 'official' ? '搜索官方扩展包名称' : '搜索扩展包、作者或资料名称'}>
@@ -136,7 +147,12 @@ export function CocExpansionPacks({ entries, onEntriesChanged }: {
       </div>}
     </details>)}
     {dialog?.mode === 'edit' && <EditPack pack={dialog.pack} entries={entries} close={() => setDialog(undefined)}
-      saved={pack => { setScope('mine'); setQuery(''); setLinked(pack.id); saved(`已保存「${pack.name}」。`) }} />}
+      saved={pack => {
+        setScope('mine')
+        setQuery('')
+        setLinked(pack.id)
+        saved(`已保存「${pack.name}」。`)
+      }} />}
     {dialog?.mode === 'entry' && <PackEntryEditor pack={dialog.pack} entry={dialog.entry} close={() => setDialog(undefined)}
       saved={() => saved(dialog.entry ? '已保存条目。' : '已把新条目加入扩展包。', true)} />}
     {dialog?.mode === 'sharing' && <SharingSettings pack={dialog.pack} onChanged={refresh} close={() => setDialog(undefined)} />}
@@ -147,7 +163,9 @@ export function CocExpansionPacks({ entries, onEntriesChanged }: {
       }}><p>删除「{dialog.pack.name}」并停止分享？已有卡片和个人条目保留。</p></ActionForm>
     </Modal>}
     {dialog?.mode === 'import' && <CocLibraryTransfer onClose={() => setDialog(undefined)} onImported={message => {
-      setScope('mine'); setQuery(''); saved(message, true)
+      setScope('mine')
+      setQuery('')
+      saved(message, true)
     }} />}
   </div>
 }
@@ -232,7 +250,10 @@ function SharingSettings({ pack, close, onChanged }: { pack: ExpansionPack; clos
     {!sharing && !error && <p role="status">正在读取分享设置…</p>}
     {sharing && <>
       <Field label="可见范围"><select value={sharing.publicPack ? 'public' : 'private'} disabled={pending}
-        onChange={event => { const publicPack = event.target.value === 'public'; void update(() => api(path, 'PUT', { publicPack })) }}>
+        onChange={event => {
+          const publicPack = event.target.value === 'public'
+          void update(() => api(path, 'PUT', { publicPack }))
+        }}>
         <option value="private">私人 · 仅自己与获分享的人</option><option value="public">公开 · 所有登录用户可发现</option>
       </select></Field>
       <div className="coc-library-entries">

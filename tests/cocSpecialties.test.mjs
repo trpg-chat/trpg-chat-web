@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { build } from 'esbuild'
-import { fileURLToPath } from 'node:url'
+import { loadTestModule } from './testModule.mjs'
 
-const result = await build({
-  stdin: {
-    contents: "export * from './cocSpecialties'; export * from './cocSkillPoints'",
-    resolveDir: fileURLToPath(new URL('../src/', import.meta.url)),
-  },
-  bundle: true, format: 'esm', write: false,
-})
-const { cocSpecialtyOptions, cocSkillRows, getCocSkillBase, readCocSkillPoints, writeCocSkillPoints, cocSkillValidationError,
-  preferredCocRifleKey, cocAllocatedSkillPoints, cocFirearmSlots, cocProficiencies, cocSkillSlots, searchCocSpecialties } = await import(
-  `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`
-)
+const {
+  cocSpecialtyOptions, cocSkillRows, getCocSkillBase, readCocSkillPoints, writeCocSkillPoints, cocSkillValidationError,
+  preferredCocRifleKey, cocAllocatedSkillPoints, cocFirearmSlots, cocProficiencies, cocSkillSlots, searchCocSpecialties,
+} = await loadTestModule(['cocSpecialties.ts', 'cocSkillPoints.ts'])
 
 test('each named specialty slot has distinct editable suggestions, including numbered rows', () => {
   for (const row of cocSkillRows.filter(row => row.specialty)) {

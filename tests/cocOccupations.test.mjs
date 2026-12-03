@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { build } from 'esbuild'
 import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
+import { loadTestModule } from './testModule.mjs'
 
-const result = await build({ entryPoints: ['src/cocOccupationLibrary.ts'], bundle: true, write: false, format: 'esm', platform: 'node' })
-const library = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
+const library = await loadTestModule('cocOccupationLibrary.ts', { platform: 'node' })
 const backendCatalog = await readFile(new URL('../../../backend/src/main/resources/coc/occupations.json', import.meta.url), 'utf8')
   .then(raw => JSON.parse(raw).occupations, error => {
     if (error.code !== 'ENOENT') throw error

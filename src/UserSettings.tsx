@@ -23,12 +23,20 @@ export function UserSettings({ user, compact, close, updateUser, passwordChanged
   function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
     let next: number
     switch (event.key) {
-      case 'Home': next = 0; break
-      case 'End': next = tabs.length - 1; break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = tabs.length - 1
+        break
       case 'ArrowLeft':
-      case 'ArrowUp': next = (active + tabs.length - 1) % tabs.length; break
+      case 'ArrowUp':
+        next = (active + tabs.length - 1) % tabs.length
+        break
       case 'ArrowRight':
-      case 'ArrowDown': next = (active + 1) % tabs.length; break
+      case 'ArrowDown':
+        next = (active + 1) % tabs.length
+        break
       default: return
     }
     event.preventDefault()

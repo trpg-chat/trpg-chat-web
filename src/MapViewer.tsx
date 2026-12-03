@@ -90,7 +90,10 @@ export function MapViewer({ scene, layers, edit, userId, canManage, members, can
   }, [trigger, restoreFocus])
 
   return <dialog ref={dialog} className="modal map-viewer" aria-labelledby={title}
-    onCancel={event => { event.preventDefault(); onClose() }}>
+    onCancel={event => {
+      event.preventDefault()
+      onClose()
+    }}>
     <header className="map-viewer-heading">
       <span className="map-heading-compass" aria-hidden="true"><Compass size={24} strokeWidth={1.6} /></span>
       <div className="map-viewer-title">
@@ -254,7 +257,10 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, canUpl
   function saveGrid(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (gridEnabled && grid && !layerDrag.current) void save('PUT', '/grid', grid).then(saved => {
-      if (saved) { setGridDraft(null); selectTool(null) }
+      if (saved) {
+        setGridDraft(null)
+        selectTool(null)
+      }
     })
   }
 
@@ -385,7 +391,10 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, canUpl
     const drag = layerDrag.current
     if (drag?.pointerId === event.pointerId) {
       const allowed = drag.type === 'grid' ? manager && gridEnabled : layers?.tokens.some(token => token.id === drag.token.id && canMove(token))
-      if (event.type !== 'pointerup' || !fit || !allowed) { cancelLayerDrag(); return }
+      if (event.type !== 'pointerup' || !fit || !allowed) {
+        cancelLayerDrag()
+        return
+      }
       layerDrag.current = null
       setDragging(false)
       if (drag.type === 'grid') {
@@ -420,16 +429,33 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, canUpl
     }
     const step = event.shiftKey ? 160 : 48
     switch (event.key) {
-      case 'Enter': if (!activeTool || activeTool.type === 'align') return; void useTool(fitted); break
-      case 'ArrowLeft': updateView(1, fitted, { x: step, y: 0 }); break
-      case 'ArrowRight': updateView(1, fitted, { x: -step, y: 0 }); break
-      case 'ArrowUp': updateView(1, fitted, { x: 0, y: step }); break
-      case 'ArrowDown': updateView(1, fitted, { x: 0, y: -step }); break
+      case 'Enter':
+        if (!activeTool || activeTool.type === 'align') return
+        void useTool(fitted)
+        break
+      case 'ArrowLeft':
+        updateView(1, fitted, { x: step, y: 0 })
+        break
+      case 'ArrowRight':
+        updateView(1, fitted, { x: -step, y: 0 })
+        break
+      case 'ArrowUp':
+        updateView(1, fitted, { x: 0, y: step })
+        break
+      case 'ArrowDown':
+        updateView(1, fitted, { x: 0, y: -step })
+        break
       case '+':
-      case '=': updateView(1.25); break
-      case '-': updateView(1 / 1.25); break
+      case '=':
+        updateView(1.25)
+        break
+      case '-':
+        updateView(1 / 1.25)
+        break
       case '0':
-      case 'Home': setView(fitted); break
+      case 'Home':
+        setView(fitted)
+        break
       default: return
     }
     event.preventDefault()
@@ -518,7 +544,10 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, canUpl
     {context && <aside className="map-context-panel" aria-label={titles[context]}>
       <header className="map-context-heading">
         {context === 'details' && <button type="button" className="icon-button" aria-label="返回棋子列表" disabled={busy}
-          onClick={() => { selectTool(null); setPanel('tokens') }}><ArrowLeft size={17} /></button>}
+          onClick={() => {
+            selectTool(null)
+            setPanel('tokens')
+          }}><ArrowLeft size={17} /></button>}
         <h3>{titles[context]}</h3>
         <button type="button" className="icon-button map-context-close" aria-label="收起面板" title="收起面板 (Esc)" disabled={busy}
           onClick={() => choose('select')}><X size={17} /></button>
@@ -527,7 +556,8 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, canUpl
         {context === 'grid' && grid && layers && <><MapGridEditor grid={grid} preview={gridPreview} dirty={!!gridDraft} disabled={busy}
           onModeChange={async (enabled, visible) => {
             if (await save('PUT', '/grid', { ...layers.grid, ...(layers.grid.enabled !== undefined && { enabled }), visible })) {
-              setGridPreview(null); selectTool(null)
+              setGridPreview(null)
+              selectTool(null)
             }
           }}
           aligning={activeTool?.type === 'align'} onChange={setGridDraft}
@@ -547,7 +577,11 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, canUpl
           <MapTokenDetails key={selected.id} token={selected} pending={pending || dragging} save={manager ? save : undefined} members={members} imageActions={imageActions} />
           <MapTokenActions key={`actions-${selected.id}`} pending={busy} manager={manager} movable={canMove(selected)}
             onMove={() => selectTool({ type: 'move', tokenId: selected.id })} onLocate={() => locateToken(selected)} onDelete={async () => {
-              if (await save('DELETE', `/tokens/${selected.id}`)) { setTokenId(null); setPanel('tokens'); selectTool(null) }
+              if (await save('DELETE', `/tokens/${selected.id}`)) {
+                setTokenId(null)
+                setPanel('tokens')
+                selectTool(null)
+              }
             }} />
           {gridEnabled && canMove(selected) && <TokenSnap value={snap} change={changeSnap} />}
         </>}
@@ -562,7 +596,11 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, canUpl
               onDelete={id => void save('DELETE', `/annotations/${id}`)} />)}
         {context === 'encounter' && layers && <MapTokenInspector tokens={layers.tokens} members={members} imageActions={imageActions} selectedId={selected?.id ?? null}
           pending={pending || dragging} save={manager ? save : undefined}
-          onSelect={id => { setTokenId(id); const token = layers.tokens.find(item => item.id === id); if (token) locateToken(token) }} />}
+          onSelect={id => {
+            setTokenId(id)
+            const token = layers.tokens.find(item => item.id === id)
+            if (token) locateToken(token)
+          }} />}
         {context === 'measure' && <MapMeasureControls measure={measure} image={image} cellSize={measureCell} onExit={() => choose('select')} />}
       </div>
     </aside>}
@@ -584,7 +622,10 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, canUpl
         }}>
         <img src={url} alt={name} draggable={false}
           onLoad={event => setImage({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-          onError={() => { setImage(null); setLoadFailed(true) }} />
+          onError={() => {
+            setImage(null)
+            setLoadFailed(true)
+          }} />
         {image && visibleGrid && <svg className="map-layer-lines" viewBox={`0 0 ${image.width} ${image.height}`} aria-hidden="true">
           <MapGridLines grid={visibleGrid} />
         </svg>}
@@ -598,7 +639,10 @@ function MapCanvas({ name, url, layers, edit, userId, canManage, members, canUpl
           return !covered && !activeTool && (advanced || canMove(token)) ? <button key={token.id} className="map-token" type="button" style={style}
             data-color={token.color} data-moving={tokenPreview?.id === token.id} aria-pressed={selected?.id === token.id}
             data-movable={canMove(token)} onPointerDown={event => startTokenDrag(event, token)}
-            onClick={event => { event.stopPropagation(); if (!pending) inspect(token) }}><MapTokenFace token={token} /></button>
+            onClick={event => {
+              event.stopPropagation()
+              if (!pending) inspect(token)
+            }}><MapTokenFace token={token} /></button>
             : <span key={token.id} className="map-token" data-color={token.color} style={style}><MapTokenFace token={token} /></span>
         })}
         {image && layers && <AnnotationLayer annotations={layers.annotations ?? []} draft={activeTool?.type === 'annotate' ? activeTool : null}

@@ -98,7 +98,10 @@ function CardSelection({ binding, options, managing, requests, pending, onSave }
     {binding && !otherVersions.length && <p className="muted">当前角色只有一个可选的卡面版本。</p>}
     {(!binding || kind !== null) && !blocked && (options.length ? <form className="governance-form" onSubmit={event => void submit(event)}>
       {!forVersion && <Field label={binding ? '目标角色' : '选择出场角色'}><select required value={targetId} disabled={pending}
-        onChange={event => { setTargetId(event.target.value); setTargetRevision(String(cards.get(Number(event.target.value))?.revision ?? '')) }}>
+        onChange={event => {
+          setTargetId(event.target.value)
+          setTargetRevision(String(cards.get(Number(event.target.value))?.revision ?? ''))
+        }}>
         <option value="">选择角色卡</option>{characterOptions.map(card => <option key={card.characterId} value={card.characterId}>{card.name}</option>)}
       </select></Field>}
       {(targetId || forVersion) && <Field label={binding ? '目标卡面版本' : '卡面版本'}><select required disabled={pending}
@@ -212,7 +215,11 @@ function GovernancePanel({ channelId, userId, hostId, revision, ruleSystem, onCh
       })} /> : <>
       {player ? <>
         <Field label="团内玩家"><select value={selectedId} disabled={pending}
-          onChange={event => { setSelectedUser(Number(event.target.value)); setError(''); setNotice('') }}>
+          onChange={event => {
+            setSelectedUser(Number(event.target.value))
+            setError('')
+            setNotice('')
+          }}>
           {roster.map(member => <option key={member.id} value={member.id}>{member.label}</option>)}
         </select></Field>
         <article className="governance-card">

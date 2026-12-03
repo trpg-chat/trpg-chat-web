@@ -1,17 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { build } from 'esbuild'
-import { fileURLToPath } from 'node:url'
+import { loadTestModule } from './testModule.mjs'
 
-const result = await build({
-  stdin: {
-    contents: "export * from './cocRollParameters'; export * from './cocRollSkillContext'",
-    resolveDir: fileURLToPath(new URL('../src/', import.meta.url)),
-  },
-  bundle: true, format: 'esm', write: false,
-})
-const { cocRecordParameter, cocRollSkillContext, inferCocWeaponChance, parseLegacyCocParameter, resolveCocCheck,
-  updateCocRecordParameter } = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
+const {
+  cocRecordParameter, cocRollSkillContext, inferCocWeaponChance, parseLegacyCocParameter, resolveCocCheck, updateCocRecordParameter,
+} = await loadTestModule(['cocRollParameters.ts', 'cocRollSkillContext.ts'])
 
 test('official weapon ranges, shot order and mixed damage dice retain their parameters', () => {
   assert.deepEqual(parseLegacyCocParameter('range', '10/20/50 码'), [10, 20, 50].map(value => ({ mode: 'fixed', value, unit: '码' })))

@@ -83,12 +83,22 @@ export function calculateCocDerivedValues(values: SheetValues): CocDerivedValues
 
   if (str !== undefined && siz !== undefined) {
     const total = str + siz
-    if (total <= 64) { result.build = -2; result.damageBonus = '-2' }
-    else if (total <= 84) { result.build = -1; result.damageBonus = '-1' }
-    else if (total <= 124) { result.build = 0; result.damageBonus = '0' }
-    else if (total <= 164) { result.build = 1; result.damageBonus = '+1D4' }
-    else if (total <= 204) { result.build = 2; result.damageBonus = '+1D6' }
-    else {
+    if (total <= 64) {
+      result.build = -2
+      result.damageBonus = '-2'
+    } else if (total <= 84) {
+      result.build = -1
+      result.damageBonus = '-1'
+    } else if (total <= 124) {
+      result.build = 0
+      result.damageBonus = '0'
+    } else if (total <= 164) {
+      result.build = 1
+      result.damageBonus = '+1D4'
+    } else if (total <= 204) {
+      result.build = 2
+      result.damageBonus = '+1D6'
+    } else {
       const dice = Math.floor((total - 205) / 80) + 2
       result.build = dice + 1
       result.damageBonus = `+${dice}D6`

@@ -53,14 +53,20 @@ export function CampaignCocSpells({ channelId }: { channelId: number }) {
       pending = true
       try {
         const result = await api<Inbox>(path, 'GET', undefined, controller.signal)
-        if (!controller.signal.aborted) { setInbox(result); setError('') }
+        if (!controller.signal.aborted) {
+          setInbox(result)
+          setError('')
+        }
       } catch (cause) {
         if (!controller.signal.aborted) setError(describeError(cause))
       } finally { pending = false }
     }
     void read()
     const timer = window.setInterval(() => { if (!document.hidden) void read() }, 10000)
-    return () => { controller.abort(); window.clearInterval(timer) }
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
   }, [open, path, revision])
 
   async function save(share: Share) {
@@ -81,7 +87,10 @@ export function CampaignCocSpells({ channelId }: { channelId: number }) {
     <div className="campaign-section">
       <div className="campaign-actions">
         <button type="button" className="button subtle" disabled={!inbox?.players.length || Boolean(error)}
-          onClick={() => { setNotice(''); setSharing(true) }}>分享资料</button>
+          onClick={() => {
+            setNotice('')
+            setSharing(true)
+          }}>分享资料</button>
         <button type="button" className="button subtle" onClick={() => reload(value => value + 1)}>刷新</button>
       </div>
       <ErrorText error={error || saveError} />
@@ -162,8 +171,14 @@ function ShareResourceDialog({ players, onClose, onSend }: {
     }}>
       <ErrorText error={loadError} />
       <div className="personal-card-actions" role="group" aria-label="分享方式">
-        <button type="button" aria-pressed={!groupMode} onClick={() => { setGroupMode(false); setSelected('') }}>单条资料</button>
-        <button type="button" aria-pressed={groupMode} onClick={() => { setGroupMode(true); setSelected('') }}>整个扩展包</button>
+        <button type="button" aria-pressed={!groupMode} onClick={() => {
+          setGroupMode(false)
+          setSelected('')
+        }}>单条资料</button>
+        <button type="button" aria-pressed={groupMode} onClick={() => {
+          setGroupMode(true)
+          setSelected('')
+        }}>整个扩展包</button>
       </div>
       <Field label="搜索资料名称"><input type="search" value={query} onChange={event => setQuery(event.target.value)} /></Field>
       <Field label={groupMode ? '扩展包' : '物品、武器或法术'}><select value={bundle ? selected : ''} onChange={event => setSelected(event.target.value)}>

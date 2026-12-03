@@ -131,7 +131,10 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
   }
 
   return <dialog ref={fullscreen} className="coc-skill-fullscreen" aria-labelledby={heading}
-    onCancel={event => { event.preventDefault(); toggleFullscreen() }}>
+    onCancel={event => {
+      event.preventDefault()
+      toggleFullscreen()
+    }}>
     <section className="coc-builder-panel" aria-labelledby={heading}>
     <div className="coc-builder-title">
       <div className="coc-builder-title-actions"><h3 id={heading}>技能表</h3><CocTutorialButton topic="skills" />

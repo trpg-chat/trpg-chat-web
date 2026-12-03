@@ -184,9 +184,16 @@ export function CharacterCardImport({ cards, onImported, onClose, onEdit, onLibr
     </> : <>
       <div className="transfer-body" onDragOver={event => {
         if (event.dataTransfer.types.includes('Files')) event.preventDefault()
-      }} onDrop={event => { event.preventDefault(); setDragging(false); void read(event.dataTransfer.files) }}>
+      }} onDrop={event => {
+        event.preventDefault()
+        setDragging(false)
+        void read(event.dataTransfer.files)
+      }}>
         <input hidden type="file" accept=".json,application/json" aria-label="人物卡 JSON 文件" ref={input}
-          onChange={event => { void read(event.currentTarget.files); event.currentTarget.value = '' }} />
+          onChange={event => {
+            void read(event.currentTarget.files)
+            event.currentTarget.value = ''
+          }} />
         <button type="button" ref={picker} disabled={pending || failure?.uncertain}
           className={'transfer-picker' + (file ? ' has-file' : '')} data-dragging={dragging} onDragOver={dragOver}
           onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false) }}
