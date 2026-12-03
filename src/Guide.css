@@ -56,6 +56,12 @@
 .guide-chapters section { scroll-margin-top: 20px; padding-block: 20px; border-top: 1px solid var(--border); }
 .guide-chapters h2 { margin-bottom: 10px; font: 650 26px/1.4 var(--heading); }
 .guide-chapters h3 { margin-top: 12px; font-size: 15px; }
+.guide-manual .guide-chapters h3 + :is(p, ol) { margin-top: 4px; }
+.guide-manual .guide-chapters a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .guide-chapters p + p, .guide-chapters ol + p, .guide-chapters li + li { margin-top: 8px; }
 .guide-chapters ol { margin: 0; padding-inline-start: 1.5em; }
 .guide-dice {
@@ -71,6 +77,10 @@
 .guide-dice dt { min-width: 13ch; }
 .guide-dice dd { margin: 0; }
 .guide-dice code, .guide kbd { font: 500 14px/1.5 var(--number); }
+
+@media (min-width: 641px) and (min-height: 341px) {
+  .guide-manual .guide-index { max-height: calc(100dvh - 40px); overflow-y: auto; }
+}
 
 @media (max-width: 640px) {
   .guide { grid-template-columns: minmax(0, 1fr); }
