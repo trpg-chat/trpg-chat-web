@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 76" fill="none" stroke="#9C7950" stroke-linejoin="round">
+  <path d="M14 38h225l33-22h76l33 22h225M14 38h225l33 22h76l33-22h225M37 32h174l21 6-21 6H37m546-12H409l-21 6 21 6h174" opacity=".69"/>
+  <path d="m12 38 11-6v12Zm596 0-11-6v12ZM89 29l12 9-12 9-12-9Zm90 0 12 9-12 9-12-9Zm352 0 12 9-12 9-12-9Zm-90 0 12 9-12 9-12-9Zm-200-13 8-7 8 7-8 7Zm122 0 8-7 8 7-8 7ZM241 60l8-7 8 7-8 7Zm122 0 8-7 8 7-8 7Z" opacity=".8"/>
+  <circle cx="310" cy="38" r="29" fill="#F7ECCE" stroke="#567456" stroke-dasharray="3 4"/>
+  <path d="M310 7l5 11-2 28 10-3v6l-10 4v14l-3 4-3-4V53l-10-4v-6l10 3-2-28Z" fill="#D6B778"/>
+  <path d="M310 11v34m-1 10v12m-179-43v13m-6-7h12m330 8v13m-6-7h12M201 48v13m-6-7h12m214-39v13m-6-7h12" stroke="#4F7053" opacity=".8"/>
+</svg>

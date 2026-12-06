@@ -172,7 +172,10 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
         {cards && <>
           <div className="card-shelf-toolbar">
             <h2 tabIndex={-1} ref={stepTitle}>已保存的角色卡 <span>{cards.length}</span></h2>
-            <button type="button" className="button primary" onClick={() => { setNotice(''); setView({ kind: 'choose' }) }}>
+            <button type="button" className="button primary" onClick={() => {
+              setNotice('')
+              setView({ kind: 'choose' })
+            }}>
               <Plus size={16} aria-hidden="true" />创建角色卡
             </button>
           </div>
@@ -197,7 +200,10 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
             </li>)}
           </ul>}
           <div className="card-shelf-tools">
-            <button type="button" className="button subtle" onClick={() => { setNotice(''); setView({ kind: 'coc-library' }) }}>
+            <button type="button" className="button subtle" onClick={() => {
+              setNotice('')
+              setView({ kind: 'coc-library' })
+            }}>
               <BookOpenText size={16} aria-hidden="true" />CoC 扩展包
             </button>
             <CocTutorialButton />
@@ -208,7 +214,10 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
         <p role="status" className="muted">正在打开文件工具…</p>
       </Modal>}>
         {transfer.kind === 'import'
-          ? <CharacterCardImport cards={cards ?? []} onImported={card => { remember(card); setNotice(`已导入「${card.name}」`) }}
+          ? <CharacterCardImport cards={cards ?? []} onImported={card => {
+            remember(card)
+            setNotice(`已导入「${card.name}」`)
+          }}
               onEdit={editFromTransfer} onClose={closeTransfer} onLibrary={returnToLibrary} />
           : <CharacterCardExport card={transfer.card} onClose={closeTransfer} onEdit={editFromTransfer} />}
       </Suspense>}

@@ -1,4 +1,4 @@
-import { Link2, Plus, Ticket, Trash2 } from 'lucide-react'
+import { ChevronRight, Link2, Plus, Ticket, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, describeError, type Channel } from './api'
 import { ActionForm, ErrorText, Field, formValue, Modal } from './ui'
@@ -20,6 +20,7 @@ interface Lobby {
 
 interface CampaignLobbyProps {
   channelId: number
+  channelName: string
   canManage: boolean
   canCreate: boolean
   openChannel: (id: number) => void
@@ -29,7 +30,7 @@ interface CampaignLobbyProps {
   revision: number
 }
 
-export function CampaignLobby({ channelId, canManage, canCreate, openChannel, onCreate, refresh, hasUnread, revision }: CampaignLobbyProps) {
+export function CampaignLobby({ channelId, channelName, canManage, canCreate, openChannel, onCreate, refresh, hasUnread, revision }: CampaignLobbyProps) {
   const path = `/channels/${channelId}/tickets`
   const [data, setData] = useState<Lobby | null>(null)
   const [error, setError] = useState('')
@@ -52,25 +53,34 @@ export function CampaignLobby({ channelId, canManage, canCreate, openChannel, on
   }, [path, revision])
 
   const available = data?.availableChannels.filter(channel => !data.items.some(item => item.channelId === channel.id)) ?? []
+  const unreadCount = data?.items.filter(item => hasUnread(item.channelId)).length ?? 0
 
   return <div className="campaign-lobby">
-    {canManage && <div className="lobby-actions">
-      {canCreate && <button className="button primary" onClick={() => setCreating(true)}><Plus size={16} /> 创建跑团</button>}
-      <button className="button subtle" disabled={!available.length} onClick={() => setLinking(true)}><Link2 size={16} /> 关联已有跑团</button>
-    </div>}
+    <header className="lobby-banner">
+      <div className="lobby-overview">
+        <h2>{channelName}</h2>
+        {data && <p>{data.items.length} 个房间{unreadCount > 0 && ` · ${unreadCount} 个有未读消息`}</p>}
+      </div>
+      {canManage && <div className="lobby-actions">
+        <button className="button subtle" disabled={!available.length} onClick={() => setLinking(true)}><Link2 size={16} /> 关联已有跑团</button>
+        {canCreate && <button className="button primary" onClick={() => setCreating(true)}><Plus size={16} /> 创建跑团</button>}
+      </div>}
+    </header>
     <ErrorText error={error} />
     {!data && !error && <p className="muted" role="status">正在读取跑团…</p>}
     {data && !data.items.length && <p className="muted">大厅里暂无可查看的跑团。</p>}
     <div className="lobby-grid">{data?.items.map(item => <article className="lobby-card" key={item.id}>
       <button className="lobby-open" onClick={() => openChannel(item.channelId)}>
-        <Ticket size={21} aria-hidden="true" />
+        <span className="lobby-ticket" aria-hidden="true"><Ticket size={18} /></span>
+        <span className="lobby-seal" aria-hidden="true" />
         <strong>{item.channelName}</strong>
-        {item.title !== item.channelName && <span>{item.title}</span>}
-        {item.description && <span>{item.description}</span>}
-        <small>
-          {item.started ? '已开团' : '筹备中'}
+        {item.title !== item.channelName && <span className="lobby-subtitle">{item.title}</span>}
+        {item.description && <span className="lobby-description">{item.description}</span>}
+        <span className="lobby-card-footer">
+          <span className="lobby-status" data-started={item.started}>{item.started ? '已开团' : '筹备中'}</span>
           {hasUnread(item.channelId) && <span className="lobby-unread"><i className="unread-dot" />未读</span>}
-        </small>
+          <span className="lobby-enter">进入 <ChevronRight size={15} aria-hidden="true" /></span>
+        </span>
       </button>
       {canManage && <button className="icon-button" aria-label={`移除 ${item.channelName} 的入口`} onClick={() => setRemoving(item)}><Trash2 size={16} /></button>}
     </article>)}</div>

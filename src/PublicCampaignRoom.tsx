@@ -37,7 +37,10 @@ export function PublicCampaignRoomPanel({ panel, room, campaign, user, revision,
       <div className="campaign-actions">{canApply && <button type="button" className="button primary" ref={applyButton} onClick={() => setDialog('apply')}>{status === 'REVISION' ? '修改并重新提交' : '申请加入'}</button>}
         {(status === 'PENDING' || status === 'REVISION') && <button type="button" className="button subtle" onClick={() => setDialog('withdraw')}>撤回报名</button>}</div>
       {dialog === 'apply' && <Modal title="申请加入" onClose={() => setDialog(null)}><ApplicationForm campaign={room} onUpdate={onUpdate} onDone={() => setDialog(null)}
-        onOpenCharacters={onOpenCharacters ? () => { const trigger = applyButton.current; if (trigger) onOpenCharacters(trigger) } : undefined} /></Modal>}
+        onOpenCharacters={onOpenCharacters ? () => {
+          const trigger = applyButton.current
+          if (trigger) onOpenCharacters(trigger)
+        } : undefined} /></Modal>}
       {dialog === 'withdraw' && <Modal title="撤回报名" onClose={() => setDialog(null)}><ActionForm submitLabel="确认撤回" onDone={() => setDialog(null)} onSubmit={async () => {
         onUpdate(await api<PublicCampaignDetail>(`/public-campaigns/${room.id}/applications`, 'DELETE'))
       }}><p>撤回「{room.title}」的报名？</p></ActionForm></Modal>}
@@ -59,7 +62,8 @@ export function PublicCampaignRoomPanel({ panel, room, campaign, user, revision,
       <ActionForm submitLabel={dialog === 'start' ? '开始跑团' : '暂停跑团'} onDone={() => setDialog(null)} onSubmit={async () => {
         await api(`/channels/${channelId}/campaign`, 'PATCH', { started: dialog === 'start' })
         setNotice(dialog === 'start' ? '跑团已开始。' : '跑团已暂停。')
-        refreshCampaign(); refreshServer()
+        refreshCampaign()
+        refreshServer()
       }}><p>{dialog === 'start' ? '开始后，主持和玩家可以在主聊天发言。' : '暂停后，团员仍可查看已保存的场次记录。'}</p></ActionForm>
     </Modal>}
   </div>

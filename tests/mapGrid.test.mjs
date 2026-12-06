@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { build } from 'esbuild'
+import { loadTestModule } from './testModule.mjs'
 
-const bundle = await build({ entryPoints: ['src/mapGrid.ts'], bundle: true, write: false, format: 'esm' })
-const { snapTokenPosition } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
+const { snapTokenPosition } = await loadTestModule('mapGrid.ts')
 const image = { width: 400, height: 280 }
 const grid = { cellSize: 40, offsetX: 10, offsetY: 8 }
 

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { LoadingStatus } from './ui'
 import './styles.css'
+import './Appearance.css'
 
 const Guide = lazy(() => import('./Guide'))
 const Wiki = lazy(() => import('./wiki/Wiki'))

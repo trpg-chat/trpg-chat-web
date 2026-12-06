@@ -539,7 +539,10 @@ export function Chat({
             {!pinError && !pins.length && <p className="muted">暂无置顶消息。</p>}
             {pins.map(message => <div key={message.id} className="channel-pin">
               <button className="message-reference" disabled={jumping || loadingOlder}
-                onClick={() => { setPinsOpen(false); void jumpToMessage(message.id) }}>
+                onClick={() => {
+                  setPinsOpen(false)
+                  void jumpToMessage(message.id)
+                }}>
                 <span>{message.authorName} · {message.body}</span>
               </button>
               {canManage && <button className="icon-button" aria-label="取消置顶" disabled={pinPending}
@@ -622,17 +625,27 @@ export function Chat({
                       }}><Ellipsis size={18} /></button>
                       {menu?.id === message.id && (
                         <div className={`drop-menu ${menu.below ? 'opens-below' : ''}`}>
-                          {canSend && <button onClick={() => { setMenu(null); setReplyTo(message); textarea.current?.focus() }}><Reply size={15} /> 回复消息</button>}
+                          {canSend && <button onClick={() => {
+                            setMenu(null)
+                            setReplyTo(message)
+                            textarea.current?.focus()
+                          }}><Reply size={15} /> 回复消息</button>}
                           {canManage && <button disabled={pinPending} onClick={() => void togglePin(message, pinnedIds.has(message.id))}>
                             {pinnedIds.has(message.id) ? <><PinOff size={15} /> 取消置顶</> : <><Pin size={15} /> 置顶消息</>}
                           </button>}
-                          {own && canSend && !message.diceFormula && <button onClick={() => { setMenu(null); openDialog({ type: 'message', action: 'edit', message }) }}><Pencil size={15} /> 编辑消息</button>}
+                          {own && canSend && !message.diceFormula && <button onClick={() => {
+                            setMenu(null)
+                            openDialog({ type: 'message', action: 'edit', message })
+                          }}><Pencil size={15} /> 编辑消息</button>}
                           {(own || (canManage && channel.permissions)) &&
                             <button className="text-danger" onClick={() => {
                               setMenu(null)
                               openDialog({ type: 'confirm', title: '删除消息', description: '删除后其他成员将无法阅读这条消息。', path: `/messages/${message.id}` })
                             }}><Trash2 size={15} /> 删除消息</button>}
-                          {!own && <button onClick={() => { setMenu(null); openDialog({ type: 'message', action: 'report', message }) }}><Flag size={15} /> 举报消息</button>}
+                          {!own && <button onClick={() => {
+                            setMenu(null)
+                            openDialog({ type: 'message', action: 'report', message })
+                          }}><Flag size={15} /> 举报消息</button>}
                         </div>
                       )}
                     </div>
@@ -665,7 +678,10 @@ export function Chat({
             aria-autocomplete="list" aria-controls={activeSuggestion ? suggestionListId : undefined}
             aria-activedescendant={activeSuggestion ? `${suggestionListId}-${suggestionIndex}` : undefined}
             onChange={event => updateDraft(event.target.value)} onKeyDown={handleComposerKey}
-            onFocus={() => { setComposerFocused(true); setSuggestionsDismissed(false) }}
+            onFocus={() => {
+              setComposerFocused(true)
+              setSuggestionsDismissed(false)
+            }}
             onBlur={() => setComposerFocused(false)} />
           <button className="button send" aria-label="发送消息" title="发送消息" disabled={sending || !draft.trim()}
             onPointerDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}><Send size={17} /><span>发送</span></button>

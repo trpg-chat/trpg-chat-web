@@ -55,11 +55,18 @@ export function CocLongTextField({ label, value, onChange, maxLength = 4000, pla
   return <div className="coc-long-field">
     <span>{label}</span>
     <button type="button" ref={trigger} aria-label={`编辑${label}`} aria-haspopup="dialog"
-      onClick={() => { setDraft(value); setApplyError(''); setOpen(true) }}>
+      onClick={() => {
+        setDraft(value)
+        setApplyError('')
+        setOpen(true)
+      }}>
       <span className={value.trim() ? '' : 'coc-empty'}>{value.trim().replace(/\s+/g, ' ') || '未填写'}</span><small>编辑</small>
     </button>
     {open && createPortal(<dialog ref={dialog} className="coc-text-drawer" aria-labelledby={heading}
-      onCancel={event => { event.preventDefault(); close() }}>
+      onCancel={event => {
+        event.preventDefault()
+        close()
+      }}>
       <header><h3 id={heading}>编辑{label}</h3><button type="button" onClick={close}>关闭</button></header>
       <div className="coc-text-drawer-main"><textarea autoFocus aria-label={label} value={draft} maxLength={maxLength}
         placeholder={placeholder} onChange={event => {
@@ -128,17 +135,27 @@ export function CocPortraitField({ value, onChange, maxLength = cocPortraitMaxLe
       event.target.value = ''
       if (!file) return
       const request = ++generation.current
-      setBusy(true); setStatus('正在处理图片…')
+      setBusy(true)
+      setStatus('正在处理图片…')
       try {
         const result = await resizePortrait(file, maxLength)
-        if (generation.current === request) { onChange(result); setFailedValue(null); setStatus('肖像已添加，保存角色卡后生效。') }
+        if (generation.current === request) {
+          onChange(result)
+          setFailedValue(null)
+          setStatus('肖像已添加，保存角色卡后生效。')
+        }
       } catch (error) {
         if (generation.current === request) setStatus(error instanceof Error ? error.message : '无法显示这张图片，请选择其他图片。')
       } finally { if (generation.current === request) setBusy(false) }
     }} />
     <div className="coc-detail-actions"><button type="button" title="支持 JPG、PNG、WebP、GIF，最大 10 MB"
       disabled={busy} onClick={() => input.current?.click()}>{value ? '更换肖像' : '上传肖像'}</button>
-      {value && <button type="button" onClick={() => { generation.current += 1; setBusy(false); onChange(''); setStatus('已移除肖像。') }}>移除</button>}</div>
+      {value && <button type="button" onClick={() => {
+        generation.current += 1
+        setBusy(false)
+        onChange('')
+        setStatus('已移除肖像。')
+      }}>移除</button>}</div>
     <small role="status">{status}</small>
   </div>
 }
@@ -205,8 +222,14 @@ function RecordEditor({ kind, value, onChange, drawerDraft, rolls }: {
 
   function save(next: CocDetailRecord[]) {
     const serialized = next.length ? JSON.stringify(next) : ''
-    if (serialized.length > 4000) { setError('本组内容已达到保存容量，请缩短内容后再添加。'); return false }
-    setError(''); setNotice(''); onChange(serialized); return true
+    if (serialized.length > 4000) {
+      setError('本组内容已达到保存容量，请缩短内容后再添加。')
+      return false
+    }
+    setError('')
+    setNotice('')
+    onChange(serialized)
+    return true
   }
   if (!records) return <CocLongTextField label={`${definition.title}（原始记录）`} value={value} onChange={onChange}
     draftKey={`${kind}:raw`} drawerDraft={drawerDraft} />
@@ -289,7 +312,10 @@ function RecordEditor({ kind, value, onChange, drawerDraft, rolls }: {
     </details>}
     <div className="personal-card-actions">
       <button type="button" onClick={() => save([...records, { id: crypto.randomUUID(), name: '' }])}>{addLabel}</button>
-      {libraryKind && <button ref={pickerButton} type="button" className="button subtle" aria-haspopup="dialog" onClick={() => { setError(''); setPicking(true) }}>
+      {libraryKind && <button ref={pickerButton} type="button" className="button subtle" aria-haspopup="dialog" onClick={() => {
+        setError('')
+        setPicking(true)
+      }}>
         { `从扩展包选用${cocLibraryKinds[libraryKind].name}` }
       </button>}
     </div>

@@ -1,15 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { build } from 'esbuild'
-import { fileURLToPath } from 'node:url'
+import { loadTestModule } from './testModule.mjs'
 
-const bundle = await build({
-  entryPoints: [fileURLToPath(new URL('../src/mapMeasureGeometry.ts', import.meta.url))],
-  bundle: true, format: 'esm', write: false,
-})
-const { rayCorners, routeDistance, conePath } = await import(
-  `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`
-)
+const { rayCorners, routeDistance, conePath } = await loadTestModule('mapMeasureGeometry.ts')
 
 test('diagonal cost carries across turns and straight segments', () => {
   const path = [{ x: 0, y: 0 }, { x: 50, y: 50 }, { x: 100, y: 50 }, { x: 150, y: 0 }]

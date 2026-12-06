@@ -15,6 +15,7 @@ import { CampaignLobby } from './CampaignLobby'
 import { CampaignInvitations, useCampaign } from './Campaign'
 import { fetchPublicCampaign, PublicCampaignBoard, type PublicCampaignDetail } from './PublicCampaigns'
 import { playSystemNames } from './characterPlayState'
+import { readAppearance, saveAppearance, type AppearanceTheme } from './appearance'
 
 function initialParam(name: string) {
   return new URLSearchParams(window.location.search).get(name)
@@ -93,11 +94,22 @@ export function App() {
   if (loading) return <main className="boot-screen"><Logo /><LoadingStatus>正在验证登录状态…</LoadingStatus></main>
   if (error) return <main className="boot-screen"><Logo /><ErrorText error={error} /><button className="button primary" onClick={loadUser}>重新连接</button></main>
   if (reset || !user) return <Auth reset={reset} invite={invite} loginNotice={loginNotice} onAuthenticated={authenticated}
-    onClearReset={() => { setReset(null); removeParam('reset'); setUser(null) }} />
+    onClearReset={() => {
+      setReset(null)
+      removeParam('reset')
+      setUser(null)
+    }} />
   if (sharedCharacter !== null) return <SharedCocCharacter token={sharedCharacter} />
-  return <Workspace user={user} setUser={setUser} invite={invite} inviteError={inviteError}
-    passwordChanged={() => { setLoginNotice('密码已修改，请使用新密码重新登录。'); setUser(null) }}
-    clearInvite={() => { setInvite(null); setInviteError(''); removeParam('invite') }} />
+  return <Workspace key={user.id} user={user} setUser={setUser} invite={invite} inviteError={inviteError}
+    passwordChanged={() => {
+      setLoginNotice('密码已修改，请使用新密码重新登录。')
+      setUser(null)
+    }}
+    clearInvite={() => {
+      setInvite(null)
+      setInviteError('')
+      removeParam('invite')
+    }} />
 }
 
 const compactMedia = '(max-width: 780px), (max-width: 1040px) and (orientation: landscape) and (pointer: coarse)'
@@ -123,7 +135,9 @@ function useKeyboardViewport(workspace: { current: HTMLElement | null }) {
     if (!element || !viewport) return
     const update = () => {
       // Some mobile browsers shrink only the visual viewport when the keyboard opens.
-      if (viewport.scale === 1 && window.innerHeight - viewport.height > 80) {
+      const keyboardOpen = viewport.scale === 1 && window.innerHeight - viewport.height > 80
+      element.toggleAttribute('data-keyboard-open', keyboardOpen)
+      if (keyboardOpen) {
         element.style.setProperty('--keyboard-height', `${viewport.height}px`)
         element.style.setProperty('--keyboard-top', `${viewport.offsetTop}px`)
       } else {
@@ -151,6 +165,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
   clearInvite: () => void
   passwordChanged: () => void
 }) {
+  const [theme, setTheme] = useState(() => readAppearance(user.id))
   const [servers, setServers] = useState<Server[]>([])
   const [serverId, setServerId] = useState<number | null>(() => initialId('server'))
   const [channelId, setChannelId] = useState<number | null>(() => initialId('channel'))
@@ -646,7 +661,9 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
           menu.open = false
           menu.querySelector('summary')?.focus()
         }
-      }} className={`workspace ${navDrawer ? 'nav-open' : ''} ${membersOpen && details && !isTabletop ? 'members-open' : ''} ${isTabletop ? 'tabletop-workspace' : ''}`}>
+      }} data-theme={theme} data-compact={compact ? '' : undefined}
+      data-surface={isTabletop ? 'room' : channel?.kind === 'TICKET' ? 'lobby' : undefined}
+      className={`workspace ${navDrawer ? 'nav-open' : ''} ${membersOpen && details && !isTabletop ? 'members-open' : ''} ${isTabletop ? 'tabletop-workspace' : ''}`}>
       {activeDrawer && <button className="nav-scrim" aria-hidden="true" tabIndex={-1} onClick={closeDrawer} />}
       <aside id="workspace-navigation" className="sidebar" aria-label="服务器与频道" role={navDrawer ? 'dialog' : undefined} aria-modal={navDrawer || undefined} inert={memberDrawer}>
         <nav className="server-rail" aria-label="我的服务器" aria-busy={listLoading}>
@@ -745,6 +762,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
             {channel && channel.kind !== 'TICKET' && connection === 'offline' && <span className="mobile-connection" role="status">正在重连</span>}
           </div>
         </div>}
+        <span className="topbar-ornament" aria-hidden="true" />
         <div className="topbar-actions">
           {channel && channel.kind !== 'TICKET' && <span className={`connection ${connection}`} title="消息实时连接"><i /><span>{connection === 'online' ? '已连接' : connection === 'offline' ? '正在重连' : '连接中'}</span></span>}
           {details && <>
@@ -794,11 +812,15 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
             : <TabletopPanels key={channel.id} channel={channel} user={user} legacyManager={legacyManager} revision={tabletopRevision}
                 campaign={campaign} refreshCampaign={refreshTabletop} selected={roomTab} onSelect={selectRoomTab} chat={renderChat}
                 serverMembers={details.members} refreshServer={refreshSelectedServer} publicRoom={standalone ? publicRoom ?? undefined : undefined}
-                onUpdatePublic={detail => { setPublicRoom(detail); refreshTabletop(); refreshSelectedServer() }}
+                onUpdatePublic={detail => {
+                  setPublicRoom(detail)
+                  refreshTabletop()
+                  refreshSelectedServer()
+                }}
                 onOpenCharacters={user.personalCharacters ? openCharacterPage : undefined}
                 onEditCard={user.personalCharacters ? (id, trigger) => openCharacterPage(trigger, id) : undefined} />
           ) : details && channel?.kind === 'TICKET' ? (
-          <CampaignLobby key={channel.id} channelId={channel.id} canManage={canManageChannel}
+          <CampaignLobby key={channel.id} channelId={channel.id} channelName={channel.name} canManage={canManageChannel}
             canCreate={Boolean(details.campaignLobbies) && canManageChannels}
             openChannel={id => selectChannel(id, channel.id)} onCreate={created => openCreatedCampaign(created, channel.id, details.id)}
             refresh={refreshSelectedServer} hasUnread={id => unreadIds.has(id)} revision={serverRevision} />
@@ -817,6 +839,10 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
         {memberList}
       </aside>}
       {!characterPage && openDialog && <ManageDialog dialog={openDialog} close={() => setDialog(null)} user={user} compact={compact} invite={invite}
+        theme={theme} onThemeChange={(next: AppearanceTheme) => {
+          saveAppearance(user.id, next)
+          setTheme(next)
+        }}
         fetchServer={fetchServer} refreshList={refreshList} selectServer={selectServer} selectChannel={selectChannel}
         setUser={updated => {
           setUser(current => current?.id === updated.id ? updated : current)

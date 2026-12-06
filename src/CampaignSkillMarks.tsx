@@ -70,7 +70,10 @@ export function KeeperSkillMarks({ path, revision, onChanged }: { path: string; 
     if (!open) return
     const request = new AbortController()
     api<KeeperCharacter[]>(path, 'GET', undefined, request.signal)
-      .then(next => { if (!request.signal.aborted) { setCharacters(next); setError('') } })
+      .then(next => { if (!request.signal.aborted) {
+        setCharacters(next)
+        setError('')
+      } })
       .catch(cause => { if (!request.signal.aborted) setError(describeError(cause)) })
     return () => request.abort()
   }, [path, revision, open])
@@ -78,7 +81,9 @@ export function KeeperSkillMarks({ path, revision, onChanged }: { path: string; 
   const skill = character?.skills.find(item => item.skillKey === skillKey) ?? character?.skills[0]
   async function adjudicate(marked: boolean | null) {
     if (!character || !skill || skill.editable === false || pending) return
-    setPending(true); setNotice(''); setError('')
+    setPending(true)
+    setNotice('')
+    setError('')
     try {
       await api(path, 'PUT', { characterId: character.characterId, skillKey: skill.skillKey, marked })
       setNotice(`已更新「${character.name}」的「${skill.skillLabel}」标记。`)
@@ -88,11 +93,14 @@ export function KeeperSkillMarks({ path, revision, onChanged }: { path: string; 
   }
   async function settle() {
     if (!settlement || pending) return
-    setPending(true); setNotice(''); setError('')
+    setPending(true)
+    setNotice('')
+    setError('')
     try {
       await api(`${path}/settle`, 'POST', { characterId: settlement.characterId, through: settlement.through })
       setNotice(`已结算「${settlement.name}」已核对的成长标记。`)
-      setSettlement(null); onChanged()
+      setSettlement(null)
+      onChanged()
     } catch (cause) { setError(describeError(cause)) }
     finally { setPending(false) }
   }
@@ -102,11 +110,19 @@ export function KeeperSkillMarks({ path, revision, onChanged }: { path: string; 
     {notice && <p role="status">{notice}</p>}
     {characters && !characters.length && <p>本场尚无可裁定的角色。</p>}
     {character && <fieldset disabled={pending}>
-      <Field label="裁定角色"><select value={character.characterId} onChange={event => { setCharacterId(Number(event.target.value)); setSkillKey(''); setNotice(''); setSettlement(null) }}>
+      <Field label="裁定角色"><select value={character.characterId} onChange={event => {
+        setCharacterId(Number(event.target.value))
+        setSkillKey('')
+        setNotice('')
+        setSettlement(null)
+      }}>
         {characters?.map(item => <option key={item.characterId} value={item.characterId}>{item.name}</option>)}
       </select></Field>
       {skill && <>
-        <Field label="裁定技能"><select value={skill.skillKey} onChange={event => { setSkillKey(event.target.value); setNotice('') }}>
+        <Field label="裁定技能"><select value={skill.skillKey} onChange={event => {
+          setSkillKey(event.target.value)
+          setNotice('')
+        }}>
           {character.skills.map(item => <option key={item.skillKey} value={item.skillKey}>{item.skillLabel}{item.marked ? ' ✓' : ''}</option>)}
         </select></Field>
         <p>{skill.editable === false ? '来自较早场次，仅供本阶段结算。' : `${skill.marked ? '已勾选' : '未勾选'} · ${skill.adjudicated ? '守秘人裁定' : '自动记录'}`}</p>

@@ -1,20 +1,24 @@
-import { Shield, UserRound } from 'lucide-react'
+import { Palette, Shield, UserRound } from 'lucide-react'
 import { useId, useState, type KeyboardEvent } from 'react'
 import { api, type User } from './api'
 import { ActionForm, Avatar, Field, formValue, Modal } from './ui'
+import { appearanceOptions, type AppearanceTheme } from './appearance'
 import './UserSettings.css'
 
 const tabs = [
   { id: 'profile', label: '个人资料', icon: UserRound },
   { id: 'security', label: '账号安全', icon: Shield },
+  { id: 'appearance', label: '主题外观', icon: Palette },
 ] as const
 
-export function UserSettings({ user, compact, close, updateUser, passwordChanged }: {
+export function UserSettings({ user, compact, close, updateUser, passwordChanged, theme, onThemeChange }: {
   user: User
   compact: boolean
   close: () => void
   updateUser: (user: User) => void
   passwordChanged: () => void
+  theme: AppearanceTheme
+  onThemeChange: (theme: AppearanceTheme) => void
 }) {
   const id = useId()
   const [active, setActive] = useState(0)
@@ -23,12 +27,20 @@ export function UserSettings({ user, compact, close, updateUser, passwordChanged
   function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
     let next: number
     switch (event.key) {
-      case 'Home': next = 0; break
-      case 'End': next = tabs.length - 1; break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = tabs.length - 1
+        break
       case 'ArrowLeft':
-      case 'ArrowUp': next = (active + tabs.length - 1) % tabs.length; break
+      case 'ArrowUp':
+        next = (active + tabs.length - 1) % tabs.length
+        break
       case 'ArrowRight':
-      case 'ArrowDown': next = (active + 1) % tabs.length; break
+      case 'ArrowDown':
+        next = (active + 1) % tabs.length
+        break
       default: return
     }
     event.preventDefault()
@@ -96,6 +108,20 @@ export function UserSettings({ user, compact, close, updateUser, passwordChanged
               </Field>
             </ActionForm>}
           </div>
+        </section>
+        <section id={`${id}-panel-appearance`} role="tabpanel" aria-labelledby={`${id}-tab-appearance`} hidden={active !== 2}>
+          <h3>主题外观</h3>
+          <p className="muted">选择后立即应用到跑团大厅和聊天室。</p>
+          <fieldset className="appearance-options">
+            <legend>界面主题</legend>
+            {appearanceOptions.map(option => <label className="appearance-option" key={option.id}>
+              <input type="radio" name={`${id}-appearance`} value={option.id}
+                checked={theme === option.id} onChange={() => onThemeChange(option.id)} />
+              <span className="appearance-swatch" data-theme={option.id} aria-hidden="true" />
+              <strong>{option.name}</strong>
+              <span className="muted">{option.description}</span>
+            </label>)}
+          </fieldset>
         </section>
       </div>
     </Modal>

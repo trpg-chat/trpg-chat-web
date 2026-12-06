@@ -1,15 +1,3 @@
-.campaign-lobby { padding: clamp(14px, 3vw, 24px); overflow: auto; }
-.lobby-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.lobby-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 14px; }
-.lobby-card { position: relative; border: 1px solid var(--border); border-radius: 12px; background: var(--sidebar); }
-.lobby-card > .icon-button { position: absolute; right: 5px; top: 5px; }
-.lobby-open { display: grid; align-content: start; gap: 9px; padding: 18px 40px 18px 18px; width: 100%; height: 100%; text-align: left; background: none; border: 0; color: inherit; border-radius: inherit; cursor: pointer; }
-.lobby-open:hover { background: var(--muted); }
-.lobby-open strong, .lobby-open > span { overflow-wrap: anywhere; }
-.lobby-open > span { white-space: pre-wrap; font-size: 13px; }
-.lobby-open small { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--muted-foreground); }
-.lobby-unread { display: inline-flex; align-items: center; gap: 4px; }
-.lobby-unread .unread-dot { margin: 0; }
 .campaign-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 .room-information { min-width: 0; width: 100%; }
 .room-information .campaign-heading { flex-wrap: wrap; margin-bottom: 9px; }

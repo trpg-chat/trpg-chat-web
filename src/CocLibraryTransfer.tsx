@@ -81,11 +81,14 @@ export function CocLibraryTransfer({ onClose, onImported }: { onClose: () => voi
     }}>
       <Field label="CoC 资料包（JSON）"><input type="file" accept=".json,application/json" onChange={event => void read(event.target.files?.[0])} /></Field>
       <label className="coc-import-policy"><input type="checkbox" checked={keepNameConflicts} onChange={event => {
-        setPreview(undefined); setPreviewError(''); setKeepNameConflicts(event.target.checked)
+        setPreview(undefined)
+        setPreviewError('')
+        setKeepNameConflicts(event.target.checked)
       }} />同名冲突另存为独立资料</label>
       <ErrorText error={fileError || previewError} />
       {previewError && <button type="button" className="button subtle" onClick={() => {
-        setPreviewError(''); setRequestVersion(value => value + 1)
+        setPreviewError('')
+        setRequestVersion(value => value + 1)
       }}>重试预览</button>}
       {content && !preview && !previewError && <p role="status">正在检查重复项…</p>}
       {preview && <div className="coc-import-review">

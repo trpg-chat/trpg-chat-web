@@ -93,7 +93,12 @@ export function NotificationInbox({ openChannel, refreshServer }: {
   const unread = inbox?.unread ?? 0
   return <>
     <button className="icon-button inbox-trigger" aria-label={unread ? `通知，${unread} 条未读` : '通知'} title="通知"
-      onClick={() => { setPage(0); setVisible(true); setActionError(''); setRevision(value => value + 1) }}>
+      onClick={() => {
+        setPage(0)
+        setVisible(true)
+        setActionError('')
+        setRevision(value => value + 1)
+      }}>
       <Bell size={19} />
       {unread > 0 && <span className="inbox-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
     </button>

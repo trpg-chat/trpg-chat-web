@@ -137,7 +137,11 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
     <summary>建卡助手</summary>
     <div className="personal-card-creation-content">
       {selectedCareerId === undefined && <div className="personal-card-fields personal-card-creation-controls">
-        <PresetField label={creation.careerLabel} choices={creation.presets} value={professionId} onChange={value => { setProfessionId(value); setSkills([]); setAutoAllocateSkills(false) }} />
+        <PresetField label={creation.careerLabel} choices={creation.presets} value={professionId} onChange={value => {
+          setProfessionId(value)
+          setSkills([])
+          setAutoAllocateSkills(false)
+        }} />
         {creation.species && <PresetField label="选择物种" choices={creation.species} value={speciesId} onChange={setSpeciesId} />}
         {creation.backgrounds && <PresetField label="选择背景" choices={creation.backgrounds} value={backgroundId} onChange={chooseBackground} />}
       </div>}
@@ -193,7 +197,11 @@ export function CharacterCreationTools({ creation, template, values, onApply, ex
             chooseMode('roll')
             setRolls(generate(rollDie))
           }}>{mode === 'roll' ? '重新掷基础属性' : '掷基础属性'}</button>}
-          {mode && <button type="button" className="button subtle" onClick={() => { setMode(''); setRolls([]); setBoosts([]) }}>保留卡面属性</button>}
+          {mode && <button type="button" className="button subtle" onClick={() => {
+            setMode('')
+            setRolls([])
+            setBoosts([])
+          }}>保留卡面属性</button>}
         </div>
         {pointBuy && <>
           <p role="status" className={pointsSpent > 27 ? 'form-error' : 'muted'}>已用 {pointsSpent} / 27 点</p>

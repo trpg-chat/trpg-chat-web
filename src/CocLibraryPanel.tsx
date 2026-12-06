@@ -81,7 +81,10 @@ export default function CocLibraryPanel() {
     <div className="coc-library-toolbar">
       <div className="personal-card-actions" role="group" aria-label="资料分类">
         {kinds.map(option => <button key={option} type="button" aria-pressed={kind === option}
-          className={`button ${kind === option ? 'primary' : 'subtle'}`} onClick={() => { setKind(option); setNotice('') }}>
+          className={`button ${kind === option ? 'primary' : 'subtle'}`} onClick={() => {
+            setKind(option)
+            setNotice('')
+          }}>
           {cocLibraryKinds[option].name}
         </button>)}
       </div>
@@ -175,7 +178,10 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
   async function add(entry: CocLibraryEntry, entryPath: string, selection?: CocPackSelection) {
     if (checking.current) return
     if (!entryPath) {
-      try { onAdd(entry); close() } catch (cause) { setMessage(describeError(cause)) }
+      try {
+        onAdd(entry)
+        close()
+      } catch (cause) { setMessage(describeError(cause)) }
       return
     }
     const request = new AbortController()
@@ -211,17 +217,26 @@ export function CocLibraryPicker({ kind, onAdd, onClose }: {
       <Field label={`搜索${label}名称`}><span className="coc-picker-search">
         <Search size={16} aria-hidden="true" />
         <input type="search" maxLength={100} value={query} placeholder={`输入${label}名称`}
-          onChange={event => { setQuery(event.target.value); setMessage('') }} />
+          onChange={event => {
+            setQuery(event.target.value)
+            setMessage('')
+          }} />
       </span></Field>
       <Field label="扩展包"><select value={selectedSource} disabled={pending}
-        onChange={event => { setSource(event.target.value); setMessage('') }}>
+        onChange={event => {
+          setSource(event.target.value)
+          setMessage('')
+        }}>
         <option value="">所有扩展包和个人条目</option>
         {officialPacks.map(pack => <option key={pack.id} value={pack.id}>{pack.name} · 服务器内置</option>)}
         {sources.map(group => <option key={group.key} value={group.key}>{group.name}</option>)}
       </select></Field>
       <p className="coc-picker-hint">借鉴后可修改副本，直接使用则保留原版信息。</p>
       <ErrorText error={message || packsError || error} />
-      {(packsError || error) && <button type="button" className="button subtle" onClick={() => { refresh(); refreshPacks() }}>重新读取资料</button>}
+      {(packsError || error) && <button type="button" className="button subtle" onClick={() => {
+        refresh()
+        refreshPacks()
+      }}>重新读取资料</button>}
     </div>
     <div className="coc-picker-results" ref={results}>
       {(!packs && !packsError || !entries && !error) && <LoadingStatus>正在读取{label}资料…</LoadingStatus>}

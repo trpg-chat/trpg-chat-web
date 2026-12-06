@@ -1,15 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { build } from 'esbuild'
+import { loadTestModule } from './testModule.mjs'
 
-const bundle = await build({
-  entryPoints: [fileURLToPath(new URL('../src/cocCharacterFile.ts', import.meta.url))],
-  bundle: true, write: false, format: 'esm', platform: 'node',
-})
-const { encodeCocCharacterFile, decodeCocCharacterFile } = await import(
-  `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`
-)
+const { encodeCocCharacterFile, decodeCocCharacterFile } = await loadTestModule('cocCharacterFile.ts', { platform: 'node' })
 
 const data = {
   art_craft_specialty: '摄影', science_specialty: '数学', spot_hidden: '65',

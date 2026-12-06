@@ -1,16 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { build } from 'esbuild'
+import { loadTestModule } from './testModule.mjs'
 
-async function load(file) {
-  const bundle = await build({ entryPoints: [`src/${file}.ts`], bundle: true, write: false, format: 'esm' })
-  return import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
-}
-
-const { cocAgeRule, rollCocInvestigator, allocateCocAgeDeduction } = await load('cocCharacterCreation')
-const { calculateCocDerivedValues, cocCharacterSheet } = await load('cocCharacterSheet')
-const { initialPlayState, playFields, carryPlayState } = await load('characterPlayState')
-const { calculateCocOccupationPoints } = await load('cocOccupationLibrary')
+const { cocAgeRule, rollCocInvestigator, allocateCocAgeDeduction } = await loadTestModule('cocCharacterCreation.ts')
+const { calculateCocDerivedValues, cocCharacterSheet } = await loadTestModule('cocCharacterSheet.ts')
+const { initialPlayState, playFields, carryPlayState } = await loadTestModule('characterPlayState.ts')
+const { calculateCocOccupationPoints } = await loadTestModule('cocOccupationLibrary.ts')
 
 test('age table at both ends of every band', () => {
   for (const [youngest, oldest, deduction, appearance, educationChecks] of [
@@ -84,7 +79,7 @@ test('legacy numeric readings, thresholds, sanity and session state use the same
 })
 
 test('Table II references keep the two periods, spending levels and card currency independent', async () => {
-  const { financeFields } = await load('cocFinances')
+  const { financeFields } = await loadTestModule('cocFinances.ts')
   for (const [credit, classic, modern] of [
     [0, ['0.5', '0', '0.5'], ['10', '0', '10']],
     [9, ['9', '90', '2'], ['180', '1,800', '40']],

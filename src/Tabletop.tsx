@@ -13,6 +13,7 @@ import type { MapSceneLayers } from './MapViewer'
 import { MapPreview } from './MapPreview'
 import { MapGridModeField } from './MapGridModeField'
 import { publishMapPing, type MapPing } from './MapPings'
+import { RoomCharacterSummary } from './RoomCharacterSummary'
 
 const MapViewer = lazy(() => import('./MapViewer').then(module => ({ default: module.MapViewer })))
 const panelLabels = { CHAT: '主聊天', INFO: '跑团信息', APPLICATIONS: '入团申请', CAMPAIGN: '团务', FILES: '资料', ANNOUNCEMENTS: '公告' }
@@ -99,7 +100,10 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
   const [drawer, setDrawer] = useState(false)
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1100px)')
-    const resize = () => { setNarrow(media.matches); if (!media.matches) setDrawer(false) }
+    const resize = () => {
+      setNarrow(media.matches)
+      if (!media.matches) setDrawer(false)
+    }
     media.addEventListener('change', resize)
     resize()
     return () => media.removeEventListener('change', resize)
@@ -358,6 +362,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
           </button>
         })}
       </div>{narrow && <button ref={railToggle} className="rail-open" type="button" aria-label="打开跑团侧栏" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}><PanelRight size={17} /><span>侧栏</span></button>}</div>
+      {active === 'CHAT' && <RoomCharacterSummary channelId={channel.id} user={user} campaign={campaign?.campaign ?? null} revision={revision} />}
       <div className="room-layout"><div className="room-pages">
         {tabs.map(panel => <section key={panel} id={`${prefix}-panel-${panel}`} aria-labelledby={`${prefix}-tab-${panel}`}
           className={`room-page room-page-${panel.toLowerCase()}`} role="tabpanel" hidden={active !== panel}>
@@ -379,7 +384,8 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
           return
         }
         await api(`/channels/${channel.id}/campaign/players/${removePlayer.id}`, 'PUT', { action: 'REMOVE' })
-        refreshCampaign(); refreshServer()
+        refreshCampaign()
+        refreshServer()
       }}><p>{publicRoom ? `移除「${removePlayer.name}」？此玩家将失去本团的房间访问权限。` : `移除「${removePlayer.name}」的本团玩家身份？`}</p></ActionForm></Modal>}
       {mapTrigger && <Suspense fallback={<p role="status">正在打开地图…</p>}><MapViewer trigger={mapTrigger} restoreFocus={restoreMapFocus}
         userId={user.id} canManage={canManage} members={campaign?.campaign?.roster ?? publicRoom?.roster}

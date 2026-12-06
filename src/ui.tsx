@@ -52,7 +52,10 @@ export function Modal({
 
   return (
     <dialog ref={ref} className={className ? `modal ${className}` : 'modal'} aria-label={title}
-      onCancel={event => { event.preventDefault(); if (!closeDisabled) onClose() }}>
+      onCancel={event => {
+        event.preventDefault()
+        if (!closeDisabled) onClose()
+      }}>
       <div className="modal-heading">
         <h2>{title}</h2>
         <button type="button" className="icon-button" aria-label="关闭" disabled={closeDisabled} onClick={onClose}><X size={20} /></button>

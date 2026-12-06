@@ -49,7 +49,11 @@ export function CocAttributeGenerator({ age, apply }: { age: string | undefined;
       <div className="personal-card-actions">
         <button type="button" className="button subtle" onClick={() => setRoll(undefined)}>取消</button>
         <button type="button" className="button primary" disabled={!result} onClick={() => {
-          if (result) { apply(result); setRoll(undefined); setMessage('已写入按年龄调整的属性和起始幸运。') }
+          if (result) {
+            apply(result)
+            setRoll(undefined)
+            setMessage('已写入按年龄调整的属性和起始幸运。')
+          }
         }}>采用这组属性</button>
       </div>
     </Modal>}
