@@ -1,4 +1,4 @@
-:is(.workspace, .appearance-swatch)[data-theme="coc"] {
+:is(:root, .appearance-swatch)[data-theme="coc"] {
   --background: #192428;
   --foreground: #F0E9D9;
   --primary: #E0C18B;
@@ -32,9 +32,10 @@
   --appearance-seal: url('./artwork/coc-seal.svg');
   --room-scenery: url('./artwork/coc-chat-harbor.webp');
   --room-scenery-tint: 55%;
+  --appearance-wallpaper-tint: 46%;
 }
 
-:is(.workspace, .appearance-swatch)[data-theme="dnd"] {
+:is(:root, .appearance-swatch)[data-theme="dnd"] {
   --background: #FCF6E7;
   --foreground: #2C3528;
   --primary: #37563D;
@@ -68,10 +69,79 @@
   --appearance-seal: url('./artwork/dnd-seal.svg');
   --room-scenery: url('./artwork/dnd-chat-keep.webp');
   --room-scenery-tint: 67%;
+  --appearance-wallpaper-tint: 60%;
 }
 
+:root[data-theme="coc"] { color-scheme: dark; }
+:root[data-theme] {
+  --appearance-wallpaper:
+    linear-gradient(to bottom, var(--background), color-mix(in srgb, var(--background) 92%, transparent) 35%,
+      color-mix(in srgb, var(--background) var(--appearance-wallpaper-tint), transparent)),
+    var(--room-scenery);
+}
+:root[data-theme] :is(.main-panel, .character-page, .auth-main, .boot-screen, body:has(> #root > .guide)) {
+  background-color: var(--background);
+  background-image: var(--appearance-wallpaper);
+  background-position: center bottom;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+:root[data-theme] .workspace[data-surface="room"] .main-panel { background: var(--background); }
+:root[data-theme] :is(.character-page, body:has(> #root > .guide)) {
+  background-position: center top;
+  background-size: 100% 100vh, max(100%, 960px) auto;
+}
+:root[data-theme] .auth-story {
+  background: var(--sidebar) var(--appearance-seal) left -50px bottom -100px / min(80%, 500px) auto no-repeat;
+}
+:root[data-theme] .auth-cover {
+  border-color: var(--appearance-frame);
+  border-radius: var(--appearance-radius);
+  background:
+    linear-gradient(to right, var(--appearance-frame) 1px, transparent 14px),
+    var(--appearance-heading) center 52% / 86% auto no-repeat,
+    var(--appearance-rail);
+  color: var(--appearance-rail-ink);
+  box-shadow: 4px 4px 0 var(--appearance-frame), 7px 7px 0 var(--appearance-inlay), var(--shadow-popover);
+}
+:root[data-theme] .auth-cover::before {
+  border-color: var(--appearance-frame);
+  outline-color: var(--appearance-inlay);
+}
+:root[data-theme] .auth-story p { border-color: var(--appearance-frame); }
+:root[data-theme] .logo:not(.inverse) .brand-icon { color: var(--primary-foreground); }
+:root[data-theme] .auth-card {
+  padding: clamp(18px, 3vw, 29px);
+  border: 1px solid var(--appearance-frame);
+  border-radius: var(--appearance-radius);
+  background: var(--appearance-card);
+  box-shadow: inset 0 0 0 3px var(--appearance-inlay), var(--shadow-popover);
+}
+:root[data-theme] :is(.home-banner, .public-campaign-intro, .character-page-content > .character-page-heading, .guide-intro) {
+  border: 1px solid var(--appearance-frame);
+  border-radius: var(--appearance-radius);
+  padding: clamp(15px, 2.5vw, 24px);
+  background:
+    linear-gradient(to right, var(--appearance-card) 36%, color-mix(in srgb, var(--appearance-card) 38%, transparent)),
+    var(--appearance-art) right center / auto 100% no-repeat,
+    var(--appearance-banner);
+  box-shadow: inset 0 0 0 3px var(--appearance-inlay);
+}
+:root[data-theme] .guide-header {
+  border-color: var(--appearance-frame);
+  background: var(--sidebar) var(--appearance-heading) center / min(40%, 400px) auto no-repeat;
+}
+:root[data-theme] .guide-chapters { background: color-mix(in srgb, var(--background) 92%, transparent); }
+:root[data-theme] :is(.home-server, .modal, .drop-menu, .guide-index, .wiki-books a) {
+  border-color: var(--appearance-frame);
+  border-radius: var(--appearance-radius);
+  box-shadow: inset 0 0 0 3px var(--appearance-inlay), var(--shadow-popover);
+}
+:root[data-theme] .home-server { background: var(--appearance-card); }
+:root[data-theme] .home-server:hover { background: var(--accent); }
+:root[data-theme] .modal-heading { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+
 .workspace[data-theme] { color: var(--foreground); background: var(--background); }
-.workspace[data-theme="coc"] { color-scheme: dark; }
 .workspace[data-theme] .server-rail {
   background: var(--appearance-rail);
   border-color: var(--appearance-rail-line);
@@ -82,18 +152,17 @@
 .workspace[data-theme] .rail-action { color: var(--appearance-rail-ink); border-color: var(--appearance-rail-line); }
 .workspace[data-theme] .rail-action:hover { color: var(--foreground); }
 .workspace[data-theme="coc"] .avatar:is(.tone-1, .tone-2, .tone-3, .tone-4, .tone-5):not(:where(.room-self-portrait .avatar)) { color: #20312E; }
-.workspace[data-theme][data-surface] .sidebar-scroll {
+.workspace[data-theme] .sidebar-scroll {
   background-image: linear-gradient(to top, var(--sidebar), color-mix(in srgb, var(--sidebar) 78%, transparent) 46%, var(--sidebar)), var(--appearance-seal);
   background-position: left bottom, left -28px bottom -12px;
   background-size: 100% 270px, 122% auto;
   background-repeat: no-repeat;
 }
-.workspace[data-theme][data-surface] .topbar {
+.workspace[data-theme] .topbar {
   border-bottom-color: var(--appearance-frame);
   background: var(--background);
 }
-.topbar-ornament { display: none; }
-[data-surface] .topbar-ornament {
+.workspace[data-theme] .topbar-ornament {
   display: block;
   flex: 2 1 160px;
   max-width: 640px;
@@ -107,7 +176,7 @@
   padding: 4px 8px;
   background: var(--appearance-card);
 }
-.workspace[data-theme][data-surface] .connection { padding: 5px 8px; border-radius: 4px; background: var(--accent); }
+.workspace[data-theme] .connection { padding: 5px 8px; border-radius: 4px; background: var(--accent); }
 .workspace[data-theme] .room-page-tabs button[aria-selected="true"] { background: var(--accent); }
 .workspace[data-theme] .connection.online i { background: var(--appearance-status); border-color: var(--appearance-status); }
 
@@ -116,7 +185,6 @@
   container-type: inline-size;
   overflow: auto;
   padding: clamp(14px, 3vw, 32px);
-  background: radial-gradient(ellipse at top right, var(--muted), var(--background) 65%);
 }
 .lobby-banner {
   display: flex;
@@ -353,7 +421,7 @@
 
 .workspace[data-compact][data-surface] { --compact-header: calc(61px + env(safe-area-inset-top)); }
 .workspace[data-compact][data-surface] .topbar { gap: 9px; }
-[data-compact][data-surface] .topbar-ornament { display: none; }
+.workspace[data-theme][data-compact] .topbar-ornament { display: none; }
 [data-compact][data-surface] .mobile-nav-toggle {
   flex: none;
   border: 1px solid var(--border);
@@ -527,6 +595,11 @@
 @media (max-width: 360px) {
   [data-compact] .room-page-tabs button { padding-inline: 8px; }
   [data-compact] .room-navigation .rail-open { padding-inline: 6px; }
+}
+@media (max-width: 780px) {
+  :root[data-theme] :is(.main-panel, .auth-main) { background-position: 67% bottom; }
+  :root[data-theme] :is(.character-page, body:has(> #root > .guide)) { background-position: 67% top; }
+  :root[data-theme] .guide-header { background-image: none; }
 }
 @media (max-height: 480px) {
   [data-compact]:has(.room-page-chat .composer textarea:focus) .room-character-summary { display: none; }
