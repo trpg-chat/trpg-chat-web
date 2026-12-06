@@ -74,12 +74,12 @@
 .user-settings.compact[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .user-settings.compact > .modal-heading { top: 10px; inset-inline: 14px; }
 .user-settings.compact .user-settings-nav {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 51px 14px 8px;
   border-inline-end: 0;
   border-bottom: 1px solid var(--border);
 }
-.user-settings.compact .user-settings-nav button { min-height: 44px; }
+.user-settings.compact .user-settings-nav button { min-height: 44px; padding-inline: 6px; gap: 5px; }
 .user-settings.compact .user-settings-content { padding: 18px 14px max(16px, env(safe-area-inset-bottom)); }
 .user-settings.compact .user-settings-content h3 { margin-bottom: 12px; font-size: 21px; }
 .user-settings.compact .user-settings-card { padding: 14px; }

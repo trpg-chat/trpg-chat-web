@@ -4,6 +4,7 @@ import { InviteSettings, ServerSettingsDialog } from './ServerSettings'
 import { saveServer, ServerFields } from './ServerFields'
 import { UserSettings } from './UserSettings'
 import { FeedbackDialog } from './FeedbackDialog'
+import type { AppearanceTheme } from './appearance'
 
 export type Dialog =
   | { type: 'server'; server?: ServerDetails }
@@ -20,11 +21,13 @@ export type Dialog =
 
 export function ManageDialog({
   dialog, close, user, compact, invite, fetchServer, refreshList, selectServer, selectChannel, setUser,
-  passwordChanged, clearInvite, onMessage, notify,
+  passwordChanged, clearInvite, onMessage, notify, theme, onThemeChange,
 }: {
   dialog: Dialog
   close: () => void
   user: User
+  theme: AppearanceTheme
+  onThemeChange: (theme: AppearanceTheme) => void
   compact: boolean
   invite: string | null
   fetchServer: (id: number) => Promise<void>
@@ -140,7 +143,8 @@ export function ManageDialog({
   }
 
   if (dialog.type === 'user-settings') {
-    return <UserSettings user={user} compact={compact} close={close} updateUser={setUser} passwordChanged={passwordChanged} />
+    return <UserSettings user={user} compact={compact} close={close} updateUser={setUser} passwordChanged={passwordChanged}
+      theme={theme} onThemeChange={onThemeChange} />
   }
 
   if (dialog.type === 'feedback') {

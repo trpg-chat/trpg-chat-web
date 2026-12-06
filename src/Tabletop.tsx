@@ -13,6 +13,7 @@ import type { MapSceneLayers } from './MapViewer'
 import { MapPreview } from './MapPreview'
 import { MapGridModeField } from './MapGridModeField'
 import { publishMapPing, type MapPing } from './MapPings'
+import { RoomCharacterSummary } from './RoomCharacterSummary'
 
 const MapViewer = lazy(() => import('./MapViewer').then(module => ({ default: module.MapViewer })))
 const panelLabels = { CHAT: '主聊天', INFO: '跑团信息', APPLICATIONS: '入团申请', CAMPAIGN: '团务', FILES: '资料', ANNOUNCEMENTS: '公告' }
@@ -361,6 +362,7 @@ export function TabletopPanels({ channel, user, legacyManager, revision, campaig
           </button>
         })}
       </div>{narrow && <button ref={railToggle} className="rail-open" type="button" aria-label="打开跑团侧栏" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}><PanelRight size={17} /><span>侧栏</span></button>}</div>
+      {active === 'CHAT' && <RoomCharacterSummary channelId={channel.id} user={user} campaign={campaign?.campaign ?? null} revision={revision} />}
       <div className="room-layout"><div className="room-pages">
         {tabs.map(panel => <section key={panel} id={`${prefix}-panel-${panel}`} aria-labelledby={`${prefix}-tab-${panel}`}
           className={`room-page room-page-${panel.toLowerCase()}`} role="tabpanel" hidden={active !== panel}>

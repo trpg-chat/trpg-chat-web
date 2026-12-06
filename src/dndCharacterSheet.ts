@@ -29,6 +29,8 @@ const numberValue = (values: SheetValues, key: string, fallback = 0): number => 
 const signed = (value: number) => value >= 0 ? `+${value}` : String(value)
 const abilityModifier = (values: SheetValues, ability: Ability) =>
   Math.floor((Math.min(30, Math.max(1, numberValue(values, ability, 10))) - 10) / 2)
+export const dndInitiative = (values: SheetValues) =>
+  signed(abilityModifier(values, 'dexterity') + numberValue(values, 'initiativeBonus'))
 const proficiencyBonus = (values: SheetValues) =>
   2 + Math.floor((Math.min(20, Math.max(1, Math.floor(numberValue(values, 'level', 1)))) - 1) / 4)
 const skillBonus = (values: SheetValues, skill: string, ability: Ability) => {
@@ -143,7 +145,7 @@ export const dndCharacterSheet: CharacterTemplate = {
     const spellModifier = spellAbility ? abilityModifier(values, spellAbility) : undefined
     return [
       { label: '熟练加值', value: signed(pb) },
-      { label: '先攻', value: signed(abilityModifier(values, 'dexterity') + numberValue(values, 'initiativeBonus')) },
+      { label: '先攻', value: dndInitiative(values) },
       { label: '被动察觉', value: String(10 + skillBonus(values, 'perception', 'wisdom')
         + numberValue(values, 'passivePerceptionBonus')) },
       { label: '法术攻击', value: spellModifier === undefined ? '—'

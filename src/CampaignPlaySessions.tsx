@@ -8,9 +8,9 @@ import { CampaignSkillMarks, KeeperSkillMarks, type CampaignSkillMark } from './
 import { readCharacterGovernance } from './campaignCharacterBindings'
 import './CampaignPlaySessions.css'
 
-interface PlaySession { id: number; startedAt: string; endedAt: string | null; cocRulesVersion?: number; hasCocCharacters?: boolean }
-interface PlayCharacter { characterId: number; name: string; system: PlaySystem; revision: number; activeForChecks?: boolean; values: SheetValues }
-interface OwnCharacter { id: number; name: string; system: PlaySystem | 'CUSTOM'; data: SheetValues; legacyPlayState?: SheetValues }
+export interface PlaySession { id: number; startedAt: string; endedAt: string | null; cocRulesVersion?: number; hasCocCharacters?: boolean }
+export interface PlayCharacter { characterId: number; name: string; system: PlaySystem; revision: number; activeForChecks?: boolean; values: SheetValues }
+export interface OwnCharacter { id: number; name: string; system: PlaySystem | 'CUSTOM'; data: SheetValues; legacyPlayState?: SheetValues }
 interface Draft { revision: number; values: SheetValues; savedValues: SheetValues }
 interface PreviousState { sessionId: number; startedAt: string; values: SheetValues }
 
