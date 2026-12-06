@@ -111,7 +111,7 @@ export function UserSettings({ user, compact, close, updateUser, passwordChanged
         </section>
         <section id={`${id}-panel-appearance`} role="tabpanel" aria-labelledby={`${id}-tab-appearance`} hidden={active !== 2}>
           <h3>主题外观</h3>
-          <p className="muted">选择后立即应用到跑团大厅和聊天室。</p>
+          <p className="muted">主题会应用到整个营火界面。</p>
           <fieldset className="appearance-options">
             <legend>界面主题</legend>
             {appearanceOptions.map(option => <label className="appearance-option" key={option.id}>

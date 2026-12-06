@@ -74,7 +74,7 @@ export interface PublicCampaignDetail extends PublicCampaignSummary {
   roster?: { id: number; name: string; role: 'HOST' | 'PLAYER' | 'ADMIN' }[]
 }
 
-type BoardView = 'find' | 'host' | 'applied'
+type BoardView = 'find' | 'host' | 'applied' | 'observing'
 const boardPath = '/public-campaigns'
 const campaignPath = (id: number) => `${boardPath}/${id}`
 
@@ -222,23 +222,31 @@ export function PublicCampaignBoard({ campaignId, onSelectCampaign, onEnterCampa
   const visible = campaigns?.filter(campaign => {
     if (view === 'host') return campaign.canManage
     if (view === 'applied') return !campaign.canManage && (campaign.invited || campaign.applicationStatus)
+    if (view === 'observing') return campaign.visibility === 'PUBLIC' && campaign.audienceAllowed && campaign.canEnter
+      && !campaign.canManage && campaign.applicationStatus !== 'APPROVED' && campaign.applicationStatus !== 'REVOKED'
     return campaign.visibility === 'PUBLIC' && (!rule || (campaign.ruleSystem ?? 'other') === rule)
       && (!status || recruitmentStatus(campaign) === status)
       && (!query || [campaign.title, campaign.hostName].some(text => text.toLocaleLowerCase().includes(query)))
   })
-  const emptyMessage = { find: '没有符合条件的招募。', host: '你还没有创建跑团。', applied: '暂无报名或邀请。' }[view]
+  const emptyMessage = {
+    find: '没有符合条件的招募。',
+    host: '你还没有创建跑团。',
+    applied: '暂无报名或邀请。',
+    observing: '暂无正在旁观的跑团。可以在「找团」的招募详情里选择「进入旁观」。',
+  }[view]
 
   return <div className="public-campaign-scroll"><div className="public-campaign-board">
     <header className="public-campaign-intro">
       <div><h2>公共跑团栏</h2><p>在这里找团，或直接发布招募。创建后即可进入跑团房间准备。</p></div>
       <button type="button" className="button primary" onClick={() => setCreating(true)}><Plus size={17} /> 创建跑团</button>
     </header>
-    <nav className="public-campaign-tabs" aria-label="招募范围">
+    <nav className="public-campaign-tabs" aria-label="跑团分类">
       <button type="button" aria-pressed={view === 'find'} onClick={() => setView('find')}>找团</button>
       <button type="button" aria-pressed={view === 'host'} onClick={() => setView('host')}>我发起的</button>
       <button type="button" aria-pressed={view === 'applied'} onClick={() => setView('applied')}>
         我报名的{invitations > 0 && <span className="public-campaign-invite-count">{invitations} 条邀请</span>}
       </button>
+      <button type="button" aria-pressed={view === 'observing'} onClick={() => setView('observing')}>我旁观的</button>
     </nav>
     {view === 'find' && <div className="public-campaign-filters">
       <input type="search" value={search} aria-label="搜索团名或主持人" placeholder="搜索团名或主持人" onChange={event => setSearch(event.target.value)} />
@@ -270,6 +278,7 @@ export function PublicCampaignBoard({ campaignId, onSelectCampaign, onEnterCampa
         <div className="public-campaign-post-actions">
           <div className="public-campaign-tags">
             {campaign.visibility === 'PRIVATE' && <StatusTag>私密团</StatusTag>}
+            {view === 'observing' && <StatusTag>旁观中</StatusTag>}
             <StatusTag positive={myStatus === 'APPROVED' || (!myStatus && !invited && boardStatus === '招募中')}
               waiting={invited || myStatus === 'PENDING' || myStatus === 'REVISION'}>
               {myStatus ? applicationStatusNames[myStatus] : invited ? '受邀报名' : boardStatus}

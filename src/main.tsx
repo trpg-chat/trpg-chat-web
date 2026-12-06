@@ -1,9 +1,12 @@
 import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { applyAppearance, readAppearance } from './appearance'
 import { LoadingStatus } from './ui'
 import './styles.css'
 import './Appearance.css'
+
+applyAppearance(readAppearance())
 
 const Guide = lazy(() => import('./Guide'))
 const Wiki = lazy(() => import('./wiki/Wiki'))

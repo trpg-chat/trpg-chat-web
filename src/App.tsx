@@ -1,5 +1,5 @@
 import { ArrowLeft, BookOpen, ClipboardList, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, MessageSquareText, Pencil, Pin, Plus, Settings, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
 import { Chat } from './Chat'
@@ -15,7 +15,7 @@ import { CampaignLobby } from './CampaignLobby'
 import { CampaignInvitations, useCampaign } from './Campaign'
 import { fetchPublicCampaign, PublicCampaignBoard, type PublicCampaignDetail } from './PublicCampaigns'
 import { playSystemNames } from './characterPlayState'
-import { readAppearance, saveAppearance, type AppearanceTheme } from './appearance'
+import { readAppearance, rememberAppearance, saveAppearance, type AppearanceTheme } from './appearance'
 
 function initialParam(name: string) {
   return new URLSearchParams(window.location.search).get(name)
@@ -55,6 +55,11 @@ export function App() {
   const [reset, setReset] = useState(() => initialParam('reset'))
   const [loginNotice, setLoginNotice] = useState('')
   const [sharedCharacter] = useState(sharedCharacterFromUrl)
+  const userId = user?.id
+
+  useLayoutEffect(() => {
+    if (userId !== undefined) rememberAppearance(readAppearance(userId))
+  }, [userId])
 
   async function authenticated(account: User) {
     if (invite) {
