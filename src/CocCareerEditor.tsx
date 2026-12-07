@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { SheetValues } from './characterSheetTypes'
 import { occupationPresetField } from './cocCustomSkills'
@@ -22,6 +22,7 @@ export interface CocCareerEditorProps {
   catalog: CocOccupationCatalog
   draftText?: string
   onDraftText?: (text?: string) => void
+  children?: ReactNode
 }
 
 function optionLabel(occupation: CocOccupationTemplate) {
@@ -38,7 +39,7 @@ function presetExpression(occupation: CocOccupationTemplate, values: SheetValues
   }).replace(/MAX\(/g, '取最大值（').replace(/\)/g, '）').replace(/\*/g, ' × ').replace(/\+/g, ' ＋ ').replace(/,/g, '，')
 }
 
-export function CocCareerEditor({ values, update, occupation, budget, catalog, draftText, onDraftText }: CocCareerEditorProps) {
+export function CocCareerEditor({ values, update, occupation, budget, catalog, draftText, onDraftText, children }: CocCareerEditorProps) {
   const customDraft = useRef<SheetValues | null>(null)
   const [preview, setPreview] = useState(false)
   const savedPreset = values[occupationPresetField]?.trim() ?? ''
@@ -99,22 +100,24 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
     writeTerms(displayedTerms.map((term, position) => position === index ? { ...term, ...patch } : term))
   }
 
-  return <section className="coc-career-editor" aria-label="职业资料">
-    <div className="coc-builder-title"><h3>职业资料</h3><CocTutorialButton topic="career" /></div>
-    <div className="field"><span>职业模板</span>
-      <CocEditableChoice label="职业模板" placeholder="选择职业，或输入自定义名称" maxLength={200}
-        draftText={draftText} onDraftText={onDraftText}
-        preserveDraftOnBlur={target => target instanceof HTMLElement && Boolean(target.closest('.coc-career-preview'))}
-        value={current ? optionLabel(current) : values.occupation ?? ''} selectedId={current?.id ?? savedPreset}
-        options={query => [
-          ...searchCocOccupations(catalog.occupations, query).map(item => ({ id: item.id, label: optionLabel(item), preview: item.skills })),
-          { id: 'custom', label: query.trim() ? `自定义职业 · ${query.trim()}` : '自定义职业' },
-        ]} onChoose={(id, query) => selectOccupation(id, id === 'custom' && query.trim() ? query.trim() : undefined)}
-        onText={text => selectOccupation(text.trim() ? 'custom' : '', text.trim())} />
+  return <section className="coc-builder-panel coc-career-editor" aria-label="职业资料">
+    <div className="coc-builder-title"><h2>职业资料</h2><CocTutorialButton topic="career" /></div>
+    <div className="coc-career-selection">
+      <div className="field"><span>职业模板</span>
+        <CocEditableChoice label="职业模板" placeholder="选择职业，或输入自定义名称" maxLength={200}
+          draftText={draftText} onDraftText={onDraftText}
+          preserveDraftOnBlur={target => target instanceof HTMLElement && Boolean(target.closest('.coc-career-preview'))}
+          value={current ? optionLabel(current) : values.occupation ?? ''}
+          selectedId={current?.id ?? savedPreset}
+          options={query => [
+            ...searchCocOccupations(catalog.occupations, query).map(item => ({ id: item.id, label: optionLabel(item), preview: item.skills })),
+            { id: 'custom', label: query.trim() ? `自定义职业 · ${query.trim()}` : '自定义职业' },
+          ]} onChoose={(id, query) => selectOccupation(id, id === 'custom' && query.trim() ? query.trim() : undefined)}
+          onText={text => selectOccupation(text.trim() ? 'custom' : '', text.trim())} />
+      </div>
+      {catalog.occupations.length > 0 && <button type="button" className="button subtle coc-career-preview"
+        aria-haspopup="dialog" onClick={() => setPreview(true)}>查看职业技能</button>}
     </div>
-    {catalog.occupations.length > 0 && <div className="personal-card-actions">
-      <button type="button" className="button subtle coc-career-preview" aria-haspopup="dialog" onClick={() => setPreview(true)}>查看职业技能</button>
-    </div>}
     {preview && createPortal(<OccupationPreview occupations={catalog.occupations} initial={current?.id} onClose={() => setPreview(false)} />, document.body)}
     {catalog.loading && <small className="coc-career-muted" role="status">正在加载职业资料…</small>}
     {catalog.error && <div className="coc-career-load-error" role="status"><span>{catalog.error}。已保存职业和点数会保留，可继续填写其他内容或选择自定义职业。</span>
@@ -143,22 +146,33 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
           <p className="coc-career-muted">将每项属性乘以倍率后相加；职业公式与信用范围请与守秘人约定。</p>
         </>}
       </details>
-    </> : current ? <div className="coc-career-template">
-      <div className="coc-career-recipe"><strong>{current.terms}</strong><span>信用评级 {current.credit.join('–')}</span></div>
-      {choices.length > 0 && <label className="field"><span>职业点公式选用的属性</span>
-        <select value={values[cocOccupationAttributeField] ?? ''} onChange={event => update({ [cocOccupationAttributeField]: event.target.value })}>
-          <option value="">自动取最高值</option>
-          {choices.map(key => <option key={key} value={key}>{cocOccupationFormulaAttributes.find(item => item.key === key)?.label} {key.toUpperCase()}</option>)}
-        </select></label>}
-      <output className="coc-career-expression">{presetExpression(current, values)} = {budget ?? '—'}</output>
-      <p>{current.skills}</p>
-      {current.description && <details><summary>职业介绍{current.variant ? ` · ${current.variant}` : ''}</summary><p>{current.description}</p></details>}
-    </div> : unavailablePreset ? <div className="coc-career-template"><strong>{values.occupation || '已保存职业'}</strong><p>{values.occupation_skills}</p></div> : null}
+    </> : current ? <>
+      <dl className="coc-career-points">
+        <div>
+          <dt>职业技能点总额</dt>
+          <dd><output aria-label="职业技能点总额">{budget ?? '—'}</output><span>{presetExpression(current, values)}</span></dd>
+        </div>
+        <div><dt>信用评级建议</dt><dd>{current.credit.join('–')}</dd></div>
+      </dl>
+      <div className="coc-career-template coc-career-skills">
+        {choices.length > 0 && <label className="field"><span>职业点公式选用的属性</span>
+          <select value={values[cocOccupationAttributeField] ?? ''} onChange={event => update({ [cocOccupationAttributeField]: event.target.value })}>
+            <option value="">自动取最高值</option>
+            {choices.map(key => <option key={key} value={key}>{cocOccupationFormulaAttributes.find(item => item.key === key)?.label} {key.toUpperCase()}</option>)}
+          </select></label>}
+        <h3>职业技能</h3>
+        <p>{current.skills}</p>
+      </div>
+      {current.description && <details className="coc-career-description" key={current.id} open>
+        <summary>职业介绍</summary><p>{current.description}</p>
+      </details>}
+    </> : unavailablePreset ? <div className="coc-career-template"><strong>{values.occupation || '已保存职业'}</strong><p>{values.occupation_skills}</p></div> : null}
 
     {unavailablePreset && !catalog.error && <p className="coc-career-muted" role="status">职业资料恢复后将自动显示公式。</p>}
     {formulaIncomplete && <p className="coc-career-muted" role="status">请补全公式中的属性和非负整数倍率。</p>}
     {!formulaIncomplete && !unavailablePreset && (current || custom) && budget === undefined &&
       <p className="coc-career-muted" role="status">请填写公式所需的属性。</p>}
+    {children}
   </section>
 }
 

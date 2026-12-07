@@ -40,10 +40,11 @@ type View =
   | { kind: 'builtin'; system: BuiltinSystem; card?: PersonalCard; initialDraft?: DraftSession['initial'] }
   | { kind: 'custom'; card: PersonalCard }
 
-export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
+export function PersonalCharacters({ userId, initialCharacterId, onSaved, onReturnToWorkspace }: {
   userId: number
   initialCharacterId: number | null
   onSaved: () => void
+  onReturnToWorkspace: () => void
 }) {
   const [cards, setCards] = useState<PersonalCard[] | null>(null)
   const [view, setView] = useState<View>(() => {
@@ -146,16 +147,17 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
     requestAnimationFrame(() => back.current?.focus({ preventScroll: true }))
   }
 
+  const editingCoc = view.kind === 'builtin' && view.system === 'COC7'
+  const returnButton = <button type="button" ref={back} className="button subtle personal-card-back"
+    onClick={() => returnToLibrary(true)}>返回角色卡列表</button>
+  const importButton = draft?.system === 'COC7' && <button type="button" className="button subtle" aria-haspopup="dialog" onClick={event => {
+    transferTrigger.current = event.currentTarget
+    setTransfer({ kind: 'import' })
+  }}><FileJson size={16} aria-hidden="true" />从文件导入</button>
+
   return (
     <div className="personal-card-library">
-      {view.kind !== 'library' && <div className="personal-card-navigation">
-        <button type="button" ref={back} className="button subtle personal-card-back"
-          onClick={() => returnToLibrary(true)}>返回角色卡列表</button>
-        {draft?.system === 'COC7' && <button type="button" className="button subtle" aria-haspopup="dialog" onClick={event => {
-          transferTrigger.current = event.currentTarget
-          setTransfer({ kind: 'import' })
-        }}><FileJson size={16} aria-hidden="true" />从文件导入</button>}
-      </div>}
+      {view.kind !== 'library' && !editingCoc && <div className="personal-card-navigation">{returnButton}</div>}
       {view.kind === 'library' && <>
         {notice && <p role="status">{notice}</p>}
         {availableDrafts.length > 0 && <section className="card-local-drafts" aria-label="本机草稿">
@@ -257,7 +259,8 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved }: {
         </details>
       } />}
       {view.kind === 'builtin' && (view.system === 'COC7'
-        ? <CocCardEditor key={view.card?.id ?? view.system} card={view.card} saved={saved} draft={draft} />
+        ? <CocCardEditor key={view.card?.id ?? view.system} card={view.card} saved={saved} draft={draft}
+          returnButton={returnButton} importButton={importButton} onReturnToWorkspace={onReturnToWorkspace} />
         : <DndCardEditor key={view.card?.id ?? view.system} card={view.card} saved={saved} draft={draft} />)}
       {view.kind === 'custom' && <LegacyCard card={view.card} />}
     </div>

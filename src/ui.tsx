@@ -67,7 +67,7 @@ export function Modal({
 
 export function ActionForm({
   children, onSubmit, onDone, submitLabel = '保存', danger = false, initialError = '', submitDisabled = false,
-  actionsClassName, pendingLabel,
+  actionsClassName, pendingLabel, renderLeadingActions,
 }: {
   children: ReactNode
   onSubmit: (form: FormData) => Promise<void>
@@ -78,6 +78,7 @@ export function ActionForm({
   submitDisabled?: boolean
   actionsClassName?: string
   pendingLabel?: string
+  renderLeadingActions?: (actions: ReactNode) => ReactNode
 }) {
   const [error, setError] = useState(initialError)
   const [pending, setPending] = useState(false)
@@ -109,8 +110,9 @@ export function ActionForm({
 
   return (
     <form className="stacked-form" onSubmit={submit}>
+      {renderLeadingActions?.(actions)}
       {children}
-      {actionsClassName ? <div className={actionsClassName}>{actions}</div> : actions}
+      {!renderLeadingActions && (actionsClassName ? <div className={actionsClassName}>{actions}</div> : actions)}
     </form>
   )
 }

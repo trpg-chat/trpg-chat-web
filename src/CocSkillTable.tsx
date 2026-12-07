@@ -137,7 +137,7 @@ export function CocSkillTable({ values, previous, occupation, points, setPoints,
     }}>
     <section className="coc-builder-panel" aria-labelledby={heading}>
     <div className="coc-builder-title">
-      <div className="coc-builder-title-actions"><h3 id={heading}>技能表</h3><CocTutorialButton topic="skills" />
+      <div className="coc-builder-title-actions"><h2 id={heading}>技能表</h2><CocTutorialButton topic="skills" />
         <button ref={fullscreenButton} type="button" className="button subtle coc-skill-toggle" onClick={toggleFullscreen}>
           <span className="coc-skill-expand">全屏技能表</span><span className="coc-skill-collapse">退出全屏</span>
         </button>

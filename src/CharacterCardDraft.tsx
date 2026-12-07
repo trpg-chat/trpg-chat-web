@@ -154,11 +154,12 @@ export function useCharacterCardDraft(session: DraftSession | undefined, content
     } catch { setStatus('remove-failed') }
   }
 
+  const message = session && <p role="status"
+    className={status.endsWith('failed') || status === 'conflict' ? 'form-error' : 'muted'}>{descriptions[status]}</p>
+  const discardButton = session && <button type="button" className="button subtle" onClick={discard}>放弃草稿</button>
+
   return {
-    save,
-    notice: session && <div className="character-draft-notice">
-      <p role="status" className={status.endsWith('failed') || status === 'conflict' ? 'form-error' : 'muted'}>{descriptions[status]}</p>
-      <button type="button" className="button subtle" onClick={discard}>放弃草稿</button>
-    </div>,
+    save, message, discardButton,
+    notice: session && <div className="character-draft-notice">{message}{discardButton}</div>,
   }
 }

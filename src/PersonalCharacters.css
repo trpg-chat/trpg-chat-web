@@ -102,6 +102,7 @@
   padding-bottom: 9px;
 }
 .character-page-content:has(.personal-card-editor-layout:not([hidden])) > .character-page-heading h1 { font-size: 24px; }
+.character-page-content:has(.coc-builder:not([hidden])) > .character-page-heading { display: none; }
 .personal-card-coc-profile, .personal-card-interest-editor {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -1,4 +1,5 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import { api } from './api'
 import { useCharacterCardDraft, type DraftSession, type DrawerDraft } from './CharacterCardDraft'
 import type { SheetField, SheetValues } from './characterSheetTypes'
@@ -37,7 +38,10 @@ function initialValues(card?: PersonalCard): SheetValues {
   return values
 }
 
-export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; saved: (card: PersonalCard) => void; draft?: DraftSession }) {
+export function CocCardEditor({ card, saved, draft, returnButton, importButton, onReturnToWorkspace }: {
+  card?: PersonalCard; saved: (card: PersonalCard) => void; draft?: DraftSession
+  returnButton: ReactNode; importButton: ReactNode; onReturnToWorkspace: () => void
+}) {
   const initial = draft?.initial?.content
   const [name, setName] = useState(() => card?.name ?? initial?.name ?? '')
   const [values, setValues] = useState(() => initial?.values ?? initialValues(card))
@@ -58,8 +62,14 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
     || Object.values(points.interest).some(Boolean)))
   const [previewing, setPreviewing] = useState(false)
   const id = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const share = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!initial?.coc?.drawer) heading.current?.focus({ preventScroll: true })
+  }, [initial?.coc?.drawer])
+
   const historical = useMemo(() => card && cocProficiencies(card.data, readCocSkillPoints(card.data)), [card])
   const proficiencies = useMemo(() => {
     const current = cocProficiencies(values, points)
@@ -74,6 +84,8 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
   const isCustom = preset === 'custom'
   const budget = occupation ? calculateCocOccupationPoints(occupation, values)
     : isCustom ? customCocOccupationPoints(values) : pointBudget(values.occupation_points)
+  const investigator = name.trim()
+  const investigatorDetails = [occupation?.variant || occupation?.name || values.occupation?.trim(), values.era?.trim()].filter(Boolean).join(' · ')
   const draftSkills = drafts.map(skillFromDraft)
   const derivedInterest = calculateCocDerivedValues(values).interestPoints
   const oldOverride = pointBudget(card?.data[interestBudgetField])
@@ -234,15 +246,38 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
 
   return <>
     {previewing && card && <div className="personal-card-library">
-      <button type="button" className="button subtle personal-card-back" autoFocus onClick={() => {
-        setPreviewing(false)
-        requestAnimationFrame(() => share.current?.querySelector('button')?.focus())
-      }}>返回编辑</button>
+      <div className="personal-card-navigation">
+        {returnButton}
+        <button type="button" className="button subtle personal-card-back" autoFocus onClick={() => {
+          setPreviewing(false)
+          requestAnimationFrame(() => share.current?.querySelector('button')?.focus())
+        }}>返回编辑</button>
+      </div>
       <CocCharacterReader card={card} />
     </div>}
     <div className="personal-card-editor-layout coc-builder" hidden={previewing}>
-      {autosave.notice}
-      <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard} actionsClassName="personal-card-save-actions">
+      <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard} renderLeadingActions={actions =>
+        <div className="coc-builder-toolbar">
+          <nav className="coc-builder-navigation" aria-label="角色卡导航">
+            <button type="button" className="button subtle" onClick={onReturnToWorkspace}>
+              <ArrowLeft size={16} aria-hidden="true" />返回工作区
+            </button>
+            {!previewing && returnButton}
+          </nav>
+          <div className="coc-builder-controls">
+            {importButton}
+            {autosave.discardButton}
+            <div className="personal-card-save-actions">{actions}</div>
+          </div>
+        </div>}>
+        <header className="coc-builder-hero">
+          <div>
+            <p className="coc-builder-system">克苏鲁的呼唤 · 第七版</p>
+            <h1 ref={heading} tabIndex={-1}>{investigator || (card ? '未命名调查员' : '新建调查员')}</h1>
+            {investigatorDetails && <p className="coc-builder-identity">{investigatorDetails}</p>}
+          </div>
+          {autosave.message}
+        </header>
         <div className="coc-builder-tabs" role="tablist" aria-label="卡面分区">
           {tabs.map((label, index) => <button type="button" role="tab" aria-selected={index === tab} aria-controls={`${id}-${index}`}
             key={label} id={`${id}-tab-${index}`} tabIndex={index === tab ? 0 : -1}
@@ -269,23 +304,25 @@ export function CocCardEditor({ card, saved, draft }: { card?: PersonalCard; sav
         }}>
           <div className="coc-builder-tab-panel" id={`${id}-0`} data-coc-tab={0} data-active={tab === 0}>
             <section className="coc-builder-panel" aria-label="基础信息">
-              <div className="coc-builder-title"><h3>基础信息</h3><CocTutorialButton topic="profile" /></div>
+              <div className="coc-builder-title"><h2>基础信息</h2><CocTutorialButton topic="profile" /></div>
               <div className="coc-builder-profile">
-                <CocPortraitField value={values.portrait ?? ''} onChange={value => updateValue('portrait', value)} />
+                <CocPortraitField value={values.portrait ?? ''} placeholderInitial={Array.from(investigator)[0]}
+                  onChange={value => updateValue('portrait', value)} />
                 <div className="coc-builder-profile-fields">
                   <Field label="角色名称"><input name="name" autoComplete="off" required maxLength={80} value={name} onChange={event => setName(event.target.value)} /></Field>
                   {['era', 'age', 'pronouns', 'birthplace', 'residence'].map(key => profile.fields.find(item => item.key === key)!).map(field)}
                   <datalist id={`${id}-era-choices`}><option value="1920 年代" /><option value="现代" /></datalist>
                 </div>
               </div>
-              <CocCareerEditor values={values} update={update} occupation={occupation} budget={budget} catalog={catalog}
-                draftText={choiceText.occupation} onDraftText={draft && (text => updateChoiceText('occupation', text))} />
+            </section>
+            <CocCareerEditor values={values} update={update} occupation={occupation} budget={budget} catalog={catalog}
+              draftText={choiceText.occupation} onDraftText={draft && (text => updateChoiceText('occupation', text))}>
               {(isCustom || occupation || values.occupation_notes) && <CocLongTextField label="职业备注" draftKey="career-notes" drawerDraft={drawerDraft}
                 value={values[isCustom ? 'occupation_skills' : 'occupation_notes'] ?? ''}
                 onChange={value => updateValue(isCustom ? 'occupation_skills' : 'occupation_notes', value)} />}
-            </section>
+            </CocCareerEditor>
             <section className="coc-builder-panel" aria-label="基础属性">
-              <div className="coc-builder-title"><h3>基础属性</h3>
+              <div className="coc-builder-title"><h2>基础属性</h2>
                 <div className="coc-builder-title-actions">
                   <CocTutorialButton topic="attributes" />
                   <CocAttributeGenerator age={values.age} apply={update} />

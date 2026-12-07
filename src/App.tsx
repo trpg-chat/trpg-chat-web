@@ -653,7 +653,7 @@ function Workspace({ user, setUser, invite, inviteError, clearInvite, passwordCh
         </header>
         {user.personalCharacters
           ? <PersonalCharacters key={`${user.id}:${pageCharacterId ?? ''}`} userId={user.id}
-            initialCharacterId={pageCharacterId} onSaved={refreshTabletop} />
+            initialCharacterId={pageCharacterId} onSaved={refreshTabletop} onReturnToWorkspace={closeCharacterPage} />
           : <p className="muted">个人角色卡暂不可用。</p>}
       </div>
     </main>}

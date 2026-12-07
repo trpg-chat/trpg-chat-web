@@ -114,8 +114,8 @@ async function resizePortrait(file: File, maxLength: number): Promise<string> {
   } finally { URL.revokeObjectURL(url) }
 }
 
-export function CocPortraitField({ value, onChange, maxLength = cocPortraitMaxLength }: {
-  value: string; onChange: (value: string) => void; maxLength?: number
+export function CocPortraitField({ value, onChange, maxLength = cocPortraitMaxLength, placeholderInitial }: {
+  value: string; onChange: (value: string) => void; maxLength?: number; placeholderInitial?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const generation = useRef(0)
@@ -129,6 +129,7 @@ export function CocPortraitField({ value, onChange, maxLength = cocPortraitMaxLe
     <span id={heading}>调查员肖像 <small>（可选）</small></span>
     <div className="coc-portrait-image">{value && safeImage && failedValue !== value
       ? <img src={value} alt="调查员肖像" referrerPolicy="no-referrer" onError={() => setFailedValue(value)} />
+      : !value && placeholderInitial ? <span className="coc-portrait-initial" aria-hidden="true">{placeholderInitial}</span>
       : <span>{value ? '图片无法显示' : '未上传肖像'}</span>}</div>
     <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={async event => {
       const file = event.target.files?.[0]
@@ -348,7 +349,7 @@ export function CocCardDetails({ values, updateValue, drawerDraft, rollValues = 
   const derived = calculateCocDerivedValues(values)
   const finance = financeFields(values)
   return <section className="coc-card-details" aria-label="装备、资产与经历">
-    <div className="coc-builder-title"><h3>装备与资产</h3><CocTutorialButton topic="details" /></div>
+    <div className="coc-builder-title"><h2>装备与资产</h2><CocTutorialButton topic="details" /></div>
     <dl className="coc-detail-facts"><div><dt>信用评级</dt><dd>{values.credit_rating || '0'}%</dd></div><div><dt>生活水平</dt><dd>{finance.living ?? '—'}</dd></div>
       <div><dt>伤害加值</dt><dd>{derived.damageBonus ?? '—'}</dd></div><div><dt>体格</dt><dd>{derived.build ?? '—'}</dd></div><div><dt>闪避</dt><dd>{values.dodge || (derived.dodgeBase ?? '—')}%</dd></div></dl>
     <dl className="coc-detail-facts"><div><dt>参考现金</dt><dd aria-live="polite">{finance.referenceCash ?? <small>{finance.referenceCashHint}</small>}</dd></div>
