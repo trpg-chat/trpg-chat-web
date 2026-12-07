@@ -1,0 +1,90 @@
+name: Deploy test chat
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: test-chat-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'trpg-chat/trpg-chat-web' && github.event.deleted == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment:
+      name: test-chat
+      url: https://test.trpg-chat.guyuemochen.tech/
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: trpg-chat/trpg-chat-deploy
+          ref: main
+          path: release-source
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: release-source/apps/chat
+          persist-credentials: false
+      - name: Build and publish the test chat image
+        id: image
+        working-directory: release-source
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset REGISTRY_TOKEN
+          printf '%s\n' "$GITHUB_SHA" > apps/chat/public/build-revision.txt
+          docker buildx build --push --platform linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "ghcr.io/trpg-chat/trpg-chat-web-test:$GITHUB_SHA-$GITHUB_RUN_ATTEMPT" \
+            --metadata-file "$RUNNER_TEMP/test-chat-image.json" \
+            --file deploy/frontend.Dockerfile --target chat --build-arg APP=chat \
+            --build-arg VITE_ADMIN_URL=https://dashboard.test.trpg-chat.guyuemochen.tech \
+            --build-arg VITE_NOTIFICATIONS=true .
+          digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$RUNNER_TEMP/test-chat-image.json")
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+      - name: Roll out and verify the pushed revision
+        env:
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          TEST_SSH_KEY: ${{ secrets.K3S_SSH_KEY }}
+          TEST_KNOWN_HOSTS: ${{ secrets.K3S_KNOWN_HOSTS }}
+          TEST_HOST: ${{ vars.K3S_HOST }}
+          TEST_PORT: ${{ vars.K3S_PORT }}
+        run: |
+          set -euo pipefail
+          read -r current _ < <(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/dev)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo 'A newer dev revision superseded this run.'
+            exit 0
+          fi
+          : "${TEST_SSH_KEY:?}" "${TEST_KNOWN_HOSTS:?}" "${TEST_HOST:?}"
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          umask 077
+          printf '%s\n' "$TEST_SSH_KEY" > "$work/key"
+          printf '%s\n' "$TEST_KNOWN_HOSTS" > "$work/known_hosts"
+          printf '%s\n' "$IMAGE_DIGEST" | ssh -T -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$work/known_hosts" \
+            -o ConnectTimeout=15 -o ServerAliveInterval=30 \
+            -i "$work/key" -p "${TEST_PORT:-22}" -l trpg-test-deploy -- "$TEST_HOST"
+
+          site=https://test.trpg-chat.guyuemochen.tech
+          for attempt in {1..10}; do
+            if revision=$(curl -fsS --max-time 15 "$site/build-revision.txt?revision=$GITHUB_SHA") && [[ "$revision" == "$GITHUB_SHA" ]] &&
+               status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$site/api/auth/me") && [[ "$status" == 401 ]]; then
+              printf 'Verified test chat revision `%s` on the public site.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo 'The public test site did not serve the expected revision and login response.' >&2
+          exit 1
