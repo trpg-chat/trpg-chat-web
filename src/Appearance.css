@@ -153,10 +153,10 @@
 .workspace[data-theme] .rail-action:hover { color: var(--foreground); }
 .workspace[data-theme="coc"] .avatar:is(.tone-1, .tone-2, .tone-3, .tone-4, .tone-5):not(:where(.room-self-portrait .avatar)) { color: #20312E; }
 .workspace[data-theme] .sidebar-scroll {
-  background-image: linear-gradient(to top, var(--sidebar), color-mix(in srgb, var(--sidebar) 78%, transparent) 46%, var(--sidebar)), var(--appearance-seal);
-  background-position: left bottom, left -28px bottom -12px;
-  background-size: 100% 270px, 122% auto;
-  background-repeat: no-repeat;
+  --sidebar-seal-tint: color-mix(in srgb, var(--sidebar) 84%, transparent);
+  background:
+    linear-gradient(var(--sidebar-seal-tint), var(--sidebar-seal-tint)),
+    var(--appearance-seal) left -28px bottom -12px / 122% auto no-repeat;
 }
 .workspace[data-theme] .topbar {
   border-bottom-color: var(--appearance-frame);
