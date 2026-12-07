@@ -4,7 +4,7 @@ import type { SheetValues } from './characterSheetTypes'
 import { occupationPresetField } from './cocCustomSkills'
 import type { CocOccupationCatalog } from './cocOccupationCache'
 import {
-  cocOccupationAttributeChoices, cocOccupationAttributeField, cocOccupationFormulaAttributes, cocOccupationFormulaField,
+  cocOccupationAttributeChoices, cocOccupationAttributeField, cocOccupationExpression, cocOccupationFormulaAttributes, cocOccupationFormulaField,
   findCocOccupation, getCocOccupationChoiceGroups, getCocOccupationSkillStatus, getCocOccupationSpecialtyHint,
   hasIncompleteCocOccupationFormula, readCocOccupationFormula, searchCocOccupations,
   type CocOccupationFormulaTerm, type CocOccupationTemplate,
@@ -27,16 +27,6 @@ export interface CocCareerEditorProps {
 
 function optionLabel(occupation: CocOccupationTemplate) {
   return `${occupation.name}${occupation.variant ? ` · ${occupation.variant}` : ''} · ${occupation.terms}`
-}
-
-function presetExpression(occupation: CocOccupationTemplate, values: SheetValues) {
-  const choice = values[cocOccupationAttributeField]
-  const formula = cocOccupationAttributeChoices(occupation).includes(choice)
-    ? `EDU*2+${choice.toUpperCase()}*2` : occupation.formula
-  return formula.replace(/EDU|STR|CON|SIZ|DEX|APP|INT|POW/g, key => {
-    const attribute = cocOccupationFormulaAttributes.find(item => item.key === key.toLowerCase())
-    return `${attribute?.label ?? key} ${values[key.toLowerCase()]?.trim() || '—'}`
-  }).replace(/MAX\(/g, '取最大值（').replace(/\)/g, '）').replace(/\*/g, ' × ').replace(/\+/g, ' ＋ ').replace(/,/g, '，')
 }
 
 export function CocCareerEditor({ values, update, occupation, budget, catalog, draftText, onDraftText, children }: CocCareerEditorProps) {
@@ -150,7 +140,7 @@ export function CocCareerEditor({ values, update, occupation, budget, catalog, d
       <dl className="coc-career-points">
         <div>
           <dt>职业技能点总额</dt>
-          <dd><output aria-label="职业技能点总额">{budget ?? '—'}</output><span>{presetExpression(current, values)}</span></dd>
+          <dd><output aria-label="职业技能点总额">{budget ?? '—'}</output><span>{cocOccupationExpression(current, values)}</span></dd>
         </div>
         <div><dt>信用评级建议</dt><dd>{current.credit.join('–')}</dd></div>
       </dl>

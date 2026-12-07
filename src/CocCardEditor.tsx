@@ -245,16 +245,13 @@ export function CocCardEditor({ card, saved, draft, returnButton, importButton, 
   }
 
   return <>
-    {previewing && card && <div className="personal-card-library">
-      <div className="personal-card-navigation">
-        {returnButton}
+    {previewing && card && <CocCharacterReader card={card} mode="preview" navigation={<>
         <button type="button" className="button subtle personal-card-back" autoFocus onClick={() => {
           setPreviewing(false)
           requestAnimationFrame(() => share.current?.querySelector('button')?.focus())
-        }}>返回编辑</button>
-      </div>
-      <CocCharacterReader card={card} />
-    </div>}
+        }}><ArrowLeft size={16} aria-hidden="true" />返回编辑</button>
+        {returnButton}
+      </>} />}
     <div className="personal-card-editor-layout coc-builder" hidden={previewing}>
       <ActionForm submitLabel="保存角色卡" onDone={() => {}} onSubmit={saveCard} renderLeadingActions={actions =>
         <div className="coc-builder-toolbar">

@@ -79,7 +79,7 @@
       color-mix(in srgb, var(--background) var(--appearance-wallpaper-tint), transparent)),
     var(--room-scenery);
 }
-:root[data-theme] :is(.main-panel, .character-page:not(:where(:has(.coc-builder:not([hidden])))), .auth-main, .boot-screen, body:has(> #root > .guide)) {
+:root[data-theme] :is(.main-panel, .character-page:not(:where(.coc-shared-page, :has(.coc-builder:not([hidden]), .coc-preview))), .auth-main, .boot-screen, body:has(> #root > .guide)) {
   background-color: var(--background);
   background-image: var(--appearance-wallpaper);
   background-position: center bottom;
@@ -87,7 +87,7 @@
   background-repeat: no-repeat;
 }
 :root[data-theme] .workspace[data-surface="room"] .main-panel { background: var(--background); }
-:root[data-theme] :is(.character-page:not(:where(:has(.coc-builder:not([hidden])))), body:has(> #root > .guide)) {
+:root[data-theme] :is(.character-page:not(:where(.coc-shared-page, :has(.coc-builder:not([hidden]), .coc-preview))), body:has(> #root > .guide)) {
   background-position: center top;
   background-size: 100% 100vh, max(100%, 960px) auto;
 }
@@ -598,7 +598,7 @@
 }
 @media (max-width: 780px) {
   :root[data-theme] :is(.main-panel, .auth-main) { background-position: 67% bottom; }
-  :root[data-theme] :is(.character-page:not(:where(:has(.coc-builder:not([hidden])))), body:has(> #root > .guide)) { background-position: 67% top; }
+  :root[data-theme] :is(.character-page:not(:where(.coc-shared-page, :has(.coc-builder:not([hidden]), .coc-preview))), body:has(> #root > .guide)) { background-position: 67% top; }
   :root[data-theme] .guide-header { background-image: none; }
 }
 @media (max-height: 480px) {

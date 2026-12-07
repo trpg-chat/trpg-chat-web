@@ -117,6 +117,16 @@ export function cocOccupationAttributeChoices(occupation: Pick<CocOccupationTemp
   return formulas.has(occupation.formula) && occupation.formula.includes('MAX(') ? formulaAttributes(occupation.formula) : []
 }
 
+export function cocOccupationExpression(occupation: Pick<CocOccupationTemplate, 'formula'>, values: SheetValues) {
+  const choice = values[cocOccupationAttributeField]
+  const formula = cocOccupationAttributeChoices(occupation).includes(choice)
+    ? `EDU*2+${choice.toUpperCase()}*2` : occupation.formula
+  return formula.replace(/EDU|STR|CON|SIZ|DEX|APP|INT|POW/g, key => {
+    const attribute = cocOccupationFormulaAttributes.find(item => item.key === key.toLowerCase())
+    return `${attribute?.label ?? key} ${values[key.toLowerCase()]?.trim() || '—'}`
+  }).replace(/MAX\(/g, '取最大值（').replace(/\)/g, '）').replace(/\*/g, ' × ').replace(/\+/g, ' ＋ ').replace(/,/g, '，')
+}
+
 export function calculateCocOccupationPoints(occupation: Pick<CocOccupationTemplate, 'formula'>, values: SheetValues): number | undefined {
   if (!formulas.has(occupation.formula)) return undefined
   const edu = cocCardNumber(values.edu, 1, 999)

@@ -1,5 +1,5 @@
 import { ArrowLeft, BookOpen, ClipboardList, ChevronDown, ChevronRight, Dices, Ellipsis, Flame, FolderPlus, Hash, House, IdCard, Link2, LockKeyhole, LogOut, ListTree, MessageCircle, MessageSquareText, Pencil, Pin, Plus, Settings, Settings2, Shield, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import { api, ApiError, describeError, hasPermission, joinInvite, roleNames, serverIconSrc, type Category, type Channel, type Message, type Server, type ServerDetails, type User } from './api'
 import { Auth } from './Auth'
 import { Chat } from './Chat'
@@ -46,6 +46,15 @@ function removeParam(...names: string[]) {
   window.history.replaceState(null, '', url)
 }
 
+function subscribeToSharedCharacterUrl(onChange: () => void) {
+  window.addEventListener('hashchange', onChange)
+  window.addEventListener('popstate', onChange)
+  return () => {
+    window.removeEventListener('hashchange', onChange)
+    window.removeEventListener('popstate', onChange)
+  }
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
@@ -54,7 +63,7 @@ export function App() {
   const [inviteError, setInviteError] = useState('')
   const [reset, setReset] = useState(() => initialParam('reset'))
   const [loginNotice, setLoginNotice] = useState('')
-  const [sharedCharacter] = useState(sharedCharacterFromUrl)
+  const sharedCharacter = useSyncExternalStore(subscribeToSharedCharacterUrl, sharedCharacterFromUrl)
   const userId = user?.id
 
   useLayoutEffect(() => {
@@ -104,7 +113,7 @@ export function App() {
       removeParam('reset')
       setUser(null)
     }} />
-  if (sharedCharacter !== null) return <SharedCocCharacter token={sharedCharacter} />
+  if (sharedCharacter !== null) return <SharedCocCharacter key={sharedCharacter} token={sharedCharacter} />
   return <Workspace key={user.id} user={user} setUser={setUser} invite={invite} inviteError={inviteError}
     passwordChanged={() => {
       setLoginNotice('密码已修改，请使用新密码重新登录。')

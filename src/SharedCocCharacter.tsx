@@ -1,12 +1,14 @@
-import { useEffect, useId, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useLayoutEffect, useState, type ReactNode, type Ref } from 'react'
+import { ArrowLeft, CircleAlert } from 'lucide-react'
 import { api, ApiError, describeError } from './api'
 import { CocAttributeRadar } from './CocAttributeRadar'
-import { cocDetailReaderGroups, cocKeyConnection, type CocDetailReaderField } from './CocCardDetails'
+import { cocDetailReaderGroups, cocKeyConnection, type CocDetailReaderField, type CocDetailReaderGroup } from './CocCardDetails'
+import { CocCharacterPreview, CocReaderFields, CocReadSkillTable, cocReaderSkillAllocated, type CocPreviewMode } from './CocCharacterPreview'
 import { CocPackUsageBadge } from './CocPackUsage'
 import { calculateCocDerivedValues, cocCharacterSheet, cocPortraitMaxLength } from './cocCharacterSheet'
 import { cocSkillTotal, customSkillsField, interestBudgetField, occupationPresetField, presetInterestField, readCocCustomSkills } from './cocCustomSkills'
 import { useCocOccupations } from './cocOccupationCache'
-import { cocOccupationAttributeChoices, cocOccupationAttributeField, cocOccupationFormulaAttributes, cocOccupationFormulaField, findCocOccupation, readCocOccupationFormula } from './cocOccupationLibrary'
+import { cocOccupationAttributeChoices, cocOccupationAttributeField, cocOccupationExpression, cocOccupationFormulaAttributes, cocOccupationFormulaField, findCocOccupation, readCocOccupationFormula } from './cocOccupationLibrary'
 import { cocSkillPartsField, cocSkillRows, getCocSkillBase, cocProficiencies, isCocRifleRow, readCocSkillPoints, readRecordedCocSkillParts, rifleName, writeCocSkillPoints } from './cocSkillPoints'
 import { isCocCareerSkill } from './CocSkillTable'
 import type { SheetSection, SheetValues } from './characterSheetTypes'
@@ -91,8 +93,9 @@ function savedFields(section: SheetSection, data: SheetValues, withDetail = fals
   })
 }
 
-export function CocCharacterReader({ card, collapsible = false, actions, headingRef }: {
+export function CocCharacterReader({ card, collapsible = false, actions, headingRef, mode, navigation }: {
   card: SharedCard; collapsible?: boolean; actions?: ReactNode; headingRef?: Ref<HTMLHeadingElement>
+  mode?: CocPreviewMode; navigation?: ReactNode
 }) {
   const prefix = useId()
   const { name, data } = card
@@ -133,26 +136,45 @@ export function CocCharacterReader({ card, collapsible = false, actions, heading
   const interestSpent = skillRows.reduce((sum, row) => sum + row.interest, Number(data[presetInterestField]) || 0)
   const interestBudget = data[interestBudgetField] || derived.interestPoints
   const portrait = data.portrait?.length <= cocPortraitMaxLength && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(data.portrait)
+  const profileFields = [
+    ...savedFields(profile, { ...data, occupation: '', era: '', occupation_points: mode ? '' : data.occupation_points }),
+    ...(occupation || formula ? [{ label: '职业点数公式', value: occupation && mode ? cocOccupationExpression(occupation, data) : occupation?.terms ?? formula }] : []),
+    ...(occupation && cocOccupationAttributeChoices(occupation).includes(data[cocOccupationAttributeField])
+      ? [{ label: '职业点公式选用的属性', value: data[cocOccupationAttributeField].toUpperCase() }] : []),
+    ...(occupation ? [{ label: '职业信用评级范围', value: occupation.credit.join('–') }] : []),
+    ...(data.occupation_notes?.trim() ? [{ label: '职业备注', value: data.occupation_notes }] : []),
+  ]
+  const records: CocDetailReaderGroup[] = [
+    { title: '装备与资产', section: 'equipment', fields: savedFields(equipment, data) },
+    { title: background.title, section: 'story', fields: savedFields(background, { ...data, key_connection: cocKeyConnection(data) }) },
+    ...cocDetailReaderGroups(data),
+  ]
   const groups: { title: string; fields: CocDetailReaderField[] }[] = [
-    { title: '基础信息', fields: [
-      ...savedFields(profile, { ...data, occupation: '', era: '' }),
-      ...(occupation || formula ? [{ label: '职业点数公式', value: occupation?.terms ?? formula }] : []),
-      ...(occupation && cocOccupationAttributeChoices(occupation).includes(data[cocOccupationAttributeField])
-        ? [{ label: '职业点公式选用的属性', value: data[cocOccupationAttributeField].toUpperCase() }] : []),
-      ...(occupation ? [{ label: '职业信用评级范围', value: occupation.credit.join('–') }] : []),
-      ...(data.occupation_notes ? [{ label: '职业备注', value: data.occupation_notes }] : []),
-    ] },
+    { title: '基础信息', fields: profileFields },
     { title: attributes.title, fields: [
       ...savedFields(attributes, data, true), ...savedFields(resources, data), ...cocCharacterSheet.metrics(totals).filter(metric => metric.value),
     ] },
     { title: '技能表', fields: data.additional_skills ? [{ label: '其他技能备注', value: data.additional_skills }] : [] },
-    { title: '装备与资产', fields: savedFields(equipment, data) },
-    { title: background.title, fields: savedFields(background, { ...data, key_connection: cocKeyConnection(data) }) },
-    ...cocDetailReaderGroups(data),
+    ...records,
   ].filter(group => group.fields.length > 0 || group.title === '技能表' && skillRows.length > 0)
   const packUsageCounts = { BORROWED: 0, DIRECT: 0 }
   for (const group of groups) for (const field of group.fields) {
     if (field.packUsage) packUsageCounts[field.packUsage] += 1
+  }
+
+  if (mode) {
+    const equipmentFields = records[0].fields
+    const summary = records.find(group => group.section === 'equipment' && group.title === '补充装备与资产')
+    const financeLabels = new Set(['生活水平', '货币单位'])
+    if (summary) equipmentFields.unshift(...summary.fields.filter(field => financeLabels.has(field.label)))
+    if (summary) summary.fields = summary.fields.filter(field => !financeLabels.has(field.label))
+    if (totals.credit_rating?.trim()) equipmentFields.unshift({ label: '信用评级', value: `${totals.credit_rating}%` })
+    const previewSkills = [...skillRows].sort((left, right) => Number(right.career) - Number(left.career)
+      || Number(cocReaderSkillAllocated(right)) - Number(cocReaderSkillAllocated(left)) || right.total - left.total)
+    return <CocCharacterPreview mode={mode} name={name} values={totals} portrait={portrait ? data.portrait : undefined}
+      navigation={navigation} actions={actions} headingRef={headingRef} profile={profileFields} skills={previewSkills}
+      skillNotes={data.additional_skills} jobSpent={jobSpent} interestSpent={interestSpent} interestBudget={interestBudget}
+      records={records.filter(group => group.fields.length)} packUsageCounts={packUsageCounts} />
   }
 
   return <article className="personal-card-library coc-reader">
@@ -180,21 +202,10 @@ export function CocCharacterReader({ card, collapsible = false, actions, heading
         {group.title === '技能表' && <>
           <p className="coc-reader-point-summary">已记录职业点 {jobSpent} / {data.occupation_points || '—'}　兴趣点 {interestSpent} / {interestBudget ?? '—'}</p>
           <div className="coc-skill-scroll" tabIndex={0} role="region" aria-label="只读技能列表">
-            <table className="coc-skill-table">
-              <thead><tr>{['技能', '基础', '职业', '兴趣', '成长', '全值', '半值', '五分之一'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-              <tbody>{skillRows.map(row => <tr key={row.key}>
-                <th scope="row">{row.label}{row.career && <small>本职</small>}</th>
-                <td>{row.base}</td><td>{row.job ?? '—'}</td><td>{row.interest}</td><td>{row.growth ?? '—'}</td>
-                <td className="coc-skill-total">{row.total}</td><td>{Math.floor(row.total / 2)}</td><td>{Math.floor(row.total / 5)}</td>
-              </tr>)}</tbody>
-            </table>
+            <CocReadSkillTable skills={skillRows} />
           </div>
         </>}
-        {group.fields.length > 0 && <dl className="personal-card-reader-fields">
-          {group.fields.map((field, fieldIndex) => <div key={`${field.label}-${fieldIndex}`}>
-            <dt>{field.label} {field.packUsage && <CocPackUsageBadge usage={field.packUsage} />}</dt><dd>{field.value}</dd>
-          </div>)}
-        </dl>}
+        {group.fields.length > 0 && <CocReaderFields fields={group.fields} />}
       </>
       return collapsible
         ? <details className="transfer-section" key={group.title}>
@@ -209,43 +220,62 @@ export function CocCharacterReader({ card, collapsible = false, actions, heading
   </article>
 }
 
-export function SharedCocCharacter({ token }: { token: string }) {
-  const [card, setCard] = useState<SharedCard | null>(null)
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
-  const [unavailable, setUnavailable] = useState(false)
+type SharedCardState = { kind: 'loading' } | { kind: 'unavailable' } | { kind: 'error'; message: string }
+  | { kind: 'ready'; card: SharedCard }
 
+export function SharedCocCharacter({ token }: { token: string }) {
+  const validToken = tokenFormat.test(token)
+  const [state, setState] = useState<SharedCardState>(() => ({ kind: validToken ? 'loading' : 'unavailable' }))
+  const [attempt, setAttempt] = useState(0)
+
+  useLayoutEffect(() => { window.scrollTo({ top: 0 }) }, [token])
   useEffect(() => {
-    if (!tokenFormat.test(token)) return
+    if (!validToken) return
     const request = new AbortController()
     api<SharedCard>('/characters/shared/read', 'POST', { token }, request.signal).then(result => {
-      if (!request.signal.aborted) setCard(result)
+      if (!request.signal.aborted) setState({ kind: 'ready', card: result })
     }, cause => {
       if (request.signal.aborted) return
-      if (cause instanceof ApiError && cause.status === 404) setUnavailable(true)
-      else setError(describeError(cause))
+      if (cause instanceof ApiError && cause.status === 404) setState({ kind: 'unavailable' })
+      else setState({ kind: 'error', message: describeError(cause) })
     })
     return () => request.abort()
-  }, [token, attempt])
+  }, [token, attempt, validToken])
 
+  const title = state.kind === 'ready' ? state.card.name : '查看角色卡'
   useEffect(() => {
-    const title = document.title
-    document.title = `${card?.name ?? '查看角色卡'} · TRPG Chat`
-    return () => { document.title = title }
-  }, [card])
+    const previous = document.title
+    document.title = `${title} · TRPG Chat`
+    return () => { document.title = previous }
+  }, [title])
 
-  return <main className="character-page">
+  const back = <a className="button subtle personal-card-back" href="/"><ArrowLeft size={16} aria-hidden="true" />返回营火</a>
+
+  return <main className="character-page coc-shared-page">
     <div className="character-page-content">
-      <a className="button subtle personal-card-back" href="/">返回营火</a>
-      {card ? <CocCharacterReader card={card} />
-        : <header className="character-page-heading">
-          <h1>查看角色卡</h1>
-          {!tokenFormat.test(token) || unavailable ? <p role="status">角色卡分享链接无效或已关闭。</p>
-            : error ? <><ErrorText error={error} /><button className="button subtle" type="button" onClick={() => {
-              setError('')
-              setAttempt(current => current + 1)
-            }}>重试</button></> : <p role="status">正在读取角色卡…</p>}
-        </header>}
+      {state.kind === 'ready' ? <CocCharacterReader card={state.card} mode="shared" navigation={back} />
+        : <>
+          <div className="coc-preview-toolbar">{back}</div>
+          <section className="coc-preview-panel coc-share-state" aria-labelledby="coc-share-heading">
+            {state.kind === 'loading' ? <>
+              <span className="loading-spinner" aria-hidden="true" />
+              <h1 id="coc-share-heading" role="status">正在读取角色卡…</h1>
+              <div className="coc-share-placeholder" aria-hidden="true"><i /><i /><i /></div>
+            </> : <CircleAlert size={27} aria-hidden="true" />}
+            {state.kind === 'unavailable' && <>
+              <h1 id="coc-share-heading" role="status">分享链接不可用</h1>
+              <p className="coc-preview-muted">链接可能已关闭或失效。可向分享者索取新的链接。</p>
+            </>}
+            {state.kind === 'error' && <>
+              <h1 id="coc-share-heading">角色卡暂时无法读取</h1>
+              <ErrorText error={state.message} />
+              <button className="button subtle" type="button" onClick={() => {
+                setState({ kind: 'loading' })
+                setAttempt(current => current + 1)
+              }}>重试</button>
+            </>}
+          </section>
+        </>}
     </div>
   </main>
 }

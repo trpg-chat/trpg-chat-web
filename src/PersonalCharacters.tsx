@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BookOpenText, ChevronRight, ContactRound, Download, FileJson, Link2, LockKeyhole, Pencil, Plus } from 'lucide-react'
+import { ArrowLeft, BookOpenText, ChevronRight, ContactRound, Download, FileJson, Link2, LockKeyhole, Pencil, Plus } from 'lucide-react'
 import { api, ApiError, describeError } from './api'
 import type { CharacterTemplate, SheetField, SheetSection, SheetValues } from './characterSheetTypes'
 import { cocCharacterSheet } from './cocCharacterSheet'
@@ -157,7 +157,7 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved, onRetu
 
   return (
     <div className="personal-card-library">
-      {view.kind !== 'library' && !editingCoc && <div className="personal-card-navigation">{returnButton}</div>}
+      {view.kind !== 'library' && view.kind !== 'inspect' && !editingCoc && <div className="personal-card-navigation">{returnButton}</div>}
       {view.kind === 'library' && <>
         {notice && <p role="status">{notice}</p>}
         {availableDrafts.length > 0 && <section className="card-local-drafts" aria-label="本机草稿">
@@ -235,7 +235,10 @@ export function PersonalCharacters({ userId, initialCharacterId, onSaved, onRetu
           </button>)}
         </div>
       </section>}
-      {view.kind === 'inspect' && <CocCharacterReader card={view.card} headingRef={stepTitle} actions={
+      {view.kind === 'inspect' && <CocCharacterReader card={view.card} headingRef={stepTitle} mode="owner" navigation={<>
+        <button type="button" className="button subtle" onClick={onReturnToWorkspace}><ArrowLeft size={16} aria-hidden="true" />返回工作区</button>
+        {returnButton}
+      </>} actions={
         <details ref={actionMenu} className="card-inspect-actions" onKeyDown={event => {
           if (event.key === 'Escape') {
             event.currentTarget.open = false

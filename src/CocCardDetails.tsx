@@ -390,6 +390,7 @@ export function CocCardDetails({ values, updateValue, drawerDraft, rollValues = 
 }
 
 export interface CocDetailReaderField { label: string; value: string; packUsage?: CocPackUsage }
+export interface CocDetailReaderGroup { title: string; fields: CocDetailReaderField[]; section: 'equipment' | 'story' }
 
 function recordDisplayFields(kind: CocRecordKind, record: CocDetailRecord, rolls: ReturnType<typeof cocRollSkillContext>) {
   const definition = recordDefinitions[kind]
@@ -406,7 +407,7 @@ function recordDisplayFields(kind: CocRecordKind, record: CocDetailRecord, rolls
 }
 
 /** Extra saved fields for the existing reader; legacy template fields stay in their original groups. */
-export function cocDetailReaderGroups(values: SheetValues): { title: string; fields: CocDetailReaderField[] }[] {
+export function cocDetailReaderGroups(values: SheetValues): CocDetailReaderGroup[] {
   const rolls = cocRollSkillContext(values)
   const finance = financeFields(values)
   const financeSummary = [['生活水平', finance.living], ['参考现金', finance.referenceCash], ['参考资产', finance.referenceAssets], ['参考日常开销', finance.referenceSpending],
@@ -414,13 +415,13 @@ export function cocDetailReaderGroups(values: SheetValues): { title: string; fie
     .flatMap(([label, value]) => label && value ? [{ label, value }] : [])
   const fields = ([['currency', '货币单位'], ['exchange_rate', '自定义汇率'], ...assetKeys, ['armor_type', '护甲类型'], ['armor_base', '基础护甲值'], ['armor_coverage', '护甲覆盖部位'], ['ammo_initial', '起始弹药']])
     .flatMap(([key, label]) => values[key]?.trim() ? [{ label, value: values[key] }] : [])
-  const groups: { title: string; fields: CocDetailReaderField[] }[] = [{ title: '补充装备与资产', fields: [...fields, ...financeSummary] }]
+  const groups: CocDetailReaderGroup[] = [{ title: '补充装备与资产', fields: [...fields, ...financeSummary], section: 'equipment' }]
   for (const kind of Object.keys(recordDefinitions) as CocRecordKind[]) {
     const definition = recordDefinitions[kind]
     const raw = values[cocRecordField(kind)]
     if (!raw) continue
     const records = readRecords(raw)
-    groups.push({ title: definition.title, fields: records ? records.map(record => ({
+    groups.push({ title: definition.title, section: kind === 'item' || kind === 'combat' ? 'equipment' : 'story', fields: records ? records.map(record => ({
       label: record[definition.name]?.trim() || `未命名${definition.title}`,
       packUsage: cocPackUsage(record),
       value: [
@@ -439,7 +440,7 @@ export function cocDetailReaderGroups(values: SheetValues): { title: string; fie
     const field = { label: '神话知识与长期影响', value: values.mythos_effects }
     const mythos = groups.find(group => group.title === recordDefinitions.mythos.title)
     if (mythos) mythos.fields.unshift(field)
-    else groups.push({ title: '神话相关', fields: [field] })
+    else groups.push({ title: '神话相关', fields: [field], section: 'story' })
   }
   return groups.filter(group => group.fields.length)
 }
