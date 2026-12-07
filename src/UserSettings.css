@@ -71,11 +71,16 @@
   transform: none;
   border-radius: 10px 10px 0 0;
 }
-.user-settings.compact[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-.user-settings.compact > .modal-heading { top: 10px; inset-inline: 14px; }
+.user-settings.compact[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+.modal.user-settings.compact > .modal-heading {
+  position: static;
+  padding: 10px 14px 0;
+  border-bottom: 0;
+  background: var(--sidebar);
+}
 .user-settings.compact .user-settings-nav {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 51px 14px 8px;
+  padding: 0 14px 8px;
   border-inline-end: 0;
   border-bottom: 1px solid var(--border);
 }
